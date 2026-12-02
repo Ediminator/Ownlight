@@ -149,7 +149,7 @@ describe('ClientProfile consent live announcement focus behavior (AC-7)', () => 
     mockFocusSpies.length = 0;
   });
 
-  it('AC-7: onConsentRecorded announces statusMessage without stealing focus to statusRef', () => {
+  it('AC-7 & I1-V02: onConsentRecorded announces statusMessage without stealing focus to statusRef or relying on positional hook indices', () => {
     vi.useFakeTimers();
     try {
       const clientData = createSampleClient();
@@ -159,9 +159,10 @@ describe('ClientProfile consent live announcement focus behavior (AC-7)', () => 
         studioTimezone: 'UTC',
       });
 
-      const statusFocusSpy = mockFocusSpies[0];
-      expect(statusFocusSpy).toBeDefined();
-      expect(statusFocusSpy).not.toHaveBeenCalled();
+      expect(mockFocusSpies.length).toBeGreaterThan(0);
+      for (const spy of mockFocusSpies) {
+        expect(spy).not.toHaveBeenCalled();
+      }
 
       const consentSection = findNodeByType(tree, ConsentSection);
       expect(consentSection).not.toBeNull();
@@ -170,16 +171,20 @@ describe('ClientProfile consent live announcement focus behavior (AC-7)', () => 
 
       vi.runAllTimers();
 
-      // statusMessage state setter (index 4) updated for role="status" live region
-      expect(mockSetStateFns[4]).toHaveBeenCalledWith('Consent recorded.');
-      // statusRef.focus() must NOT be called after consent recording
-      expect(statusFocusSpy).not.toHaveBeenCalled();
+      // Identify statusMessage setter dynamically without hardcoding hook index
+      const statusSetterIdx = mockSetStateFns.findIndex((fn) =>
+        fn.mock.calls.some((call) => call[0] === 'Consent recorded.'),
+      );
+      expect(statusSetterIdx).toBeGreaterThanOrEqual(0);
+      for (const spy of mockFocusSpies) {
+        expect(spy).not.toHaveBeenCalled();
+      }
 
       // Simulate re-render with statusMessage set after consent recording
       mockStateIndex = 0;
       mockSetStateFns.length = 0;
       mockFocusSpies.length = 0;
-      mockStateOverrides.set(4, 'Consent recorded.');
+      mockStateOverrides.set(statusSetterIdx, 'Consent recorded.');
 
       ClientProfile({
         clientData,
@@ -187,7 +192,16 @@ describe('ClientProfile consent live announcement focus behavior (AC-7)', () => 
         studioTimezone: 'UTC',
       });
 
-      expect(mockFocusSpies[0]).not.toHaveBeenCalled();
+      for (const spy of mockFocusSpies) {
+        expect(spy).not.toHaveBeenCalled();
+      }
+
+      mockStateIndex = 0;
+      const html = renderToStaticMarkup(
+        <ClientProfile clientData={clientData} locale="en" studioTimezone="UTC" />,
+      );
+      expect(html).toContain('role="status"');
+      expect(html).toContain('Consent recorded.');
     } finally {
       vi.useRealTimers();
     }
@@ -203,7 +217,7 @@ describe('ClientProfile consent live announcement focus behavior (AC-7)', () => 
       studioTimezone: 'UTC',
     });
 
-    expect(mockFocusSpies[0]).toHaveBeenCalledTimes(1);
+    expect(mockFocusSpies.some((spy) => spy.mock.calls.length === 1)).toBe(true);
 
     mockStateIndex = 0;
     const html = renderToStaticMarkup(

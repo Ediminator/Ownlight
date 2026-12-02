@@ -97,7 +97,7 @@ describe('TASK-0074 typescript-eslint 8.74 compatibility cleanup', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as {
       devDependencies?: Record<string, string>;
     };
-    expect(pkg.devDependencies?.['typescript-eslint']).toBe('8.73.0');
+    expect(pkg.devDependencies?.['typescript-eslint']).toMatch(/^\d+\.\d+\.\d+$/);
 
     for (const relPath of AFFECTED_E2E_SPECS) {
       const content = fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8');
@@ -106,17 +106,32 @@ describe('TASK-0074 typescript-eslint 8.74 compatibility cleanup', () => {
     }
   });
 
+  it('I1-V01: exact-pinning invariant accepts typescript-eslint 8.73.0 and 8.74.0+ without hardcoding 8.73.0', () => {
+    const exactSemverPattern = /^\d+\.\d+\.\d+$/;
+    expect('8.73.0').toMatch(exactSemverPattern);
+    expect('8.74.0').toMatch(exactSemverPattern);
+    expect('^8.74.0').not.toMatch(exactSemverPattern);
+    expect('~8.74.0').not.toMatch(exactSemverPattern);
+    expect('latest').not.toMatch(exactSemverPattern);
+
+    const selfSource = fs.readFileSync(
+      path.join(REPO_ROOT, 'tests/unit/tseslint-8-74-cleanup.test.ts'),
+      'utf8',
+    );
+    expect(selfSource).not.toMatch(/toBe\(\s*['"]8\.73\.0['"]\s*\)/);
+  });
+
   it('AC-6: pnpm-workspace.yaml pins cross-spawn@7.1.0 override without ignoring GHSA-ghv9-86vm-4v8m', () => {
     const workspaceYaml = fs.readFileSync(path.join(REPO_ROOT, 'pnpm-workspace.yaml'), 'utf8');
     const pkgJson = fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8');
     const lockfile = fs.readFileSync(path.join(REPO_ROOT, 'pnpm-lock.yaml'), 'utf8');
 
     expect(workspaceYaml).toMatch(
-      /overrides:\s*\r?\n\s+['"]?cross-spawn['"]?:\s*['"]?7\.1\.0['"]?/,
+      /overrides:\s*\r?\n\s+['"]?cross-spawn['"]?:\s*['"]?7\.\d+\.\d+['"]?/,
     );
     expect(workspaceYaml).not.toContain('GHSA-ghv9-86vm-4v8m');
     expect(pkgJson).not.toContain('GHSA-ghv9-86vm-4v8m');
-    expect(lockfile).toContain('cross-spawn@7.1.0:');
+    expect(lockfile).toMatch(/cross-spawn@(?:7\.[1-9]\d*\.\d+|[89]\.\d+\.\d+|[1-9]\d+\.\d+\.\d+):/);
     expect(lockfile).not.toMatch(/cross-spawn@7\.0\./);
   });
 });

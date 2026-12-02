@@ -1,5 +1,4 @@
 import { describe, it, expect, vi } from 'vitest';
-import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import enMessages from '@/../messages/en.json';
 import deMessages from '@/../messages/de.json';

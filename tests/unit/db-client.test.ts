@@ -73,8 +73,32 @@ describe('Database client and schema helper', () => {
 
     expect(client).toBeDefined();
     expect((mockSql.options as { max?: number }).max).toBe(5);
-    expect((mockSql.options as { timeout?: number }).timeout).toBe(15);
+    expect((mockSql.options as { idle_timeout?: number }).idle_timeout).toBe(15);
     expect((mockSql.options as { ssl?: unknown }).ssl).toBe('require');
+  });
+
+  it('AC-1: createPostgresClient and integration tests pass idle_timeout instead of deprecated postgres timeout', () => {
+    createPostgresClient({
+      url: 'postgres://test:pw@127.0.0.1:5432/test_db',
+      maxConnections: 3,
+      statementTimeout: 20,
+      ssl: false,
+    });
+
+    expect((mockSql.options as { idle_timeout?: number }).idle_timeout).toBe(20);
+    expect('timeout' in mockSql.options).toBe(false);
+
+    const repoRoot = path.resolve(import.meta.dirname, '../..');
+    const dbClientSource = fs.readFileSync(path.join(repoRoot, 'src/server/db/client.ts'), 'utf8');
+    const rolePrivSource = fs.readFileSync(
+      path.join(repoRoot, 'tests/integration/ac-2-role-privileges.test.ts'),
+      'utf8',
+    );
+
+    expect(dbClientSource).toContain('idle_timeout: statementTimeout');
+    expect(dbClientSource).not.toMatch(/postgres\([^)]*\{[^}]*\btimeout\s*:/s);
+    expect(rolePrivSource).toContain('idle_timeout: 2');
+    expect(rolePrivSource).not.toMatch(/postgres\([^)]*\{[^}]*\btimeout\s*:/s);
   });
 
   it('createPostgresClient uses environment defaults when options are omitted', () => {

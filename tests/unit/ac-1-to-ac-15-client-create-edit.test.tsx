@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ClientCreateForm } from '@/components/clients/client-create-form';
 import { ClientDirectory } from '@/components/clients/client-directory';

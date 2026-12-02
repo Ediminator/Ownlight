@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
+import { isVisibleWithin } from '../helpers/e2e-visibility';
 
 const VALID_SETUP_TOKEN =
   process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
@@ -16,7 +17,7 @@ async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test
   // Check if initial setup is available
   await page.goto('/en/setup');
   const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await setupForm.isVisible({ timeout: 1500 }).catch(() => false)) {
+  if (await isVisibleWithin(setupForm, 1500)) {
     await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
     await page.fill('[data-testid="name-input"]', 'Studio Owner');
     await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
@@ -29,7 +30,7 @@ async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test
   // If already set up, check if sign-in is needed
   await page.goto('/en/sign-in');
   const emailInput = page.locator('[data-testid="email-input"]');
-  if (await emailInput.isVisible({ timeout: 1500 }).catch(() => false)) {
+  if (await isVisibleWithin(emailInput, 1500)) {
     await emailInput.fill(E2E_OWNER_EMAIL);
     await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
     await page.click('[data-testid="signin-submit-btn"]');

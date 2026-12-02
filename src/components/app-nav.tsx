@@ -1,6 +1,5 @@
 'use client';
 
-import * as React from 'react';
 import { NavLinks } from './layout/nav-links';
 
 export interface AppNavProps {

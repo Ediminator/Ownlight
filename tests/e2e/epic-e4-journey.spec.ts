@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
+import { isVisibleWithin } from '../helpers/e2e-visibility';
 
 const VALID_SETUP_TOKEN =
   process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
@@ -8,7 +9,7 @@ const VALID_SETUP_TOKEN =
 async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
   await page.goto('/en/setup');
   const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await setupForm.isVisible({ timeout: 1500 }).catch(() => false)) {
+  if (await isVisibleWithin(setupForm, 1500)) {
     await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
     await page.fill('[data-testid="name-input"]', 'Studio Owner');
     await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
@@ -20,7 +21,7 @@ async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test
 
   await page.goto('/en/sign-in');
   const emailInput = page.locator('[data-testid="email-input"]');
-  if (await emailInput.isVisible({ timeout: 1500 }).catch(() => false)) {
+  if (await isVisibleWithin(emailInput, 1500)) {
     await emailInput.fill(E2E_OWNER_EMAIL);
     await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
     await page.click('[data-testid="signin-submit-btn"]');
@@ -74,7 +75,7 @@ test.describe('TASK-0047: Epic E4 Automated Journey Regression Test', () => {
 
     // Create booking type "Discovery Consultation" if not present
     const existingCard = page.locator('[data-testid="booking-type-card-discovery-consultation"]');
-    if (!(await existingCard.isVisible({ timeout: 1500 }).catch(() => false))) {
+    if (!(await isVisibleWithin(existingCard, 1500))) {
       await page.locator('[data-testid="new-booking-type-btn"]').click();
       const dialog = page.locator('[role="dialog"]');
       await expect(dialog).toBeVisible();
@@ -110,7 +111,7 @@ test.describe('TASK-0047: Epic E4 Automated Journey Regression Test', () => {
 
     // Week view switch
     const weekViewBtn = page.locator('[data-testid="calendar-view-week"]');
-    if (await weekViewBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
+    if (await isVisibleWithin(weekViewBtn, 1000)) {
       await weekViewBtn.click();
       await expect(page.locator('[data-testid="calendar-week-view"]')).toBeVisible();
       // Switch back to month
@@ -120,7 +121,7 @@ test.describe('TASK-0047: Epic E4 Automated Journey Regression Test', () => {
 
     // Add blocked time
     const addBlockedBtn = page.locator('[data-testid="add-blocked-time-btn"]');
-    if (await addBlockedBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
+    if (await isVisibleWithin(addBlockedBtn, 1500)) {
       await addBlockedBtn.click();
       const blockedDialog = page.locator('[role="dialog"]');
       await expect(blockedDialog).toBeVisible();

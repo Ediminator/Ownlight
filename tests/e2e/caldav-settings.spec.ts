@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
+import { isVisibleWithin } from '../helpers/e2e-visibility';
 import {
   createFakeCaldavServer,
   type FakeCaldavServerInstance,
@@ -12,7 +13,7 @@ const VALID_SETUP_TOKEN =
 async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
   await page.goto('/en/setup');
   const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await setupForm.isVisible({ timeout: 1500 }).catch(() => false)) {
+  if (await isVisibleWithin(setupForm, 1500)) {
     await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
     await page.fill('[data-testid="name-input"]', 'Studio Owner');
     await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
@@ -24,7 +25,7 @@ async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test
 
   await page.goto('/en/sign-in');
   const emailInput = page.locator('[data-testid="email-input"]');
-  if (await emailInput.isVisible({ timeout: 1500 }).catch(() => false)) {
+  if (await isVisibleWithin(emailInput, 1500)) {
     await emailInput.fill(E2E_OWNER_EMAIL);
     await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
     await page.click('[data-testid="signin-submit-btn"]');

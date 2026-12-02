@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
+import { isVisibleWithin } from '../helpers/e2e-visibility';
 import { E2E_PACKAGE_WEDDING_ID, E2E_CATALOGUE_ITEM_1_ID } from '../helpers/e2e-proposals-helper';
 
 const VALID_SETUP_TOKEN =
@@ -33,7 +34,7 @@ const UX_RUN_DIR = path.resolve(
 async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
   await page.goto('/en/setup');
   const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await setupForm.isVisible({ timeout: 1500 }).catch(() => false)) {
+  if (await isVisibleWithin(setupForm, 1500)) {
     await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
     await page.fill('[data-testid="name-input"]', 'Studio Owner');
     await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
@@ -45,7 +46,7 @@ async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test
 
   await page.goto('/en/sign-in');
   const emailInput = page.locator('[data-testid="email-input"]');
-  if (await emailInput.isVisible({ timeout: 1500 }).catch(() => false)) {
+  if (await isVisibleWithin(emailInput, 1500)) {
     await emailInput.fill(E2E_OWNER_EMAIL);
     await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
     await page.click('[data-testid="signin-submit-btn"]');
@@ -92,7 +93,7 @@ test.describe('TASK-0063: Epic E5 Complete E2E Journey Spec', () => {
       await page.goto('/en/projects?view=list');
       page.once('dialog', (dialog) => void dialog.accept());
       const trigger = page.locator(`[data-testid="project-actions-trigger-${createdProjectId}"]`);
-      if (await trigger.isVisible({ timeout: 2000 }).catch(() => false)) {
+      if (await isVisibleWithin(trigger, 2000)) {
         await trigger.click();
         const deleteBtn = page.locator(`[data-testid="project-action-delete-${createdProjectId}"]`);
         await deleteBtn.click();
@@ -105,10 +106,10 @@ test.describe('TASK-0063: Epic E5 Complete E2E Journey Spec', () => {
     if (createdClientId) {
       await page.goto(`/en/clients/${createdClientId}`);
       const deleteBtn = page.locator('[data-testid="delete-client-btn"]');
-      if (await deleteBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+      if (await isVisibleWithin(deleteBtn, 2000)) {
         await deleteBtn.click();
         const confirmInput = page.locator('[data-testid="erasure-confirmation-input"]');
-        if (await confirmInput.isVisible({ timeout: 2000 }).catch(() => false)) {
+        if (await isVisibleWithin(confirmInput, 2000)) {
           await confirmInput.fill('Clara Journey');
           await page.locator('[data-testid="erasure-submit-btn"]').click();
           await expect(page).toHaveURL(/\/en\/clients/, { timeout: 5000 });

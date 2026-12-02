@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useTransition, useEffect } from 'react';
+import { useState, useCallback, useTransition, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import type { UnifiedCalendarEvent } from '@/server/calendar/service';
 import { CalendarHeader } from './calendar-header';

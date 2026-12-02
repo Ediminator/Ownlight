@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { RetentionIndicator } from '@/components/clients/retention-indicator';
 import enMessages from '@/../messages/en.json';

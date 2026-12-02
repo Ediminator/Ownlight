@@ -101,7 +101,7 @@ describe('AC-2: Migration and runtime role privilege boundaries', () => {
     const appUrl = process.env.DATABASE_URL;
     if (appUrl) {
       try {
-        const sql = postgres(appUrl, { max: 1, timeout: 2 });
+        const sql = postgres(appUrl, { max: 1, idle_timeout: 2 });
         await expect(sql`ALTER TABLE studio_settings ADD COLUMN test_exploit text`).rejects.toThrow(
           /permission denied|insufficient_privilege|must be owner/i,
         );

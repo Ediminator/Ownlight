@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
+import { isVisibleWithin } from '../helpers/e2e-visibility';
 import {
   E2E_LEAD_NEW_ID,
   E2E_LEAD_CONTACTED_ID,
@@ -25,7 +26,7 @@ async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test
   // Check if initial setup is available
   await page.goto('/en/setup');
   const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await setupForm.isVisible({ timeout: 1500 }).catch(() => false)) {
+  if (await isVisibleWithin(setupForm, 1500)) {
     await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
     await page.fill('[data-testid="name-input"]', 'Studio Owner');
     await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
@@ -38,7 +39,7 @@ async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test
   // If already set up, check if sign-in is needed
   await page.goto('/en/sign-in');
   const emailInput = page.locator('[data-testid="email-input"]');
-  if (await emailInput.isVisible({ timeout: 1500 }).catch(() => false)) {
+  if (await isVisibleWithin(emailInput, 1500)) {
     await emailInput.fill(E2E_OWNER_EMAIL);
     await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
     await page.click('[data-testid="signin-submit-btn"]');
@@ -145,7 +146,7 @@ test.describe('TASK-0031: Lead Inbox and Management UI E2E Tests', () => {
     await page.click('[data-testid="export-dsar-btn"]');
 
     // If reauth modal is prompted (when session reauth is not fresh)
-    if (await modal.isVisible({ timeout: 1500 }).catch(() => false)) {
+    if (await isVisibleWithin(modal, 1500)) {
       // Try wrong password
       await page.fill('[data-testid="reauth-password-input"]', 'WrongPassword123!');
       await page.click('[data-testid="reauth-submit-btn"]');

@@ -23,7 +23,7 @@ export function createPostgresClient(config: DbClientConfig = {}): postgres.Sql 
 
   return postgres(connectionUrl, {
     max: maxConnections,
-    timeout: statementTimeout,
+    idle_timeout: statementTimeout,
     ssl,
     transform: {
       undefined: null,

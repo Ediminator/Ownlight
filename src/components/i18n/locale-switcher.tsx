@@ -1,6 +1,5 @@
 'use client';
 
-import * as React from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Globe } from 'lucide-react';
 import { usePathname, useRouter } from '@/i18n/navigation';

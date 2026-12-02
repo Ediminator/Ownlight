@@ -1,6 +1,5 @@
 'use client';
 
-import * as React from 'react';
 import { useTranslations } from 'next-intl';
 import { Shield, Cloud, ClipboardList, CalendarClock, Rss, Package, FileText } from 'lucide-react';
 import { Link, usePathname } from '@/i18n/navigation';

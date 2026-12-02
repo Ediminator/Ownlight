@@ -73,7 +73,7 @@ describe('TASK-0074 typescript-eslint 8.74 compatibility cleanup', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('AC-4: eslint.config.mjs retains strict rules and touched files add zero eslint-disable suppressions', () => {
+  it('AC-4: eslint.config.mjs retains strict rules and touched files add zero lint suppressions', () => {
     const eslintConfig = fs.readFileSync(path.join(REPO_ROOT, 'eslint.config.mjs'), 'utf8');
     expect(eslintConfig).toContain('strictTypeChecked');
     expect(eslintConfig).toContain('stylisticTypeChecked');

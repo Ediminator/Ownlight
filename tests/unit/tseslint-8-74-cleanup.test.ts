@@ -105,4 +105,18 @@ describe('TASK-0074 typescript-eslint 8.74 compatibility cleanup', () => {
       expect(content).toContain('isVisibleWithin');
     }
   });
+
+  it('AC-6: pnpm-workspace.yaml pins cross-spawn@7.1.0 override without ignoring GHSA-ghv9-86vm-4v8m', () => {
+    const workspaceYaml = fs.readFileSync(path.join(REPO_ROOT, 'pnpm-workspace.yaml'), 'utf8');
+    const pkgJson = fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8');
+    const lockfile = fs.readFileSync(path.join(REPO_ROOT, 'pnpm-lock.yaml'), 'utf8');
+
+    expect(workspaceYaml).toMatch(
+      /overrides:\s*\r?\n\s+['"]?cross-spawn['"]?:\s*['"]?7\.1\.0['"]?/,
+    );
+    expect(workspaceYaml).not.toContain('GHSA-ghv9-86vm-4v8m');
+    expect(pkgJson).not.toContain('GHSA-ghv9-86vm-4v8m');
+    expect(lockfile).toContain('cross-spawn@7.1.0:');
+    expect(lockfile).not.toMatch(/cross-spawn@7\.0\./);
+  });
 });

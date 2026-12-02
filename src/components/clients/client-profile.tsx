@@ -155,20 +155,21 @@ export function ClientProfile({
   );
 
   // Focus announcement on mount if created (AC-1)
+  const initialCreatedFocusRef = React.useRef(searchParams.get('created') === '1');
   React.useEffect(() => {
-    if (statusMessage) {
+    if (initialCreatedFocusRef.current) {
+      initialCreatedFocusRef.current = false;
       statusRef.current?.focus();
     }
-  }, [statusMessage]);
+  }, []);
 
   const announceAndFocus = (message: string, targetRef?: React.RefObject<HTMLElement | null>) => {
     setStatusMessage(message);
+    if (!targetRef) {
+      return;
+    }
     setTimeout(() => {
-      if (targetRef?.current) {
-        targetRef.current.focus();
-      } else {
-        statusRef.current?.focus();
-      }
+      targetRef.current?.focus();
     }, 50);
   };
 

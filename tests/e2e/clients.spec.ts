@@ -373,10 +373,12 @@ test.describe('TASK-0011: Client Directory & Profile UI E2E', () => {
     // 1. Directory page
     const dirResponse = await page.goto('/en/clients');
     expect(dirResponse).not.toBeNull();
+    await page.waitForLoadState('networkidle');
     const dirHeaders = dirResponse ? dirResponse.headers() : {};
     const dirCacheControl = dirHeaders['cache-control'] ?? '';
     expect(dirCacheControl).toContain('no-store');
 
+    await expect(page).toHaveTitle(/Clients · Ownlight/);
     const dirTitle = await page.title();
     expect(dirTitle).toContain('Clients · Ownlight');
     expect(dirTitle).not.toMatch(/@/);
@@ -391,10 +393,12 @@ test.describe('TASK-0011: Client Directory & Profile UI E2E', () => {
 
     const profResponse = await page.goto(profileHref);
     expect(profResponse).not.toBeNull();
+    await page.waitForLoadState('networkidle');
     const profHeaders = profResponse ? profResponse.headers() : {};
     const profCacheControl = profHeaders['cache-control'] ?? '';
     expect(profCacheControl).toContain('no-store');
 
+    await expect(page).toHaveTitle(/Client profile · Ownlight/);
     const profTitle = await page.title();
     expect(profTitle).toContain('Client profile · Ownlight');
     expect(profTitle).not.toMatch(/@/);

@@ -57,6 +57,39 @@ describe('E2E visibility helper (TASK-0074)', () => {
 
     expect(offenders).toEqual([]);
   });
+
+  it('AC-5: pnpm-workspace.yaml overrides cross-spawn to >=7.1.1 and pnpm-lock.yaml resolves >=7.1.1 without ignoring GHSA-w3gc-668g-rf8f', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '../..');
+    const workspaceYaml = fs.readFileSync(path.join(repoRoot, 'pnpm-workspace.yaml'), 'utf8');
+    const pkgJson = fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8');
+    const lockfile = fs.readFileSync(path.join(repoRoot, 'pnpm-lock.yaml'), 'utf8');
+
+    const overrideMatch =
+      /overrides:\s*\r?\n\s+['"]?cross-spawn['"]?:\s*['"]?(\d+)\.(\d+)\.(\d+)['"]?/.exec(
+        workspaceYaml,
+      );
+    expect(overrideMatch).not.toBeNull();
+    if (overrideMatch) {
+      const major = Number(overrideMatch[1]);
+      const minor = Number(overrideMatch[2]);
+      const patch = Number(overrideMatch[3]);
+      const isAtLeast711 = major > 7 || (major === 7 && (minor > 1 || (minor === 1 && patch >= 1)));
+      expect(isAtLeast711).toBe(true);
+    }
+
+    expect(workspaceYaml).not.toContain('GHSA-w3gc-668g-rf8f');
+    expect(pkgJson).not.toContain('GHSA-w3gc-668g-rf8f');
+    expect(lockfile).not.toMatch(/cross-spawn@7\.(?:0\.\d+|1\.0):/);
+    expect(lockfile).toMatch(/cross-spawn@(?:7\.(?:1\.[1-9]\d*|[2-9]\d*\.\d+)|[89]\.\d+\.\d+):/);
+  });
+
+  it('AC-6: clients.spec.ts AC-12 awaits expect(page).toHaveTitle before reading page.title()', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '../..');
+    const clientsSpec = fs.readFileSync(path.join(repoRoot, 'tests/e2e/clients.spec.ts'), 'utf8');
+
+    expect(clientsSpec).toContain('await expect(page).toHaveTitle(/Clients · Ownlight/)');
+    expect(clientsSpec).toContain('await expect(page).toHaveTitle(/Client profile · Ownlight/)');
+  });
 });
 
 interface MockAnimation {
@@ -299,5 +332,38 @@ describe('waitForDialogReady helper and E2E dialog axe audit (TASK-0075)', () =>
     }
 
     expect(offenders).toEqual([]);
+  });
+
+  it('AC-5: pnpm-workspace.yaml overrides cross-spawn to >=7.1.1 and pnpm-lock.yaml resolves >=7.1.1 without ignoring GHSA-w3gc-668g-rf8f', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '../..');
+    const workspaceYaml = fs.readFileSync(path.join(repoRoot, 'pnpm-workspace.yaml'), 'utf8');
+    const pkgJson = fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8');
+    const lockfile = fs.readFileSync(path.join(repoRoot, 'pnpm-lock.yaml'), 'utf8');
+
+    const overrideMatch =
+      /overrides:\s*\r?\n\s+['"]?cross-spawn['"]?:\s*['"]?(\d+)\.(\d+)\.(\d+)['"]?/.exec(
+        workspaceYaml,
+      );
+    expect(overrideMatch).not.toBeNull();
+    if (overrideMatch) {
+      const major = Number(overrideMatch[1]);
+      const minor = Number(overrideMatch[2]);
+      const patch = Number(overrideMatch[3]);
+      const isAtLeast711 = major > 7 || (major === 7 && (minor > 1 || (minor === 1 && patch >= 1)));
+      expect(isAtLeast711).toBe(true);
+    }
+
+    expect(workspaceYaml).not.toContain('GHSA-w3gc-668g-rf8f');
+    expect(pkgJson).not.toContain('GHSA-w3gc-668g-rf8f');
+    expect(lockfile).not.toMatch(/cross-spawn@7\.(?:0\.\d+|1\.0):/);
+    expect(lockfile).toMatch(/cross-spawn@(?:7\.(?:1\.[1-9]\d*|[2-9]\d*\.\d+)|[89]\.\d+\.\d+):/);
+  });
+
+  it('AC-6: clients.spec.ts AC-12 awaits expect(page).toHaveTitle before reading page.title()', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '../..');
+    const clientsSpec = fs.readFileSync(path.join(repoRoot, 'tests/e2e/clients.spec.ts'), 'utf8');
+
+    expect(clientsSpec).toContain('await expect(page).toHaveTitle(/Clients · Ownlight/)');
+    expect(clientsSpec).toContain('await expect(page).toHaveTitle(/Client profile · Ownlight/)');
   });
 });

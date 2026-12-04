@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Locator } from '@playwright/test';
-import { describe, expect, it, vi } from 'vitest';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isVisibleWithin, waitForDialogReady } from '../helpers/e2e-visibility';
 
 function collectTestFiles(dir: string): string[] {
   const results: string[] = [];
@@ -56,5 +56,314 @@ describe('E2E visibility helper (TASK-0074)', () => {
     }
 
     expect(offenders).toEqual([]);
+  });
+
+  it('AC-5: pnpm-workspace.yaml overrides cross-spawn to >=7.1.1 and pnpm-lock.yaml resolves >=7.1.1 without ignoring GHSA-w3gc-668g-rf8f', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '../..');
+    const workspaceYaml = fs.readFileSync(path.join(repoRoot, 'pnpm-workspace.yaml'), 'utf8');
+    const pkgJson = fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8');
+    const lockfile = fs.readFileSync(path.join(repoRoot, 'pnpm-lock.yaml'), 'utf8');
+
+    const overrideMatch =
+      /overrides:\s*\r?\n\s+['"]?cross-spawn['"]?:\s*['"]?(\d+)\.(\d+)\.(\d+)['"]?/.exec(
+        workspaceYaml,
+      );
+    expect(overrideMatch).not.toBeNull();
+    if (overrideMatch) {
+      const major = Number(overrideMatch[1]);
+      const minor = Number(overrideMatch[2]);
+      const patch = Number(overrideMatch[3]);
+      const isAtLeast711 = major > 7 || (major === 7 && (minor > 1 || (minor === 1 && patch >= 1)));
+      expect(isAtLeast711).toBe(true);
+    }
+
+    expect(workspaceYaml).not.toContain('GHSA-w3gc-668g-rf8f');
+    expect(pkgJson).not.toContain('GHSA-w3gc-668g-rf8f');
+    expect(lockfile).not.toMatch(/cross-spawn@7\.(?:0\.\d+|1\.0):/);
+    expect(lockfile).toMatch(/cross-spawn@(?:7\.(?:1\.[1-9]\d*|[2-9]\d*\.\d+)|[89]\.\d+\.\d+):/);
+  });
+
+  it('AC-6: clients.spec.ts AC-12 awaits expect(page).toHaveTitle before reading page.title()', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '../..');
+    const clientsSpec = fs.readFileSync(path.join(repoRoot, 'tests/e2e/clients.spec.ts'), 'utf8');
+
+    expect(clientsSpec).toContain('await expect(page).toHaveTitle(/Clients · Ownlight/)');
+    expect(clientsSpec).toContain('await expect(page).toHaveTitle(/Client profile · Ownlight/)');
+  });
+});
+
+interface MockAnimation {
+  playState: AnimationPlayState;
+}
+
+interface MockDomElement {
+  opacity?: string;
+  animations?: MockAnimation[];
+  hasGetAnimations?: boolean;
+  dataState?: string;
+  children?: MockDomElement[];
+  parentElement?: MockDomElement | null;
+}
+
+function createSyntheticElement(spec: MockDomElement): Element {
+  const children = (spec.children ?? []).map((childSpec) => createSyntheticElement(childSpec));
+  const element = {
+    getAttribute: (name: string): string | null =>
+      name === 'data-state' ? (spec.dataState ?? null) : null,
+    children,
+    parentElement: spec.parentElement ? createSyntheticElement(spec.parentElement) : null,
+    ...(spec.hasGetAnimations !== false
+      ? {
+          getAnimations: () => spec.animations ?? [],
+        }
+      : {}),
+    __opacity: spec.opacity ?? '1',
+  };
+  return element as unknown as Element;
+}
+
+describe('waitForDialogReady helper and E2E dialog axe audit (TASK-0075)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('AC-1: resolves immediately when dialog is visible, opacity is "1", and no animations are running', async () => {
+    vi.stubGlobal('window', {
+      getComputedStyle: (el: Element & { __opacity?: string }) => ({
+        opacity: el.__opacity ?? '1',
+      }),
+    });
+
+    const syntheticDialog = createSyntheticElement({
+      opacity: '1',
+      animations: [{ playState: 'finished' }],
+      parentElement: {
+        children: [
+          {
+            dataState: 'open',
+            animations: [{ playState: 'finished' }],
+          },
+          {
+            dataState: 'closed',
+            animations: [{ playState: 'running' }],
+          },
+        ],
+      },
+    });
+
+    const waitFor = vi.fn().mockResolvedValue(undefined);
+    const evaluate = vi.fn(
+      async (callback: (el: Element) => unknown) =>
+        await Promise.resolve(callback(syntheticDialog)),
+    );
+    const locator = { waitFor, evaluate } as unknown as Locator;
+
+    await waitForDialogReady(locator, 2000);
+
+    expect(waitFor).toHaveBeenCalledTimes(1);
+    expect(waitFor).toHaveBeenCalledWith({ state: 'visible', timeout: 2000 });
+    expect(evaluate).toHaveBeenCalledTimes(1);
+  });
+
+  it('AC-1: works safely when Element.prototype.getAnimations is unavailable', async () => {
+    vi.stubGlobal('window', {
+      getComputedStyle: (el: Element & { __opacity?: string }) => ({
+        opacity: el.__opacity ?? '1',
+      }),
+    });
+
+    const syntheticDialog = createSyntheticElement({
+      opacity: '1',
+      hasGetAnimations: false,
+    });
+
+    const waitFor = vi.fn().mockResolvedValue(undefined);
+    const evaluate = vi.fn(
+      async (callback: (el: Element) => unknown) =>
+        await Promise.resolve(callback(syntheticDialog)),
+    );
+    const locator = { waitFor, evaluate } as unknown as Locator;
+
+    await expect(waitForDialogReady(locator)).resolves.toBeUndefined();
+    expect(waitFor).toHaveBeenCalledWith({ state: 'visible', timeout: 2000 });
+  });
+
+  it('AC-1: polls and resolves once opacity transitions from < 1 to "1"', async () => {
+    vi.stubGlobal('window', {
+      getComputedStyle: (el: Element & { __opacity?: string }) => ({
+        opacity: el.__opacity ?? '1',
+      }),
+    });
+
+    const opacities = ['0.25', '0.75', '1'];
+    let callCount = 0;
+
+    const waitFor = vi.fn().mockResolvedValue(undefined);
+    const evaluate = vi.fn(async (callback: (el: Element) => unknown) => {
+      const idx = Math.min(callCount, opacities.length - 1);
+      callCount += 1;
+      const el = createSyntheticElement({
+        opacity: opacities.at(idx),
+        animations: [],
+      });
+      return await Promise.resolve(callback(el));
+    });
+    const locator = { waitFor, evaluate } as unknown as Locator;
+
+    await waitForDialogReady(locator, 1500);
+
+    expect(evaluate).toHaveBeenCalledTimes(3);
+  });
+
+  it('AC-1: polls and resolves once running animations on dialog or open sibling overlay finish', async () => {
+    vi.stubGlobal('window', {
+      getComputedStyle: (el: Element & { __opacity?: string }) => ({
+        opacity: el.__opacity ?? '1',
+      }),
+    });
+
+    const states: MockDomElement[] = [
+      {
+        opacity: '1',
+        animations: [{ playState: 'running' }],
+        parentElement: {
+          children: [{ dataState: 'open', animations: [{ playState: 'finished' }] }],
+        },
+      },
+      {
+        opacity: '1',
+        animations: [{ playState: 'finished' }],
+        parentElement: {
+          children: [{ dataState: 'open', animations: [{ playState: 'running' }] }],
+        },
+      },
+      {
+        opacity: '1',
+        animations: [{ playState: 'finished' }],
+        parentElement: {
+          children: [{ dataState: 'open', animations: [{ playState: 'finished' }] }],
+        },
+      },
+    ];
+
+    let callCount = 0;
+    const waitFor = vi.fn().mockResolvedValue(undefined);
+    const evaluate = vi.fn(async (callback: (el: Element) => unknown) => {
+      const idx = Math.min(callCount, states.length - 1);
+      callCount += 1;
+      const el = createSyntheticElement(states.at(idx) ?? { opacity: '1' });
+      return await Promise.resolve(callback(el));
+    });
+    const locator = { waitFor, evaluate } as unknown as Locator;
+
+    await waitForDialogReady(locator, 1500);
+
+    expect(evaluate).toHaveBeenCalledTimes(3);
+  });
+
+  it('AC-1: throws a descriptive Error with timeoutMs and observed state when dialog never settles', async () => {
+    vi.stubGlobal('window', {
+      getComputedStyle: (el: Element & { __opacity?: string }) => ({
+        opacity: el.__opacity ?? '0.4',
+      }),
+    });
+
+    const waitFor = vi.fn().mockResolvedValue(undefined);
+    const evaluate = vi.fn(async (callback: (el: Element) => unknown) => {
+      const el = createSyntheticElement({
+        opacity: '0.4',
+        animations: [{ playState: 'running' }],
+      });
+      return await Promise.resolve(callback(el));
+    });
+    const locator = { waitFor, evaluate } as unknown as Locator;
+
+    await expect(waitForDialogReady(locator, 60)).rejects.toThrow(
+      /60ms.*opacity=0\.4.*runningAnimations=1/,
+    );
+  });
+
+  it('AC-2: zero Radix dialog AxeBuilder scans in tests/e2e/ execute after visibility check without animation-settle wait', () => {
+    const e2eDir = path.resolve(import.meta.dirname, '..', 'e2e');
+    const specFiles = fs
+      .readdirSync(e2eDir)
+      .filter((name) => name.endsWith('.spec.ts'))
+      .sort();
+
+    const offenders: string[] = [];
+    const dialogVisiblePattern =
+      /(?:expect\([^)]*(?:dialog|modal|Dialog|Modal)[^)]*\)\.toBeVisible\(|waitForSelector\([^)]*(?:dialog|modal|\[role="dialog"\])[^)]*visible)/;
+    const settleWaitPattern = /(?:waitForDialogReady\(|waitForTimeout\()/;
+
+    for (const fileName of specFiles) {
+      const lines = fs.readFileSync(path.join(e2eDir, fileName), 'utf8').split(/\r?\n/);
+
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines.at(i) ?? '';
+        if (!line.includes('new AxeBuilder')) {
+          continue;
+        }
+
+        // Look back up to 20 lines (stopping at test boundary or prior AxeBuilder)
+        const windowStart = Math.max(0, i - 20);
+        let dialogWaitIdx = -1;
+        let settleIdx = -1;
+
+        for (let j = i - 1; j >= windowStart; j -= 1) {
+          const prev = lines.at(j) ?? '';
+          if (prev.includes('new AxeBuilder') || /^\s*test\(/.test(prev)) {
+            break;
+          }
+          if (settleIdx === -1 && settleWaitPattern.test(prev)) {
+            settleIdx = j;
+          }
+          if (dialogWaitIdx === -1 && dialogVisiblePattern.test(prev)) {
+            dialogWaitIdx = j;
+          }
+          if (prev.includes('waitForDialogReady(') && dialogWaitIdx === -1) {
+            dialogWaitIdx = j;
+          }
+        }
+
+        if (dialogWaitIdx !== -1 && (settleIdx === -1 || settleIdx < dialogWaitIdx)) {
+          offenders.push(`${fileName}:${String(i + 1)}`);
+        }
+      }
+    }
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('AC-5: pnpm-workspace.yaml overrides cross-spawn to >=7.1.1 and pnpm-lock.yaml resolves >=7.1.1 without ignoring GHSA-w3gc-668g-rf8f', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '../..');
+    const workspaceYaml = fs.readFileSync(path.join(repoRoot, 'pnpm-workspace.yaml'), 'utf8');
+    const pkgJson = fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8');
+    const lockfile = fs.readFileSync(path.join(repoRoot, 'pnpm-lock.yaml'), 'utf8');
+
+    const overrideMatch =
+      /overrides:\s*\r?\n\s+['"]?cross-spawn['"]?:\s*['"]?(\d+)\.(\d+)\.(\d+)['"]?/.exec(
+        workspaceYaml,
+      );
+    expect(overrideMatch).not.toBeNull();
+    if (overrideMatch) {
+      const major = Number(overrideMatch[1]);
+      const minor = Number(overrideMatch[2]);
+      const patch = Number(overrideMatch[3]);
+      const isAtLeast711 = major > 7 || (major === 7 && (minor > 1 || (minor === 1 && patch >= 1)));
+      expect(isAtLeast711).toBe(true);
+    }
+
+    expect(workspaceYaml).not.toContain('GHSA-w3gc-668g-rf8f');
+    expect(pkgJson).not.toContain('GHSA-w3gc-668g-rf8f');
+    expect(lockfile).not.toMatch(/cross-spawn@7\.(?:0\.\d+|1\.0):/);
+    expect(lockfile).toMatch(/cross-spawn@(?:7\.(?:1\.[1-9]\d*|[2-9]\d*\.\d+)|[89]\.\d+\.\d+):/);
+  });
+
+  it('AC-6: clients.spec.ts AC-12 awaits expect(page).toHaveTitle before reading page.title()', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '../..');
+    const clientsSpec = fs.readFileSync(path.join(repoRoot, 'tests/e2e/clients.spec.ts'), 'utf8');
+
+    expect(clientsSpec).toContain('await expect(page).toHaveTitle(/Clients · Ownlight/)');
+    expect(clientsSpec).toContain('await expect(page).toHaveTitle(/Client profile · Ownlight/)');
   });
 });

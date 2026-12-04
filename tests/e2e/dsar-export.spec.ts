@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
+import { isVisibleWithin, waitForDialogReady } from '../helpers/e2e-visibility';
 
 const VALID_SETUP_TOKEN =
   process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
@@ -169,6 +169,7 @@ test.describe('TASK-0015: DSAR Data Export E2E (AC-9 to AC-12)', () => {
     await page.click('[data-testid^="export-contact-btn-"]');
     const dialog = page.locator('[data-testid="export-data-dialog"]');
     await expect(dialog).toBeVisible();
+    await waitForDialogReady(dialog);
 
     // Axe audit on export dialog
     const dialogScan = await new AxeBuilder({ page })

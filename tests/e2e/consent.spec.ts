@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
+import { isVisibleWithin, waitForDialogReady } from '../helpers/e2e-visibility';
 
 const VALID_SETUP_TOKEN =
   process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
@@ -192,6 +192,7 @@ test.describe('TASK-0014: Consent Records & History E2E (AC-10 to AC-13)', () =>
     await page.click('[data-testid="record-consent-btn"]');
     const dialog = page.locator('[data-testid="consent-dialog"]');
     await expect(dialog).toBeVisible();
+    await waitForDialogReady(dialog);
 
     const resultsDialog = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])

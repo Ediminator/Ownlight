@@ -295,13 +295,51 @@ function sanitizeForWinAnsi(raw: string): string {
   return output;
 }
 
-function wrapText(text: string, font: PDFFont, fontSize: number, maxWidth: number): string[] {
+type WidthCache = Map<PDFFont, Map<number, Map<string, number>>>;
+
+function measureTextWidth(
+  cache: WidthCache,
+  font: PDFFont,
+  fontSize: number,
+  text: string,
+): number {
+  let bySize = cache.get(font);
+  if (!bySize) {
+    bySize = new Map();
+    cache.set(font, bySize);
+  }
+  let byWord = bySize.get(fontSize);
+  if (!byWord) {
+    byWord = new Map();
+    bySize.set(fontSize, byWord);
+  }
+  const cached = byWord.get(text);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const width = font.widthOfTextAtSize(text, fontSize);
+  byWord.set(text, width);
+  return width;
+}
+
+function wrapText(
+  text: string,
+  font: PDFFont,
+  fontSize: number,
+  maxWidth: number,
+  widthCache?: WidthCache,
+): string[] {
   if (!text) return [''];
   const words = text.split(/\s+/).filter((w) => w.length > 0);
   if (words.length === 0) return [''];
 
+  const measure = (token: string) =>
+    widthCache
+      ? measureTextWidth(widthCache, font, fontSize, token)
+      : font.widthOfTextAtSize(token, fontSize);
+
   const lines: string[] = [];
-  const spaceWidth = font.widthOfTextAtSize(' ', fontSize);
+  const spaceWidth = measure(' ');
   let currentLine = '';
   let currentWidth = 0;
 
@@ -309,7 +347,7 @@ function wrapText(text: string, font: PDFFont, fontSize: number, maxWidth: numbe
     let chunk = '';
     let chunkWidth = 0;
     for (const ch of token) {
-      const chWidth = font.widthOfTextAtSize(ch, fontSize);
+      const chWidth = measure(ch);
       if (chunkWidth + chWidth <= maxWidth || chunk.length === 0) {
         chunk += ch;
         chunkWidth += chWidth;
@@ -326,7 +364,7 @@ function wrapText(text: string, font: PDFFont, fontSize: number, maxWidth: numbe
   };
 
   for (const word of words) {
-    const wordWidth = font.widthOfTextAtSize(word, fontSize);
+    const wordWidth = measure(word);
     if (!currentLine) {
       if (wordWidth <= maxWidth) {
         currentLine = word;
@@ -516,6 +554,7 @@ class PdfWriter {
   public page: PDFPage;
   public cursorY = TOP_CONTENT_Y;
   public readonly sanitize: (raw: string) => string;
+  private readonly widthCache: WidthCache = new Map();
 
   constructor(
     pdfDoc: PDFDocument,
@@ -560,7 +599,7 @@ class PdfWriter {
     const maxWidth = opts.maxWidth ?? CONTENT_WIDTH - indentX;
 
     const clean = this.sanitize(rawText);
-    const wrapped = wrapText(clean, font, size, maxWidth);
+    const wrapped = wrapText(clean, font, size, maxWidth, this.widthCache);
 
     for (const line of wrapped) {
       this.ensureSpace(lineHeight);

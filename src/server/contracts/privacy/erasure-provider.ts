@@ -3,7 +3,7 @@ import { eq, inArray } from 'drizzle-orm';
 import type { DbClient } from '@/server/db/client';
 import { contracts } from '@/server/db/schema/contracts';
 import type { ErasureProvider, ErasureSubject } from '@/server/privacy/erasure/types';
-import { createContractErasureStorageDeleter } from '../storage';
+import { createContractErasureStorageDeleter } from '../storage-driver';
 import { calculateStatutoryRetentionLockDate, getContractSignedDate } from './hold-provider';
 
 export interface ContractErasabilityCandidate {

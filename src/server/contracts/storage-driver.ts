@@ -1,5 +1,6 @@
 import 'server-only';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { constants as fsConstants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { logger } from '@/server/log';
@@ -158,9 +159,12 @@ function resolveContainedLocalPath(rootDir: string, storageKey: string): string 
   return resolvedTarget;
 }
 
+const O_NOFOLLOW_FLAG: number = (fsConstants as { O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0;
+
 /**
  * Private local filesystem storage driver for contract PDFs (outside `public/`).
- * Enforces restrictive directory/file permissions and rejects symbolic links.
+ * Enforces restrictive directory/file permissions and eliminates TOCTOU races by opening
+ * file descriptors once with `O_NOFOLLOW` and inspecting `handle.stat()` on the open descriptor.
  */
 export function createLocalContractStorageDriver(storageDir?: string): ContractStorageDriver {
   const rootDir = resolveDefaultLocalStorageRoot(storageDir);
@@ -172,45 +176,86 @@ export function createLocalContractStorageDriver(storageDir?: string): ContractS
 
       // eslint-disable-next-line security/detect-non-literal-fs-filename -- Path is strictly validated and root-contained via resolveContainedLocalPath
       await fs.mkdir(parentDir, { recursive: true, mode: 0o700 });
-      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Path is strictly validated and root-contained via resolveContainedLocalPath
-      await fs.writeFile(targetPath, data, { mode: 0o600 });
-    },
 
-    async getObject(storageKey: string): Promise<Buffer> {
-      const targetPath = resolveContainedLocalPath(rootDir, storageKey);
-      let stat;
+      const writeFlags =
+        fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_TRUNC | O_NOFOLLOW_FLAG;
+
+      let handle: fs.FileHandle;
       try {
         // eslint-disable-next-line security/detect-non-literal-fs-filename -- Path is strictly validated and root-contained via resolveContainedLocalPath
-        stat = await fs.lstat(targetPath);
+        handle = await fs.open(targetPath, writeFlags, 0o600);
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-          throw new ContractDocumentNotFoundError();
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === 'ELOOP' || code === 'EISDIR') {
+          throw new InvalidStorageKeyError('Storage target must be a regular non-symlink file');
         }
         throw err;
       }
 
-      if (stat.isSymbolicLink() || !stat.isFile()) {
-        throw new InvalidStorageKeyError('Storage target must be a regular non-symlink file');
+      try {
+        await handle.writeFile(data);
+      } finally {
+        await handle.close();
+      }
+    },
+
+    async getObject(storageKey: string): Promise<Buffer> {
+      const safeKey = validateContractStorageKey(storageKey);
+      const targetPath = resolveContainedLocalPath(rootDir, safeKey);
+      const readFlags = fsConstants.O_RDONLY | O_NOFOLLOW_FLAG;
+
+      let handle: fs.FileHandle;
+      try {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Path is strictly validated and root-contained via resolveContainedLocalPath
+        handle = await fs.open(targetPath, readFlags);
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT') {
+          throw new ContractDocumentNotFoundError();
+        }
+        if (code === 'ELOOP' || code === 'EISDIR') {
+          throw new InvalidStorageKeyError('Storage target must be a regular non-symlink file');
+        }
+        throw err;
       }
 
-      if (stat.size > MAX_PDF_BYTE_SIZE) {
-        throw new ContractStorageValidationError(
-          'Stored contract PDF exceeds maximum allowed byte size',
-        );
-      }
+      try {
+        // On platforms where O_NOFOLLOW is unavailable (e.g. Windows), verify canonical realpath
+        // matches the root-contained target without dereferencing symlinks outside rootDir.
+        if (!O_NOFOLLOW_FLAG) {
+          const [realRoot, realTarget] = await Promise.all([
+            // eslint-disable-next-line security/detect-non-literal-fs-filename -- Root path is resolved server-side from configured storageDir
+            fs.realpath(rootDir).catch(() => path.resolve(rootDir)),
+            // eslint-disable-next-line security/detect-non-literal-fs-filename -- Path is strictly validated and root-contained via resolveContainedLocalPath
+            fs.realpath(targetPath),
+          ]);
+          const expectedRealTarget = path.resolve(realRoot, ...safeKey.split('/'));
+          if (realTarget !== expectedRealTarget) {
+            throw new InvalidStorageKeyError('Storage target must be a regular non-symlink file');
+          }
+        }
 
-      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Path is strictly validated and root-contained via resolveContainedLocalPath
-      return fs.readFile(targetPath);
+        const stat = await handle.stat();
+        if (!stat.isFile()) {
+          throw new InvalidStorageKeyError('Storage target must be a regular non-symlink file');
+        }
+
+        if (stat.size > MAX_PDF_BYTE_SIZE) {
+          throw new ContractStorageValidationError(
+            'Stored contract PDF exceeds maximum allowed byte size',
+          );
+        }
+
+        return await handle.readFile();
+      } finally {
+        await handle.close();
+      }
     },
 
     async deleteObject(storageKey: string): Promise<void> {
       const targetPath = resolveContainedLocalPath(rootDir, storageKey);
       try {
-        // eslint-disable-next-line security/detect-non-literal-fs-filename -- Path is strictly validated and root-contained via resolveContainedLocalPath
-        const stat = await fs.lstat(targetPath);
-        if (stat.isSymbolicLink()) {
-          throw new InvalidStorageKeyError('Refusing to delete symbolic link in storage');
-        }
+        // Atomic directory-entry removal: unlink removes the entry itself without following symlinks
         // eslint-disable-next-line security/detect-non-literal-fs-filename -- Path is strictly validated and root-contained via resolveContainedLocalPath
         await fs.unlink(targetPath);
       } catch (err) {

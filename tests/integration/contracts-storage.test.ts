@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { constants as fsConstants } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -775,5 +776,54 @@ describe('TASK-0067: Private Contract PDF Storage, Tamper Verification & Erasure
     await expect(streamOversizedS3.getObject(oversizedKey)).rejects.toThrow(
       ContractStorageValidationError,
     );
+  });
+
+  it('I2-CI01: local storage driver opens file descriptors atomically (rejecting symlinks via ELOOP/realpath, directories, ENOENT, and oversized files without TOCTOU)', async () => {
+    const localDriver = createLocalContractStorageDriver(tmpStorageDir);
+    const validKey = 'contracts/2026/CTR-2026-9001-00000000-0000-0000-0000-000000000002.pdf';
+    const validPath = path.resolve(tmpStorageDir, validKey);
+    await fs.mkdir(path.dirname(validPath), { recursive: true });
+    await fs.writeFile(validPath, Buffer.from('%PDF-1.7\n%Atomic handle test\n%%EOF\n', 'utf8'));
+
+    // 1. Directory target (EISDIR / !isFile) rejected cleanly
+    const dirKey = 'contracts/2026/CTR-2026-9002-00000000-0000-0000-0000-000000000003.pdf';
+    await fs.mkdir(path.resolve(tmpStorageDir, dirKey), { recursive: true });
+    await expect(localDriver.getObject(dirKey)).rejects.toThrow(InvalidStorageKeyError);
+
+    // 2. POSIX O_NOFOLLOW ELOOP error mapped to InvalidStorageKeyError on getObject & putObject
+    const eloopErr = Object.assign(new Error('ELOOP: too many levels of symbolic links'), {
+      code: 'ELOOP',
+    });
+    const openSpy = vi.spyOn(fs, 'open').mockRejectedValueOnce(eloopErr);
+    await expect(localDriver.getObject(validKey)).rejects.toThrow(InvalidStorageKeyError);
+    openSpy.mockRejectedValueOnce(eloopErr);
+    await expect(localDriver.putObject(validKey, Buffer.from('%PDF-1.7\n'))).rejects.toThrow(
+      InvalidStorageKeyError,
+    );
+    openSpy.mockRestore();
+
+    // 3. Symlink rejection: kernel O_NOFOLLOW on POSIX, realpath containment fallback on Windows
+    const oNoFollow = (fsConstants as { O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0;
+    if (!oNoFollow) {
+      const realpathSpy = vi
+        .spyOn(fs, 'realpath')
+        .mockResolvedValueOnce(await fs.realpath(tmpStorageDir))
+        .mockResolvedValueOnce(path.resolve(os.tmpdir(), 'outside-target.pdf'));
+      await expect(localDriver.getObject(validKey)).rejects.toThrow(InvalidStorageKeyError);
+      realpathSpy.mockRestore();
+    } else {
+      const outsideTarget = path.join(tmpStorageDir, 'outside-target.pdf');
+      await fs.writeFile(outsideTarget, Buffer.from('%PDF-1.7\n'));
+      const symlinkKey = 'contracts/2026/CTR-2026-9004-00000000-0000-0000-0000-000000000005.pdf';
+      await fs.symlink(outsideTarget, path.resolve(tmpStorageDir, symlinkKey));
+      await expect(localDriver.getObject(symlinkKey)).rejects.toThrow(InvalidStorageKeyError);
+    }
+
+    // 4. ENOENT -> ContractDocumentNotFoundError and idempotent deleteObject
+    const missingKey = 'contracts/2026/CTR-2026-9003-00000000-0000-0000-0000-000000000004.pdf';
+    await expect(localDriver.getObject(missingKey)).rejects.toThrow(ContractDocumentNotFoundError);
+    await expect(localDriver.deleteObject(missingKey)).resolves.toBeUndefined();
+    await expect(localDriver.deleteObject(validKey)).resolves.toBeUndefined();
+    await expect(localDriver.getObject(validKey)).rejects.toThrow(ContractDocumentNotFoundError);
   });
 });

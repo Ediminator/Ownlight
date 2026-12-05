@@ -10,6 +10,7 @@ import {
 } from 'pdf-lib';
 import type { DbClient } from '@/server/db/client';
 import { formatCurrency } from '@/lib/formatters';
+import { ContractForbiddenError } from './repo';
 import { resolveContractServiceAuth, type ContractServiceAuthInput } from './service-auth';
 import {
   anonymizeIpSubnet,
@@ -21,6 +22,9 @@ import {
 const MAX_BODY_CHARS = 512_000;
 const MAX_TITLE_CHARS = 500;
 const MAX_SIGNATURE_DATA_CHARS = 350_000;
+const MAX_PNG_WIDTH = 2048;
+const MAX_PNG_HEIGHT = 2048;
+const MAX_PNG_PIXELS = 2_000_000;
 
 const PAGE_WIDTH = PageSizes.A4[0];
 const PAGE_HEIGHT = PageSizes.A4[1];
@@ -545,6 +549,27 @@ function parsePngDataUri(dataUri: string | null | undefined): Uint8Array | null 
       return null;
     }
   }
+
+  // Validate PNG IHDR chunk and bound image dimensions before calling pdfDoc.embedPng
+  // to prevent UPNG pixel-flood OOM allocations (I1-S02).
+  if (decoded.length < 24 || decoded.subarray(12, 16).toString('ascii') !== 'IHDR') {
+    throw new ContractPdfValidationError('Invalid PNG signature image: missing IHDR header');
+  }
+
+  const width = decoded.readUInt32BE(16);
+  const height = decoded.readUInt32BE(20);
+  if (
+    width < 1 ||
+    height < 1 ||
+    width > MAX_PNG_WIDTH ||
+    height > MAX_PNG_HEIGHT ||
+    width * height > MAX_PNG_PIXELS
+  ) {
+    throw new ContractPdfValidationError(
+      'Signature PNG dimensions exceed maximum permitted bounds',
+    );
+  }
+
   return new Uint8Array(decoded);
 }
 
@@ -657,6 +682,12 @@ function validatePdfInputs(
     contractData.studioSignatureData.length > MAX_SIGNATURE_DATA_CHARS
   ) {
     throw new ContractPdfValidationError('Studio signature payload exceeds maximum allowed size');
+  }
+  if (contractData.clientSignatureType === 'drawn') {
+    parsePngDataUri(contractData.clientSignatureData);
+  }
+  if (contractData.studioSignatureData?.startsWith('data:image/png;base64,')) {
+    parsePngDataUri(contractData.studioSignatureData);
   }
 }
 
@@ -1094,11 +1125,9 @@ function renderCertificatePage(
   drawKv(labels.signatureModeLabel, contract.clientSignatureType ?? '—');
   drawKv(labels.signedAtLabel, formatUtcIso(contract.clientSignedAt), true);
 
-  const rawOrAnonIp = contract.clientIpAnonymized ?? '';
-  const anonymizedSubnet =
-    rawOrAnonIp.includes('/24') || rawOrAnonIp.includes('/48')
-      ? rawOrAnonIp
-      : anonymizeIpSubnet(rawOrAnonIp);
+  const rawOrAnonIp = (contract.clientIpAnonymized ?? '').trim();
+  const strippedCidr = rawOrAnonIp.replace(/\/(?:24|48)$/i, '');
+  const anonymizedSubnet = anonymizeIpSubnet(strippedCidr);
   drawKv(labels.ipSubnetLabel, anonymizedSubnet, true);
   drawKv(labels.userAgentLabel, truncateUserAgent(contract.clientUserAgent) ?? '—');
 
@@ -1221,7 +1250,17 @@ export async function generateSignedContractPdf(
   studioSettings: StudioPdfSettingsInput,
   options: GenerateContractPdfOptions = {},
 ): Promise<Buffer> {
-  await resolveContractServiceAuth(options.auth, options.client);
+  const authResult = await resolveContractServiceAuth(options.auth, options.client);
+  if (authResult.kind === 'token') {
+    if (
+      contractData.contractNumber !== authResult.contract.contractNumber ||
+      (contractData.id !== undefined && contractData.id !== authResult.contract.id)
+    ) {
+      throw new ContractForbiddenError(
+        'Signing token does not authorize PDF generation for this contract',
+      );
+    }
+  }
   validatePdfInputs(contractData, studioSettings);
 
   const locale: 'en' | 'de' = contractData.locale === 'de' ? 'de' : 'en';

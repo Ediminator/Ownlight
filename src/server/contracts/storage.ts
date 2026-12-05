@@ -1,7 +1,9 @@
 import 'server-only';
 import type { DbClient } from '@/server/db/client';
 import type { AuthContext } from '@/server/auth/guards';
+import { resolveRepoAuth } from '@/server/auth/repo-auth';
 import { logger } from '@/server/log';
+import { ContractForbiddenError } from './repo';
 import { resolveContractServiceAuth, type ContractServiceAuthInput } from './service-auth';
 import { computePdfSha256, verifySha256Digest } from './ses-engine';
 import {
@@ -82,7 +84,7 @@ function assertValidPdfBuffer(pdfBuffer: Uint8Array | Buffer): Buffer {
 
 /**
  * Persists a generated contract PDF to private storage under `contracts/[year]/[contract_number]-[uuid].pdf`.
- * Enforces owner or valid signing-token authorization (AC-4, AC-8).
+ * Enforces owner or object-scoped signing-token authorization (AC-4, AC-8, I1-S01).
  */
 export async function saveContractPdf(
   contractNumber: string,
@@ -91,7 +93,16 @@ export async function saveContractPdf(
   explicitClient?: DbClient,
 ): Promise<SaveContractPdfResult> {
   const options = normalizeOptions(optionsOrAuth);
-  await resolveContractServiceAuth(options.auth, options.client ?? explicitClient);
+  const authResult = await resolveContractServiceAuth(
+    options.auth,
+    options.client ?? explicitClient,
+  );
+
+  if (authResult.kind === 'token' && authResult.contract.contractNumber !== contractNumber) {
+    throw new ContractForbiddenError(
+      'Signing token does not authorize saving PDF for a different contract',
+    );
+  }
 
   const safeBuffer = assertValidPdfBuffer(pdfBuffer);
   const storageKey = buildContractPdfStorageKey(contractNumber, options.now, options.uuid);
@@ -121,7 +132,7 @@ export async function saveContractPdf(
 /**
  * Reads a persisted contract PDF from private storage and verifies its SHA-256 checksum
  * against the database seal (`expectedSha256`). Throws `TamperedDocumentError` and logs
- * a security alert on mismatch (AC-5, AC-6, AC-8).
+ * a security alert on mismatch (AC-5, AC-6, AC-8, I1-S01, I1-V01).
  */
 export async function readContractPdf(
   storageKey: string,
@@ -130,13 +141,31 @@ export async function readContractPdf(
   explicitClient?: DbClient,
 ): Promise<Buffer> {
   const options = normalizeOptions(optionsOrAuth);
-  await resolveContractServiceAuth(options.auth, options.client ?? explicitClient);
+  const authResult = await resolveContractServiceAuth(
+    options.auth,
+    options.client ?? explicitClient,
+  );
 
   const safeKey = validateContractStorageKey(storageKey);
   if (!expectedSha256 || !SHA256_HEX_REGEX.test(expectedSha256)) {
     throw new ContractStorageValidationError(
       'Expected SHA-256 checksum must be a 64-char hex string',
     );
+  }
+
+  if (authResult.kind === 'token') {
+    const boundKey = authResult.contract.pdfStorageKey;
+    const boundSha = authResult.contract.pdfSha256;
+    if (
+      !boundKey ||
+      !boundSha ||
+      boundKey !== safeKey ||
+      boundSha.toLowerCase() !== expectedSha256.toLowerCase()
+    ) {
+      throw new ContractForbiddenError(
+        'Signing token does not authorize reading this contract PDF',
+      );
+    }
   }
 
   const driver = resolveContractStorageDriver(options);
@@ -160,7 +189,8 @@ export async function readContractPdf(
 
 /**
  * Deletes a stored contract PDF from private storage (idempotent when object is absent).
- * Enforces owner or valid signing-token authorization (AC-8).
+ * Strictly restricted to authenticated studio owner (`resolveRepoAuth`) — public signing
+ * token sessions are explicitly rejected (`I1-S01`, `I1-V01`).
  */
 export async function deleteContractPdf(
   storageKey: string,
@@ -168,7 +198,18 @@ export async function deleteContractPdf(
   explicitClient?: DbClient,
 ): Promise<void> {
   const options = normalizeOptions(optionsOrAuth);
-  await resolveContractServiceAuth(options.auth, options.client ?? explicitClient);
+  if (
+    options.auth !== undefined &&
+    options.auth !== null &&
+    typeof options.auth === 'object' &&
+    'tokenSession' in options.auth
+  ) {
+    throw new ContractForbiddenError(
+      'Signing token sessions are not permitted to delete contract PDFs',
+    );
+  }
+
+  await resolveRepoAuth(options.auth, options.client ?? explicitClient);
 
   const safeKey = validateContractStorageKey(storageKey);
   const driver = resolveContractStorageDriver(options);

@@ -193,6 +193,12 @@ export function createLocalContractStorageDriver(storageDir?: string): ContractS
         throw new InvalidStorageKeyError('Storage target must be a regular non-symlink file');
       }
 
+      if (stat.size > MAX_PDF_BYTE_SIZE) {
+        throw new ContractStorageValidationError(
+          'Stored contract PDF exceeds maximum allowed byte size',
+        );
+      }
+
       // eslint-disable-next-line security/detect-non-literal-fs-filename -- Path is strictly validated and root-contained via resolveContainedLocalPath
       return fs.readFile(targetPath);
     },
@@ -300,6 +306,51 @@ function formatAmzDate(date: Date = new Date()): string {
     .replace(/\.\d{3}Z$/, 'Z');
 }
 
+async function readBoundedResponseBuffer(response: Response, maxBytes: number): Promise<Buffer> {
+  const contentLengthHeader = response.headers.get('content-length');
+  if (contentLengthHeader) {
+    const declaredSize = Number.parseInt(contentLengthHeader, 10);
+    if (Number.isFinite(declaredSize) && declaredSize > maxBytes) {
+      throw new ContractStorageValidationError(
+        'Stored contract PDF exceeds maximum allowed byte size',
+      );
+    }
+  }
+
+  if (response.body) {
+    const reader = response.body.getReader();
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          throw new ContractStorageValidationError(
+            'Stored contract PDF exceeds maximum allowed byte size',
+          );
+        }
+        chunks.push(Buffer.from(value));
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    return Buffer.concat(chunks, totalBytes);
+  }
+
+  const arr = await response.arrayBuffer();
+  if (arr.byteLength > maxBytes) {
+    throw new ContractStorageValidationError(
+      'Stored contract PDF exceeds maximum allowed byte size',
+    );
+  }
+  return Buffer.from(arr);
+}
+
 /**
  * S3/MinIO-compatible storage driver signed with AWS Signature Version 4 over standard fetch
  * (ADR-0009 / ADR-0019 §3.3), requiring zero external SDK dependencies.
@@ -353,6 +404,7 @@ export function createS3ContractStorageDriver(
         method: 'PUT',
         headers,
         body: new Uint8Array(data),
+        redirect: 'error',
         signal: AbortSignal.timeout(15_000),
       });
 
@@ -377,6 +429,7 @@ export function createS3ContractStorageDriver(
       const response = await fetchImpl(url.toString(), {
         method: 'GET',
         headers,
+        redirect: 'error',
         signal: AbortSignal.timeout(15_000),
       });
 
@@ -387,8 +440,7 @@ export function createS3ContractStorageDriver(
         throw new Error(`S3 GetObject failed with status ${String(response.status)}`);
       }
 
-      const arr = await response.arrayBuffer();
-      return Buffer.from(arr);
+      return readBoundedResponseBuffer(response, MAX_PDF_BYTE_SIZE);
     },
 
     async deleteObject(storageKey: string): Promise<void> {
@@ -407,6 +459,7 @@ export function createS3ContractStorageDriver(
       const response = await fetchImpl(url.toString(), {
         method: 'DELETE',
         headers,
+        redirect: 'error',
         signal: AbortSignal.timeout(15_000),
       });
 

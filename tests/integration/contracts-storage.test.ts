@@ -59,8 +59,10 @@ import {
   InvalidStorageKeyError,
   ContractDocumentNotFoundError,
   ContractStorageValidationError,
+  createLocalContractStorageDriver,
   createS3ContractStorageDriver,
 } from '@/server/contracts/storage';
+import type { ContractServiceAuthInput } from '@/server/contracts/service-auth';
 
 describe('TASK-0067: Private Contract PDF Storage, Tamper Verification & Erasure Integration (AC-4, AC-5, AC-6, AC-8)', () => {
   let tmpStorageDir: string;
@@ -469,6 +471,98 @@ describe('TASK-0067: Private Contract PDF Storage, Tamper Verification & Erasure
     // Restore 'signed' status for statutory hold check below
     await dbClient.update(contracts).set({ status: 'signed' }).where(eq(contracts.id, contractId));
 
+    // I1-S05: malformed { tokenSession: null } fails closed with ContractForbiddenError instead of TypeError
+    await expect(
+      readContractPdf(stored.storageKey, stored.sha256, {
+        auth: { tokenSession: null } as unknown as ContractServiceAuthInput,
+        storageDir: tmpStorageDir,
+      }),
+    ).rejects.toThrow(ContractForbiddenError);
+
+    // I1-S01 & I1-V01: Contract A's valid tokenSession cannot delete Contract A's PDF or access Contract B's PDF/number/id
+    const tokenAuthA: ContractServiceAuthInput = {
+      tokenSession: { contractId, tokenHash, client: dbClient },
+    };
+    await expect(
+      deleteContractPdf(stored.storageKey, {
+        auth: tokenAuthA as unknown as AuthContext,
+        storageDir: tmpStorageDir,
+      }),
+    ).rejects.toThrow(ContractForbiddenError);
+
+    // Contract A's tokenSession CAN generate & save for its own contractNumber
+    const ownPdf = await generateSignedContractPdf(
+      {
+        id: contractId,
+        contractNumber: 'CTR-2026-0100',
+        title: 'Own Token PDF',
+        locale: 'de',
+        renderedBody: bodyText,
+      },
+      studio,
+      { auth: tokenAuthA },
+    );
+    const ownSaved = await saveContractPdf('CTR-2026-0100', ownPdf, {
+      auth: tokenAuthA,
+      storageDir: tmpStorageDir,
+    });
+    await deleteContractPdf(ownSaved.storageKey, { auth: ownerAuth, storageDir: tmpStorageDir });
+
+    // Seed Contract B with its own stored PDF
+    const contractBId = '01930000-0000-7000-8000-000000000104';
+    const tokenHashB = createHash('sha256').update('contract-b-secret-token').digest('hex');
+    const storedB = await saveContractPdf('CTR-2026-0101', pdfBytes, {
+      auth: ownerAuth,
+      storageDir: tmpStorageDir,
+    });
+    await dbClient.insert(contracts).values({
+      id: contractBId,
+      projectId,
+      clientId,
+      contractNumber: 'CTR-2026-0101',
+      title: 'Contract B',
+      locale: 'en',
+      status: 'signed',
+      renderedBody: bodyText,
+      mergeValuesSnapshot: {},
+      canonicalBodySha256: canonicalSha,
+      tokenHash: tokenHashB,
+      pdfStorageKey: storedB.storageKey,
+      pdfSha256: storedB.sha256,
+      pdfByteSize: storedB.byteSize,
+      pdfGeneratedAt: new Date('2026-11-06T10:00:00.000Z'),
+    });
+
+    await expect(
+      readContractPdf(storedB.storageKey, storedB.sha256, {
+        auth: tokenAuthA,
+        storageDir: tmpStorageDir,
+      }),
+    ).rejects.toThrow(ContractForbiddenError);
+    await expect(
+      saveContractPdf('CTR-2026-0101', pdfBytes, {
+        auth: tokenAuthA,
+        storageDir: tmpStorageDir,
+      }),
+    ).rejects.toThrow(ContractForbiddenError);
+    await expect(
+      generateSignedContractPdf(
+        {
+          id: contractBId,
+          contractNumber: 'CTR-2026-0101',
+          title: 'Cross-Tenant Contract B',
+          locale: 'en',
+          renderedBody: bodyText,
+        },
+        studio,
+        { auth: tokenAuthA },
+      ),
+    ).rejects.toThrow(ContractForbiddenError);
+
+    // Remove Contract B before testing Client A's statutory hold & erasure below
+    await dbClient.delete(contracts).where(eq(contracts.id, contractBId));
+    await deleteContractPdf(storedB.storageKey, { auth: ownerAuth, storageDir: tmpStorageDir });
+
     // While status === 'signed', GDPR erasure is blocked by statutory hold and PDF remains intact
     const diskPath = path.resolve(tmpStorageDir, stored.storageKey);
     await expect(fs.access(diskPath)).resolves.toBeUndefined();
@@ -505,6 +599,7 @@ describe('TASK-0067: Private Contract PDF Storage, Tamper Verification & Erasure
 
       expect(headers.get('authorization')).toMatch(/^AWS4-HMAC-SHA256 /);
       expect(headers.get('x-amz-date')).toMatch(/^\d{8}T\d{6}Z$/);
+      expect(init?.redirect).toBe('error');
 
       if (method === 'PUT') {
         const body = init?.body as Uint8Array;
@@ -631,5 +726,54 @@ describe('TASK-0067: Private Contract PDF Storage, Tamper Verification & Erasure
       if (prevEndpoint === undefined) delete process.env.STORAGE_ENDPOINT;
       else process.env.STORAGE_ENDPOINT = prevEndpoint;
     }
+
+    // I1-S03: Local & S3 pre-read size cap enforcement (> MAX_PDF_BYTE_SIZE)
+    const localDriver = createLocalContractStorageDriver(tmpStorageDir);
+    const oversizedKey = 'contracts/2026/CTR-2026-9000-00000000-0000-0000-0000-000000000001.pdf';
+    const oversizedPath = path.resolve(tmpStorageDir, oversizedKey);
+    await fs.mkdir(path.dirname(oversizedPath), { recursive: true });
+    await fs.writeFile(oversizedPath, Buffer.alloc(20 * 1024 * 1024 + 1));
+    await expect(localDriver.getObject(oversizedKey)).rejects.toThrow(
+      ContractStorageValidationError,
+    );
+
+    const headerOversizedS3 = createS3ContractStorageDriver({
+      endpoint: 'http://127.0.0.1:9000',
+      region: 'us-east-1',
+      accessKey: 'k',
+      secretKey: 's',
+      bucket: 'ownlight-uploads',
+      fetchFn: () =>
+        Promise.resolve(
+          new Response('too-big', {
+            status: 200,
+            headers: { 'content-length': String(20 * 1024 * 1024 + 10) },
+          }),
+        ),
+    });
+    await expect(headerOversizedS3.getObject(oversizedKey)).rejects.toThrow(
+      ContractStorageValidationError,
+    );
+
+    const streamOversizedS3 = createS3ContractStorageDriver({
+      endpoint: 'http://127.0.0.1:9000',
+      region: 'us-east-1',
+      accessKey: 'k',
+      secretKey: 's',
+      bucket: 'ownlight-uploads',
+      fetchFn: () => {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array(11 * 1024 * 1024));
+            controller.enqueue(new Uint8Array(10 * 1024 * 1024));
+            controller.close();
+          },
+        });
+        return Promise.resolve(new Response(stream, { status: 200 }));
+      },
+    });
+    await expect(streamOversizedS3.getObject(oversizedKey)).rejects.toThrow(
+      ContractStorageValidationError,
+    );
   });
 });

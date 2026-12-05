@@ -14,6 +14,18 @@ import {
 } from '@/server/contracts/pdf-generator';
 import { computeCanonicalBodySha256 } from '@/server/contracts/ses-engine';
 
+function buildMinimalPngWithDimensions(width: number, height: number, chunkType = 'IHDR'): string {
+  const buf = Buffer.alloc(24);
+  // PNG magic signature
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf, 0);
+  // IHDR chunk length (13) and chunk type
+  buf.writeUInt32BE(13, 8);
+  buf.write(chunkType, 12, 4, 'ascii');
+  buf.writeUInt32BE(width, 16);
+  buf.writeUInt32BE(height, 20);
+  return `data:image/png;base64,${buf.toString('base64')}`;
+}
+
 const CP1252_MAP = new Map<number, string>([
   [0x80, '€'],
   [0x82, '‚'],
@@ -447,5 +459,76 @@ describe('TASK-0067: Pure-JS Deterministic Signed PDF Generator (AC-1, AC-2, AC-
     expect(fullText).toContain('Pending');
     expect(fullText).toContain('192.0.2.0/24');
     expect(fullText).toContain('LongVerificationToken_');
+  });
+
+  it('I1-S02: rejects pixel-flood OOM PNG dimensions (50000x50000) and invalid IHDR headers before pdfDoc.embedPng', async () => {
+    const embedPngSpy = vi.spyOn(PDFDocument.prototype, 'embedPng');
+
+    const pixelFloodPng = buildMinimalPngWithDimensions(50_000, 50_000);
+    await expect(
+      generateSignedContractPdf(
+        makeSampleContract({
+          clientSignatureType: 'drawn',
+          clientSignatureData: pixelFloodPng,
+        }),
+        studioSettings,
+        { auth: ownerAuth },
+      ),
+    ).rejects.toThrow(ContractPdfValidationError);
+
+    const zeroDimPng = buildMinimalPngWithDimensions(0, 100);
+    await expect(
+      generateSignedContractPdf(
+        makeSampleContract({
+          clientSignatureType: 'drawn',
+          clientSignatureData: zeroDimPng,
+        }),
+        studioSettings,
+        { auth: ownerAuth },
+      ),
+    ).rejects.toThrow(ContractPdfValidationError);
+
+    const badIhdrPng = buildMinimalPngWithDimensions(100, 100, 'XXXX');
+    await expect(
+      generateSignedContractPdf(
+        makeSampleContract({
+          clientSignatureType: 'drawn',
+          clientSignatureData: badIhdrPng,
+        }),
+        studioSettings,
+        { auth: ownerAuth },
+      ),
+    ).rejects.toThrow(ContractPdfValidationError);
+
+    expect(embedPngSpy).not.toHaveBeenCalled();
+    embedPngSpy.mockRestore();
+  });
+
+  it('I1-V02 & I1-S04: strips /24 and /48 suffixes and always masks host bits on Certificate of Signature', async () => {
+    const ipv4LeakAttempt = makeSampleContract({
+      clientSignatureType: 'typed',
+      clientSignatureData: 'Emma Watson',
+      clientIpAnonymized: '192.0.2.123/24',
+    });
+    const pdfV4 = await generateSignedContractPdf(ipv4LeakAttempt, studioSettings, {
+      auth: ownerAuth,
+      generatedAt: new Date('2026-11-06T12:00:00.000Z'),
+    });
+    const certV4 = (await extractPdfTextPerPage(pdfV4)).at(-1) ?? '';
+    expect(certV4).toContain('192.0.2.0/24');
+    expect(certV4).not.toContain('192.0.2.123');
+
+    const ipv6LeakAttempt = makeSampleContract({
+      clientSignatureType: 'typed',
+      clientSignatureData: 'Emma Watson',
+      clientIpAnonymized: '2001:db8:85a3:1234::1/48',
+    });
+    const pdfV6 = await generateSignedContractPdf(ipv6LeakAttempt, studioSettings, {
+      auth: ownerAuth,
+      generatedAt: new Date('2026-11-06T12:00:00.000Z'),
+    });
+    const certV6 = (await extractPdfTextPerPage(pdfV6)).at(-1) ?? '';
+    expect(certV6).toContain('2001:db8:85a3::/48');
+    expect(certV6).not.toContain('1234');
   });
 });

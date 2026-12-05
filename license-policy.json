@@ -24,7 +24,8 @@
     "MPL-2.0",
     "Python-2.0",
     "Unlicense",
-    "WTFPL"
+    "WTFPL",
+    "Zlib"
   ],
   "exceptions": {
     "caniuse-lite": {

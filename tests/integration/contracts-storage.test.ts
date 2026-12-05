@@ -604,10 +604,7 @@ describe('TASK-0067: Private Contract PDF Storage, Tamper Verification & Erasure
       accessKey: 'k',
       secretKey: 's',
       bucket: 'ownlight-uploads',
-      fetchFn: (() =>
-        Promise.resolve(
-          new Response('Internal Error', { status: 500 }),
-        )) as unknown as typeof fetch,
+      fetchFn: () => Promise.resolve(new Response('Internal Error', { status: 500 })),
     });
     await expect(
       saveContractPdf('CTR-2026-0201', samplePdf, { auth: ownerAuth, driver: failingDriver }),

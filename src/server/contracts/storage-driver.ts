@@ -223,12 +223,8 @@ export function createLocalContractStorageDriver(storageDir?: string): ContractS
         // On platforms where O_NOFOLLOW is unavailable (e.g. Windows), verify canonical realpath
         // matches the root-contained target without dereferencing symlinks outside rootDir.
         if (!O_NOFOLLOW_FLAG) {
-          const [realRoot, realTarget] = await Promise.all([
-            // eslint-disable-next-line security/detect-non-literal-fs-filename -- Root path is resolved server-side from configured storageDir
-            fs.realpath(rootDir).catch(() => path.resolve(rootDir)),
-            // eslint-disable-next-line security/detect-non-literal-fs-filename -- Path is strictly validated and root-contained via resolveContainedLocalPath
-            fs.realpath(targetPath),
-          ]);
+          const realRoot = await fs.realpath(rootDir).catch(() => path.resolve(rootDir));
+          const realTarget = await fs.realpath(targetPath);
           const expectedRealTarget = path.resolve(realRoot, ...safeKey.split('/'));
           if (realTarget !== expectedRealTarget) {
             throw new InvalidStorageKeyError('Storage target must be a regular non-symlink file');

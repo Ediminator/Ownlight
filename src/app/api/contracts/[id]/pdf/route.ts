@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db as defaultDb, type DbClient } from '@/server/db/client';
-import { requireOwner, ForbiddenError, type AuthContext } from '@/server/auth/guards';
+import {
+  requireOwnerSession,
+  extractBearerToken,
+  ForbiddenError,
+  type AuthContext,
+} from '@/server/auth/guards';
 import {
   getContractById,
   ContractNotFoundError,
@@ -35,17 +40,31 @@ function sanitizeDownloadFilename(contractNumber: string): string {
 }
 
 /**
- * Authenticated owner sealed contract PDF download route handler at /api/contracts/[id]/pdf (TASK-0071 / AC-3).
- * Enforces requireOwner(), verifies contract ownership/existence and SHA-256 integrity via readContractPdf,
+ * Authenticated owner sealed contract PDF download route handler at /api/contracts/[id]/pdf (TASK-0071 / AC-3 / I1-CI01).
+ * Enforces session-only owner authentication (requireOwnerSession, rejecting Bearer API keys per ADR-0006),
+ * verifies contract ownership/existence and SHA-256 integrity via readContractPdf,
  * and streams binary PDF with Content-Disposition: inline; filename="[contract_number].pdf".
  */
 export async function GET(request: NextRequest, context: RouteContext): Promise<NextResponse> {
   const client = context.client ?? defaultDb;
 
-  // 1. Authenticate & authorize studio owner
+  // 1. Reject API keys even with full wildcard scope (ADR-0006 / I1-CI01)
+  const bearer = extractBearerToken(request.headers);
+  if (bearer) {
+    return NextResponse.json(
+      {
+        error: 'FORBIDDEN',
+        code: 'FORBIDDEN',
+        message: 'API keys are not permitted for contract PDF downloads',
+      },
+      { status: 403, headers: SECURITY_HEADERS },
+    );
+  }
+
+  // 2. Web session authentication & owner role check (session-only, ADR-0006)
   let auth: AuthContext;
   try {
-    auth = await requireOwner({ headers: request.headers, client });
+    auth = await requireOwnerSession({ headers: request.headers, client });
   } catch (err) {
     if (err instanceof ForbiddenError) {
       return NextResponse.json(
@@ -59,7 +78,14 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
     );
   }
 
-  // 2. Validate contract ID UUID parameter
+  if (auth.authType !== 'session') {
+    return NextResponse.json(
+      { error: 'FORBIDDEN', code: 'FORBIDDEN', message: 'Web session required' },
+      { status: 403, headers: SECURITY_HEADERS },
+    );
+  }
+
+  // 3. Validate contract ID UUID parameter
   const { id } = await context.params;
   const idParsed = uuidSchema.safeParse(id);
   if (!idParsed.success) {

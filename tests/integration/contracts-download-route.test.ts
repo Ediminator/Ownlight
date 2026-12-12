@@ -198,7 +198,7 @@ describe('TASK-0071: Authenticated Contract PDF Download Route, Signing Link Act
   });
 
   describe('AC-3 (R-A): GET /api/contracts/[id]/pdf', () => {
-    it('AC-3: rejects unauthenticated requests with 401 and non-owner/wrong-scope callers with 403', async () => {
+    it('AC-3 / I1-CI01: rejects unauthenticated requests with 401 and non-owner sessions or Bearer API keys (including wildcard admin keys) with 403', async () => {
       const draft = await saveContractDraftAction(
         { projectId: testProjectId, templateId: testTemplateId, title: 'Auth Check Contract' },
         dbClient,
@@ -242,6 +242,24 @@ describe('TASK-0071: Authenticated Contract PDF Download Route, Signing Link Act
         client: dbClient,
       });
       expect(limitedRes.status).toBe(403);
+
+      // 4. Wildcard admin API key -> 403 (I1-CI01 session-only enforcement per ADR-0006)
+      const adminKey = await createApiKey({
+        userId: ownerUser.id,
+        name: 'Full Admin Key',
+        scopes: ['*'],
+        client: dbClient,
+      });
+      const adminKeyReq = new NextRequest(`http://localhost/api/contracts/${draft.data.id}/pdf`, {
+        headers: { authorization: `Bearer ${adminKey.apiKey}` },
+      });
+      const adminKeyRes = await getContractPdfRoute(adminKeyReq, {
+        params: Promise.resolve({ id: draft.data.id }),
+        client: dbClient,
+      });
+      expect(adminKeyRes.status).toBe(403);
+      const adminKeyBody = (await adminKeyRes.json()) as { code?: string };
+      expect(adminKeyBody.code).toBe('FORBIDDEN');
     });
 
     it('AC-3: returns 400 for invalid UUID and 404 for missing or unsigned contracts', async () => {

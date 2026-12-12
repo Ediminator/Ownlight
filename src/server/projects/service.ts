@@ -1,9 +1,11 @@
-import { eq, and, inArray, desc } from 'drizzle-orm';
+import { eq, and, inArray, desc, isNotNull } from 'drizzle-orm';
 import { generateUuidV7 } from '@/lib/id';
 import { db as defaultDb, type DbClient } from '@/server/db/client';
 import { clients } from '@/server/db/schema/clients';
 import { proposals, type ProposalStatus } from '@/server/db/schema/proposals';
+import { contracts, type ContractStatus } from '@/server/db/schema/contracts';
 import { emailOutbox } from '@/server/db/schema/email-outbox';
+import { decryptContractOutboxToken, hashContractToken } from '@/server/contracts/token';
 import { getClientById } from '@/server/clients/repo';
 import {
   type Project,
@@ -1268,6 +1270,28 @@ export interface ProjectDetailProposal {
   updatedAt: Date;
 }
 
+export interface ProjectDetailContract {
+  id: string;
+  projectId: string;
+  clientId: string;
+  contractNumber: string;
+  title: string;
+  locale: string;
+  status: ContractStatus;
+  validUntil: Date | null;
+  sentAt: Date | null;
+  remindedAt: Date | null;
+  reminderCount: number;
+  clientSignedAt: Date | null;
+  clientSignerName: string | null;
+  studioSignedAt: Date | null;
+  tokenRevokedAt: Date | null;
+  publicUrl: string | null;
+  pdfAvailable: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface ProjectDetailData {
   project: Project;
   client: {
@@ -1291,6 +1315,7 @@ export interface ProjectDetailData {
     isPrimary: boolean;
   }[];
   proposals?: ProjectDetailProposal[];
+  contracts?: ProjectDetailContract[];
 }
 
 export async function getProjectDetail(
@@ -1300,18 +1325,45 @@ export async function getProjectDetail(
   const project = await repo.findProjectById(projectId, tx);
   if (!project) return null;
 
-  const [stages, clientData, shoots, participants, tasks, proposalRows] = await Promise.all([
-    getPipelineStages(tx),
-    getClientById(project.clientId, tx),
-    repo.findShootsByProjectId(projectId, tx),
-    repo.findParticipantsByProjectId(projectId, tx),
-    repo.findTasksByProjectId(projectId, tx),
-    tx
-      .select()
-      .from(proposals)
-      .where(eq(proposals.projectId, projectId))
-      .orderBy(desc(proposals.createdAt)),
-  ]);
+  const [stages, clientData, shoots, participants, tasks, proposalRows, contractRows] =
+    await Promise.all([
+      getPipelineStages(tx),
+      getClientById(project.clientId, tx),
+      repo.findShootsByProjectId(projectId, tx),
+      repo.findParticipantsByProjectId(projectId, tx),
+      repo.findTasksByProjectId(projectId, tx),
+      tx
+        .select()
+        .from(proposals)
+        .where(eq(proposals.projectId, projectId))
+        .orderBy(desc(proposals.createdAt)),
+      tx
+        .select({
+          id: contracts.id,
+          projectId: contracts.projectId,
+          clientId: contracts.clientId,
+          contractNumber: contracts.contractNumber,
+          title: contracts.title,
+          locale: contracts.locale,
+          status: contracts.status,
+          validUntil: contracts.validUntil,
+          sentAt: contracts.sentAt,
+          remindedAt: contracts.remindedAt,
+          reminderCount: contracts.reminderCount,
+          clientSignedAt: contracts.clientSignedAt,
+          clientSignerName: contracts.clientSignerName,
+          studioSignedAt: contracts.studioSignedAt,
+          tokenHash: contracts.tokenHash,
+          tokenRevokedAt: contracts.tokenRevokedAt,
+          pdfStorageKey: contracts.pdfStorageKey,
+          pdfSha256: contracts.pdfSha256,
+          createdAt: contracts.createdAt,
+          updatedAt: contracts.updatedAt,
+        })
+        .from(contracts)
+        .where(eq(contracts.projectId, projectId))
+        .orderBy(desc(contracts.createdAt)),
+    ]);
 
   if (!clientData) return null;
 
@@ -1402,6 +1454,72 @@ export async function getProjectDetail(
     }));
   }
 
+  // Resolve public signing link for active sent contracts via encrypted outbox payloads
+  let enhancedContracts: ProjectDetailContract[] = [];
+  if (contractRows.length > 0) {
+    const sentContracts = contractRows.filter((c) => c.status === 'sent' && !c.tokenRevokedAt);
+    const contractLinkMap = new Map<string, string>();
+
+    if (sentContracts.length > 0) {
+      const sentIds = sentContracts.map((c) => c.id);
+      const tokenHashByContractId = new Map<string, string>(
+        sentContracts.map((c) => [c.id, c.tokenHash]),
+      );
+
+      const contractOutboxRows = await tx
+        .select({
+          contractId: emailOutbox.contractId,
+          payload: emailOutbox.payload,
+        })
+        .from(emailOutbox)
+        .where(and(inArray(emailOutbox.contractId, sentIds), isNotNull(emailOutbox.payload)))
+        .orderBy(desc(emailOutbox.createdAt));
+
+      for (const row of contractOutboxRows) {
+        if (!row.contractId || contractLinkMap.has(row.contractId)) continue;
+        const expectedHash = tokenHashByContractId.get(row.contractId);
+        const payload = row.payload as { encryptedToken?: unknown } | null;
+        if (
+          expectedHash &&
+          typeof payload?.encryptedToken === 'string' &&
+          payload.encryptedToken.length > 0
+        ) {
+          try {
+            const plain = await decryptContractOutboxToken(payload.encryptedToken);
+            if (hashContractToken(plain) === expectedHash) {
+              contractLinkMap.set(row.contractId, `/c/${plain}`);
+            }
+          } catch {
+            // Ignore stale or unreadable outbox ciphertexts
+          }
+        }
+      }
+    }
+
+    enhancedContracts = contractRows.map((c) => ({
+      id: c.id,
+      projectId: c.projectId,
+      clientId: c.clientId,
+      contractNumber: c.contractNumber,
+      title: c.title,
+      locale: c.locale,
+      status: c.status,
+      validUntil: c.validUntil,
+      sentAt: c.sentAt,
+      remindedAt: c.remindedAt,
+      reminderCount: c.reminderCount,
+      clientSignedAt: c.clientSignedAt,
+      clientSignerName: c.clientSignerName,
+      studioSignedAt: c.studioSignedAt,
+      tokenRevokedAt: c.tokenRevokedAt,
+      publicUrl:
+        c.status === 'sent' && !c.tokenRevokedAt ? (contractLinkMap.get(c.id) ?? null) : null,
+      pdfAvailable: c.status === 'signed' && Boolean(c.pdfStorageKey && c.pdfSha256),
+      createdAt: c.createdAt,
+      updatedAt: c.updatedAt,
+    }));
+  }
+
   return {
     project,
     client: {
@@ -1419,6 +1537,7 @@ export async function getProjectDetail(
     tasks,
     clientContacts,
     proposals: enhancedProposals,
+    contracts: enhancedContracts,
   };
 }
 

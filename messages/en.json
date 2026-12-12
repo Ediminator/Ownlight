@@ -1976,6 +1976,7 @@
       "tabs": {
         "all": "Overview",
         "proposals": "Proposals",
+        "contracts": "Contracts",
         "shoots": "Shoots & Sessions",
         "locations": "Locations",
         "timeline": "Timeline",
@@ -2118,6 +2119,67 @@
           "cancel": "Cancel",
           "confirm": "Revoke Link",
           "revoking": "Revoking..."
+        }
+      },
+      "contracts": {
+        "title": "Contracts & Agreements",
+        "description": "Drafts, signing links, client signatures, and sealed PDF agreements for this project.",
+        "newContract": "New Contract",
+        "empty": "No contracts created for this project yet.",
+        "createdAt": "Created on {date}",
+        "sentOn": "Sent on {date}",
+        "validUntil": "Valid until {date}",
+        "noExpiration": "No expiration date",
+        "signedOn": "Signed on {date}",
+        "clientSignedOn": "Client signed on {date}",
+        "closeDialogAriaLabel": "Close dialog",
+        "locales": {
+          "en": "EN",
+          "de": "DE"
+        },
+        "statuses": {
+          "draft": "Draft",
+          "sent": "Sent",
+          "signed_by_client": "Awaiting Countersignature",
+          "signed": "Signed",
+          "declined": "Declined",
+          "voided": "Voided",
+          "superseded": "Superseded"
+        },
+        "actions": {
+          "editDraft": "Edit Draft",
+          "reviewCountersign": "Countersign",
+          "viewContract": "View Contract",
+          "copySigningLink": "Copy Signing Link",
+          "linkCopied": "Link Copied!",
+          "sendReminder": "Send Reminder",
+          "sendingReminder": "Sending...",
+          "reminderSent": "Signing reminder email queued for delivery.",
+          "revokeLink": "Revoke Link",
+          "linkRevoked": "Link Revoked",
+          "downloadSealedPdf": "Download Sealed PDF",
+          "voidContract": "Void Contract",
+          "copyError": "Signing link is not available to copy.",
+          "reminderError": "Failed to send signing reminder.",
+          "reminderRateLimited": "A reminder was already sent within the last 24 hours.",
+          "revokeError": "Failed to revoke signing link.",
+          "voidError": "Failed to void contract."
+        },
+        "revokeDialog": {
+          "title": "Revoke Signing Link",
+          "description": "Are you sure you want to revoke the signing link for {contractNumber}? The client will immediately lose access and can no longer sign using the existing link.",
+          "cancel": "Cancel",
+          "confirm": "Revoke Link",
+          "revoking": "Revoking..."
+        },
+        "voidDialog": {
+          "title": "Void Contract",
+          "description": "Are you sure you want to void {contractNumber} ({title})? This revokes any active signing link and permanently marks the contract as voided.",
+          "reasonLabel": "Reason (Optional)",
+          "reasonPlaceholder": "e.g. Superseded by updated package agreement",
+          "cancel": "Cancel",
+          "confirm": "Void Contract",
+          "voiding": "Voiding..."
         }
       },
       "contractSentNotification": "Contract sent to client and invitation email queued for delivery.",

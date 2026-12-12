@@ -288,6 +288,17 @@ export type GetAcceptedProposalForContractInput = z.input<
 >;
 
 /**
+ * Schema for resolving the active public signing link for a sent contract (TASK-0071 / AC-2).
+ */
+export const getContractSigningLinkSchema = z
+  .object({
+    contractId: z.string().uuid('Contract ID must be a valid UUID'),
+  })
+  .strict();
+
+export type GetContractSigningLinkInput = z.input<typeof getContractSigningLinkSchema>;
+
+/**
  * Schema for updating studio signing profile and contact details (AC-6, AC-8).
  */
 export const updateStudioSigningProfileSchema = z

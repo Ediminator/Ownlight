@@ -19,6 +19,7 @@ import {
   FolderKanban,
   ArrowRightCircle,
   CheckCircle2,
+  FileSignature,
 } from 'lucide-react';
 import type { ResolvedTimelineItem } from '@/server/timeline/repo';
 import { formatDateTime } from '@/lib/formatters';
@@ -361,6 +362,18 @@ export function ClientTimeline({
                       {event.type === 'proposal.accepted' && (
                         <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                       )}
+                      {event.type === 'contract.sent' && (
+                        <FileSignature className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                      )}
+                      {event.type === 'contract.signed_by_client' && (
+                        <FileSignature className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                      )}
+                      {event.type === 'contract.countersigned' && (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                      )}
+                      {event.type === 'contract.voided' && (
+                        <FileSignature className="h-4 w-4 text-red-600 dark:text-red-400" />
+                      )}
                       {isNote && <FileText className="h-4 w-4 text-blue-600 dark:text-blue-400" />}
                     </span>
 
@@ -368,6 +381,16 @@ export function ClientTimeline({
                       <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
                         {event.type === 'proposal.accepted' && (
                           <span>{t('events.proposal_accepted')}</span>
+                        )}
+                        {event.type === 'contract.sent' && <span>{t('events.contract_sent')}</span>}
+                        {event.type === 'contract.signed_by_client' && (
+                          <span>{t('events.contract_signed_by_client')}</span>
+                        )}
+                        {event.type === 'contract.countersigned' && (
+                          <span>{t('events.contract_countersigned')}</span>
+                        )}
+                        {event.type === 'contract.voided' && (
+                          <span>{t('events.contract_voided')}</span>
                         )}
                         {event.type === 'client.created' && (
                           <span>{t('events.client_created')}</span>

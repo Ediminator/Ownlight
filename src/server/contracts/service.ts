@@ -341,17 +341,17 @@ async function buildContractMergeData(
   };
 }
 
-async function resolveExistingEncryptedToken(
+async function resolveEncryptedOutboxTokenRecord(
   contractId: string,
   expectedTokenHash: string,
   tx: DbClient,
-): Promise<string | null> {
+): Promise<{ encryptedToken: string; rawToken: string } | null> {
   const outboxRows = await tx
     .select({ payload: emailOutbox.payload })
     .from(emailOutbox)
     .where(and(eq(emailOutbox.contractId, contractId), isNotNull(emailOutbox.payload)))
     .orderBy(desc(emailOutbox.createdAt))
-    .limit(5);
+    .limit(10);
 
   for (const row of outboxRows) {
     const payload = row.payload as { encryptedToken?: unknown } | null;
@@ -359,7 +359,7 @@ async function resolveExistingEncryptedToken(
       try {
         const plain = await decryptContractOutboxToken(payload.encryptedToken);
         if (hashContractToken(plain) === expectedTokenHash) {
-          return payload.encryptedToken;
+          return { encryptedToken: payload.encryptedToken, rawToken: plain };
         }
       } catch {
         // Ignore stale or mismatched ciphertexts
@@ -368,6 +368,28 @@ async function resolveExistingEncryptedToken(
   }
 
   return null;
+}
+
+async function resolveExistingEncryptedToken(
+  contractId: string,
+  expectedTokenHash: string,
+  tx: DbClient,
+): Promise<string | null> {
+  const record = await resolveEncryptedOutboxTokenRecord(contractId, expectedTokenHash, tx);
+  return record?.encryptedToken ?? null;
+}
+
+/**
+ * Decrypts and verifies the active signing token from email_outbox against contract.tokenHash (TASK-0071 / AC-2).
+ * Never reads or stores plaintext signing tokens on the contracts table.
+ */
+export async function resolveContractSigningToken(
+  contractId: string,
+  expectedTokenHash: string,
+  tx: DbClient,
+): Promise<string | null> {
+  const record = await resolveEncryptedOutboxTokenRecord(contractId, expectedTokenHash, tx);
+  return record?.rawToken ?? null;
 }
 
 /**

@@ -1976,6 +1976,7 @@
       "tabs": {
         "all": "Übersicht",
         "proposals": "Angebote",
+        "contracts": "Verträge",
         "shoots": "Shootings & Sessions",
         "locations": "Orte & Venues",
         "timeline": "Ablauf & Zeitplan",
@@ -2118,6 +2119,67 @@
           "cancel": "Abbrechen",
           "confirm": "Link widerrufen",
           "revoking": "Wird widerrufen..."
+        }
+      },
+      "contracts": {
+        "title": "Verträge & Vereinbarungen",
+        "description": "Entwürfe, Signatur-Links, Unterschriften von Kund:innen und versiegelte PDF-Verträge für dieses Projekt.",
+        "newContract": "Neuer Vertrag",
+        "empty": "Noch keine Verträge für dieses Projekt erstellt.",
+        "createdAt": "Erstellt am {date}",
+        "sentOn": "Versendet am {date}",
+        "validUntil": "Gültig bis {date}",
+        "noExpiration": "Keine Befristung",
+        "signedOn": "Abgeschlossen am {date}",
+        "clientSignedOn": "Von Kund:in am {date} unterzeichnet",
+        "closeDialogAriaLabel": "Dialog schließen",
+        "locales": {
+          "en": "EN",
+          "de": "DE"
+        },
+        "statuses": {
+          "draft": "Entwurf",
+          "sent": "Versendet",
+          "signed_by_client": "Gegenzeichnung ausstehend",
+          "signed": "Unterzeichnet",
+          "declined": "Abgelehnt",
+          "voided": "Storniert",
+          "superseded": "Ersetzt"
+        },
+        "actions": {
+          "editDraft": "Entwurf bearbeiten",
+          "reviewCountersign": "Gegenzeichnen",
+          "viewContract": "Vertrag öffnen",
+          "copySigningLink": "Signatur-Link kopieren",
+          "linkCopied": "Link kopiert!",
+          "sendReminder": "Erinnerung senden",
+          "sendingReminder": "Wird gesendet...",
+          "reminderSent": "Erinnerungs-E-Mail zum Unterzeichnen wurde in die Warteschlange gestellt.",
+          "revokeLink": "Link widerrufen",
+          "linkRevoked": "Link widerrufen",
+          "downloadSealedPdf": "Versiegeltes PDF herunterladen",
+          "voidContract": "Vertrag stornieren",
+          "copyError": "Signatur-Link konnte nicht abgerufen werden.",
+          "reminderError": "Erinnerung konnte nicht gesendet werden.",
+          "reminderRateLimited": "Eine Erinnerung wurde bereits innerhalb der letzten 24 Stunden gesendet.",
+          "revokeError": "Signatur-Link konnte nicht widerrufen werden.",
+          "voidError": "Vertrag konnte nicht storniert werden."
+        },
+        "revokeDialog": {
+          "title": "Signatur-Link widerrufen",
+          "description": "Möchten Sie den Signatur-Link für {contractNumber} wirklich widerrufen? Die Kund:in verliert sofort den Zugriff und kann diesen Link nicht mehr zum Unterzeichnen verwenden.",
+          "cancel": "Abbrechen",
+          "confirm": "Link widerrufen",
+          "revoking": "Wird widerrufen..."
+        },
+        "voidDialog": {
+          "title": "Vertrag stornieren",
+          "description": "Möchten Sie den Vertrag {contractNumber} ({title}) wirklich stornieren? Dadurch wird jeder aktive Signatur-Link widerrufen und der Vertrag dauerhaft als storniert markiert.",
+          "reasonLabel": "Grund (optional)",
+          "reasonPlaceholder": "z. B. Durch aktualisierte Paketvereinbarung ersetzt",
+          "cancel": "Abbrechen",
+          "confirm": "Vertrag stornieren",
+          "voiding": "Wird storniert..."
         }
       },
       "contractSentNotification": "Vertrag wurde an den Kunden gesendet und die Einladungs-E-Mail in die Warteschlange gestellt.",

@@ -39,6 +39,7 @@ import {
 } from '@/server/projects/actions';
 import { TaskWarningDialog, type IncompleteTaskItem } from './task-warning-dialog';
 import { ProposalsSection } from './proposals-section';
+import { ContractsSection } from './contracts-section';
 import { ShootsSection } from './shoots-section';
 import { LocationsSection } from './locations-section';
 import { TimelineScheduleSection } from './timeline-schedule-section';
@@ -50,7 +51,15 @@ export interface ProjectDetailViewProps {
   locale: string;
 }
 
-type TabKey = 'all' | 'proposals' | 'shoots' | 'locations' | 'timeline' | 'participants' | 'tasks';
+type TabKey =
+  | 'all'
+  | 'proposals'
+  | 'contracts'
+  | 'shoots'
+  | 'locations'
+  | 'timeline'
+  | 'participants'
+  | 'tasks';
 
 const PROJECT_TYPES = [
   'wedding',
@@ -266,6 +275,11 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
       key: 'proposals',
       label: tDetail('tabs.proposals'),
       count: initialData.proposals?.length ?? 0,
+    },
+    {
+      key: 'contracts',
+      label: tDetail('tabs.contracts'),
+      count: initialData.contracts?.length ?? 0,
     },
     { key: 'shoots', label: tDetail('tabs.shoots'), count: shoots.length },
     { key: 'locations', label: tDetail('tabs.locations'), count: locations.length },
@@ -506,6 +520,11 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
               initialProposals={initialData.proposals ?? []}
               locale={locale}
             />
+            <ContractsSection
+              projectId={project.id}
+              initialContracts={initialData.contracts ?? []}
+              locale={locale}
+            />
             <ShootsSection
               projectId={project.id}
               shoots={shoots}
@@ -549,6 +568,16 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
             <ProposalsSection
               projectId={project.id}
               initialProposals={initialData.proposals ?? []}
+              locale={locale}
+            />
+          </div>
+        )}
+
+        {activeTab === 'contracts' && (
+          <div id="panel-contracts" role="tabpanel" aria-labelledby="tab-contracts">
+            <ContractsSection
+              projectId={project.id}
+              initialContracts={initialData.contracts ?? []}
               locale={locale}
             />
           </div>

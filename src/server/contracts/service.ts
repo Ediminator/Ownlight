@@ -7,6 +7,7 @@ import { projects, pipelineStages, shoots, shootLocations } from '@/server/db/sc
 import { emailOutbox } from '@/server/db/schema/email-outbox';
 import { resolveRepoAuth, type RepoAuthInput } from '@/server/auth/repo-auth';
 import { audit } from '@/server/audit';
+import { logger } from '@/server/log';
 import { recordTimelineEvent } from '@/server/timeline/service';
 import { getStudioSettings } from '@/server/settings/repo';
 import { getAcceptedProposalForProject } from '@/server/proposals/accepted-summary';
@@ -16,8 +17,10 @@ import {
   freezeContractSnapshot,
   type ContractMergeData,
 } from './merge-engine';
+import { anonymizeIpSubnet, truncateUserAgent } from './ses-engine';
 import { generateSignedContractPdf, type ContractPricingSummaryInput } from './pdf-generator';
 import { saveContractPdf } from './storage';
+import { consumeContractRateLimit } from '@/server/auth/rate-limiter';
 import {
   generateContractToken,
   hashContractToken,
@@ -43,6 +46,7 @@ import {
   revokeContractTokenSchema,
   countersignContractSchema,
   voidContractActionSchema,
+  signContractSchema,
   type SaveContractDraftInput,
   type SendContractInput,
   type SendContractReminderInput,
@@ -123,6 +127,19 @@ export interface CountersignContractResult {
   pdfSha256: string;
   projectStageAdvanced: boolean;
 }
+
+export interface SignContractResult {
+  contractId: string;
+  contractNumber: string;
+  status: Contract['status'];
+  clientSignedAt: string;
+  studioSignedAt: string | null;
+  pdfAvailable: boolean;
+}
+
+export type SignContractServiceOutcome =
+  | { success: true; data: SignContractResult }
+  | { success: false; code: string; error: string; fields?: string[] };
 
 function mergeSnapshotRecords(
   base: ContractMergeData,
@@ -740,6 +757,33 @@ export async function revokeContractToken(
   });
 }
 
+async function buildPricingSummaryForProject(
+  projectId: string,
+  studio: { is_kleinunternehmer: boolean; kleinunternehmer_notice: string | null },
+  tx: DbClient,
+): Promise<ContractPricingSummaryInput | null> {
+  const acceptedProposal = await getAcceptedProposalForProject(projectId, tx);
+  if (!acceptedProposal) {
+    return null;
+  }
+  return {
+    packageName: acceptedProposal.packageName,
+    deliverables: acceptedProposal.includedItems,
+    lineItems: acceptedProposal.selectedAddons.map((a) => ({
+      description: a.name,
+      quantity: a.quantity,
+      unitPriceMinor: a.unitPriceMinor,
+      totalMinor: a.unitPriceMinor * a.quantity,
+    })),
+    subtotalMinor: acceptedProposal.subtotalMinor,
+    taxMinor: acceptedProposal.taxMinor,
+    totalMinor: acceptedProposal.totalMinor,
+    currency: acceptedProposal.currency,
+    isKleinunternehmer: studio.is_kleinunternehmer,
+    kleinunternehmerNotice: studio.kleinunternehmer_notice,
+  };
+}
+
 /**
  * Applies studio owner countersignature to a 'signed_by_client' contract, compiles and seals the PDF,
  * advances project stage from 'inquiry' to 'booked', records timeline + audit events,
@@ -778,26 +822,7 @@ export async function countersignContract(
       validated.studioSignerTitle ?? studio.contract_signatory_title ?? null;
     const studioSignatureData = validated.studioSignatureData ?? studioSignerName;
 
-    const acceptedProposal = await getAcceptedProposalForProject(existing.projectId, tx);
-    let pricingSummary: ContractPricingSummaryInput | null = null;
-    if (acceptedProposal) {
-      pricingSummary = {
-        packageName: acceptedProposal.packageName,
-        deliverables: acceptedProposal.includedItems,
-        lineItems: acceptedProposal.selectedAddons.map((a) => ({
-          description: a.name,
-          quantity: a.quantity,
-          unitPriceMinor: a.unitPriceMinor,
-          totalMinor: a.unitPriceMinor * a.quantity,
-        })),
-        subtotalMinor: acceptedProposal.subtotalMinor,
-        taxMinor: acceptedProposal.taxMinor,
-        totalMinor: acceptedProposal.totalMinor,
-        currency: acceptedProposal.currency,
-        isKleinunternehmer: studio.is_kleinunternehmer,
-        kleinunternehmerNotice: studio.kleinunternehmer_notice,
-      };
-    }
+    const pricingSummary = await buildPricingSummaryForProject(existing.projectId, studio, tx);
 
     const pdfBuffer = await generateSignedContractPdf(
       {
@@ -943,4 +968,371 @@ export async function voidContractByAction(
   }
 
   return await voidContract(existing.id, validated.reason, { auth, client }, client);
+}
+
+/**
+ * Executes a client Simple Electronic Signature (SES) ceremony via a public revocable token (TASK-0070 / AC-3, AC-4, AC-5, AC-6).
+ * Enforces fail-closed IP rate limiting (30 req/min), token hash verification, status/expiration checks,
+ * IP subnet anonymization (/24 or /48), and either immediate pre-signed PDF sealing or explicit countersignature queueing.
+ */
+export async function signContractByToken(
+  rawInput: unknown,
+  context: {
+    clientIp: string;
+    userAgent?: string | null;
+  },
+  explicitClient: DbClient,
+): Promise<SignContractServiceOutcome> {
+  const parsed = signContractSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: parsed.error.issues[0]?.message ?? 'Validation failed',
+      fields: parsed.error.issues.map((i) => i.path.join('.')),
+    };
+  }
+  const data = parsed.data;
+
+  // Fail-closed atomic rate limit (30 requests/min per IP subnet)
+  try {
+    const rateCheck = await consumeContractRateLimit(context.clientIp, explicitClient);
+    if (!rateCheck.allowed) {
+      return {
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Too Many Requests',
+      };
+    }
+  } catch (err) {
+    logger.warn(
+      {
+        code: 'CONTRACT_RATE_LIMIT_UNAVAILABLE',
+        error: err instanceof Error ? err.message : 'unknown',
+      },
+      'Contract rate limit check failed; failing closed',
+    );
+    return {
+      success: false,
+      code: 'SERVICE_UNAVAILABLE',
+      error: 'Service temporarily unavailable',
+    };
+  }
+
+  const tokenHash = hashContractToken(data.token);
+  const now = new Date();
+  const anonymizedIp = anonymizeIpSubnet(context.clientIp);
+  const truncatedUa = truncateUserAgent(context.userAgent, 255);
+  const normalizedSignatureData =
+    data.signatureType === 'typed' ? data.signatureData.trim() : data.signatureData;
+
+  return await explicitClient.transaction(
+    async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(contracts)
+        .where(eq(contracts.tokenHash, tokenHash))
+        .limit(1);
+
+      if (!existing) {
+        return {
+          success: false,
+          code: 'NOT_FOUND',
+          error: 'Contract not found',
+        };
+      }
+
+      if (existing.tokenRevokedAt !== null) {
+        return {
+          success: false,
+          code: 'REVOKED',
+          error: 'Contract signing link has been revoked',
+        };
+      }
+
+      if (existing.status === 'signed' || existing.status === 'signed_by_client') {
+        return {
+          success: false,
+          code: 'ALREADY_SIGNED',
+          error: 'Contract has already been signed',
+        };
+      }
+
+      if (existing.status !== 'sent') {
+        return {
+          success: false,
+          code: 'INVALID_STATUS',
+          error: `Contract cannot be signed in '${existing.status}' status`,
+        };
+      }
+
+      if (existing.validUntil && existing.validUntil.getTime() <= now.getTime()) {
+        return {
+          success: false,
+          code: 'EXPIRED',
+          error: 'Contract signing link has expired',
+        };
+      }
+
+      const studio = await getStudioSettings(tx);
+      const isPreSigned = studio.contract_countersignature_mode === 'pre_signed';
+
+      if (isPreSigned) {
+        const trimmedSignatory = studio.contract_signatory_name?.trim();
+        const studioSignerName =
+          trimmedSignatory && trimmedSignatory.length > 0 ? trimmedSignatory : studio.studio_name;
+        const studioSignerTitle = studio.contract_signatory_title ?? null;
+        const studioSignatureData = studioSignerName;
+        const pricingSummary = await buildPricingSummaryForProject(existing.projectId, studio, tx);
+
+        const tokenAuth = {
+          tokenSession: {
+            contractId: existing.id,
+            tokenHash,
+            client: tx,
+          },
+        };
+
+        const pdfBuffer = await generateSignedContractPdf(
+          {
+            id: existing.id,
+            contractNumber: existing.contractNumber,
+            title: existing.title,
+            locale: existing.locale,
+            renderedBody: existing.renderedBody,
+            canonicalBodySha256: existing.canonicalBodySha256,
+            mergeValuesSnapshot: existing.mergeValuesSnapshot,
+            pricingSummary,
+            clientSignedAt: now,
+            clientSignerName: data.signerName,
+            clientSignerEmail: data.signerEmail,
+            clientSignatureType: data.signatureType,
+            clientSignatureData: normalizedSignatureData,
+            clientIpAnonymized: anonymizedIp,
+            clientUserAgent: truncatedUa,
+            studioSignedAt: now,
+            studioSignerName,
+            studioSignerTitle,
+            studioSignatureData,
+            createdAt: existing.createdAt,
+          },
+          {
+            studio_name: studio.studio_name,
+            contract_signatory_name: studioSignerName,
+            contract_signatory_title: studioSignerTitle,
+            studio_address_line1: studio.studio_address_line1,
+            studio_address_line2: studio.studio_address_line2,
+            studio_postal_code: studio.studio_postal_code,
+            studio_city: studio.studio_city,
+            studio_country_code: studio.studio_country_code,
+            studio_phone: studio.studio_phone,
+            studio_email: studio.studio_email,
+            tax_number: studio.tax_number,
+            vat_id: studio.vat_id,
+            currency: studio.currency,
+          },
+          {
+            auth: tokenAuth,
+            client: tx,
+            generatedAt: now,
+          },
+        );
+
+        const savedPdf = await saveContractPdf(existing.contractNumber, pdfBuffer, {
+          auth: tokenAuth,
+          client: tx,
+          now,
+        });
+
+        const [updated] = await tx
+          .update(contracts)
+          .set({
+            status: 'signed',
+            clientSignedAt: now,
+            clientSignerName: data.signerName,
+            clientSignerEmail: data.signerEmail,
+            clientSignatureType: data.signatureType,
+            clientSignatureData: normalizedSignatureData,
+            clientIpAnonymized: anonymizedIp,
+            clientUserAgent: truncatedUa,
+            studioSignedAt: now,
+            studioSignerName,
+            studioSignerTitle,
+            studioSignatureData,
+            pdfStorageKey: savedPdf.storageKey,
+            pdfSha256: savedPdf.sha256,
+            pdfByteSize: savedPdf.byteSize,
+            pdfGeneratedAt: now,
+            updatedAt: now,
+          })
+          .where(eq(contracts.id, existing.id))
+          .returning();
+
+        if (!updated) {
+          throw new ContractNotFoundError(`Contract not found: ${existing.id}`);
+        }
+
+        await syncProjectOnContractSigned(updated.projectId, tx, {
+          actorType: 'client',
+          actorId: null,
+        });
+
+        await recordTimelineEvent(tx, {
+          clientId: updated.clientId,
+          type: 'contract.signed_by_client',
+          occurredAt: now,
+          actorType: 'client',
+          actorId: null,
+          subjectType: 'contract',
+          subjectId: updated.id,
+          data: {
+            contract_id: updated.id,
+            contract_number: updated.contractNumber,
+            signer_name: data.signerName,
+          },
+        });
+
+        await recordTimelineEvent(tx, {
+          clientId: updated.clientId,
+          type: 'contract.countersigned',
+          occurredAt: now,
+          actorType: 'system',
+          actorId: null,
+          subjectType: 'contract',
+          subjectId: updated.id,
+          data: {
+            contract_id: updated.id,
+            contract_number: updated.contractNumber,
+          },
+        });
+
+        await audit(
+          {
+            actorType: 'client',
+            actorId: 'anonymous_client',
+            action: 'contract.signed_by_client',
+            targetType: 'contract',
+            targetId: updated.id,
+            outcome: 'success',
+            metadata: {
+              contract_id: updated.id,
+              project_id: updated.projectId,
+              client_id: updated.clientId,
+              contract_number: updated.contractNumber,
+              signature_type: data.signatureType,
+            },
+          },
+          tx,
+        );
+
+        await audit(
+          {
+            actorType: 'system',
+            actorId: 'pre-signed-countersignature',
+            action: 'contract.countersigned',
+            targetType: 'contract',
+            targetId: updated.id,
+            outcome: 'success',
+            metadata: {
+              contract_id: updated.id,
+              project_id: updated.projectId,
+              client_id: updated.clientId,
+              contract_number: updated.contractNumber,
+            },
+          },
+          tx,
+        );
+
+        const encryptedToken = await encryptContractOutboxToken(data.token);
+        await enqueueContractSignedEmails(updated.id, tx, { encryptedToken });
+
+        return {
+          success: true,
+          data: {
+            contractId: updated.id,
+            contractNumber: updated.contractNumber,
+            status: updated.status,
+            clientSignedAt: now.toISOString(),
+            studioSignedAt: now.toISOString(),
+            pdfAvailable: true,
+          },
+        };
+      }
+
+      // Explicit countersignature mode
+      const [updated] = await tx
+        .update(contracts)
+        .set({
+          status: 'signed_by_client',
+          clientSignedAt: now,
+          clientSignerName: data.signerName,
+          clientSignerEmail: data.signerEmail,
+          clientSignatureType: data.signatureType,
+          clientSignatureData: normalizedSignatureData,
+          clientIpAnonymized: anonymizedIp,
+          clientUserAgent: truncatedUa,
+          updatedAt: now,
+        })
+        .where(eq(contracts.id, existing.id))
+        .returning();
+
+      if (!updated) {
+        throw new ContractNotFoundError(`Contract not found: ${existing.id}`);
+      }
+
+      await recordTimelineEvent(tx, {
+        clientId: updated.clientId,
+        type: 'contract.signed_by_client',
+        occurredAt: now,
+        actorType: 'client',
+        actorId: null,
+        subjectType: 'contract',
+        subjectId: updated.id,
+        data: {
+          contract_id: updated.id,
+          contract_number: updated.contractNumber,
+          signer_name: data.signerName,
+        },
+      });
+
+      await audit(
+        {
+          actorType: 'client',
+          actorId: 'anonymous_client',
+          action: 'contract.signed_by_client',
+          targetType: 'contract',
+          targetId: updated.id,
+          outcome: 'success',
+          metadata: {
+            contract_id: updated.id,
+            project_id: updated.projectId,
+            client_id: updated.clientId,
+            contract_number: updated.contractNumber,
+            signature_type: data.signatureType,
+          },
+        },
+        tx,
+      );
+
+      await enqueueContractEmail({
+        contractId: updated.id,
+        kind: 'contract_signed_owner',
+        payload: null,
+        tx,
+      });
+
+      return {
+        success: true,
+        data: {
+          contractId: updated.id,
+          contractNumber: updated.contractNumber,
+          status: updated.status,
+          clientSignedAt: now.toISOString(),
+          studioSignedAt: null,
+          pdfAvailable: false,
+        },
+      };
+    },
+    { isolationLevel: 'serializable' },
+  );
 }

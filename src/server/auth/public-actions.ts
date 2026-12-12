@@ -32,6 +32,8 @@ export const PUBLIC_AUTH_ACTIONS = [
   'submitPublicBookingAction',
   // Compensating control: Public client proposal acceptance; cryptographically random 256-bit unguessable proposal token verification (SHA-256), per-IP rate limiting (30 req/min fail-closed), serializable transaction snapshot isolation, token revocation check, and validUntil expiration validation.
   'acceptProposalAction',
+  // Compensating control: Public client contract SES signing; cryptographically random 256-bit revocable contract token verification (SHA-256), fail-closed 30 req/min IP rate limiting, serializable transaction isolation, expiration & revocation checks, eIDAS consent, and strict PNG/text XSS validation.
+  'signContractAction',
 ] as const;
 
 export type PublicAuthAction = (typeof PUBLIC_AUTH_ACTIONS)[number];

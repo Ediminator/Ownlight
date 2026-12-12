@@ -9,6 +9,7 @@ import {
   CONTRACT_COUNTERSIGNATURE_MODES,
   type ContractCountersignatureMode,
 } from '@/server/db/schema/studio-settings';
+import { validateDrawnPngDataUri, validateTypedSignatureText } from './signature-validation';
 
 export { CONTRACT_STATUSES, CONTRACT_SIGNATURE_TYPES, CONTRACT_COUNTERSIGNATURE_MODES };
 export type { ContractStatus, ContractSignatureType, ContractCountersignatureMode };
@@ -361,3 +362,61 @@ export const updateStudioSigningProfileSchema = z
 
 export type UpdateStudioSigningProfileInput = z.input<typeof updateStudioSigningProfileSchema>;
 export type UpdateStudioSigningProfileOutput = z.output<typeof updateStudioSigningProfileSchema>;
+
+/**
+ * Schema for client SES contract execution via public cookieless signing ceremony (TASK-0070 / AC-2, AC-3).
+ */
+export const signContractSchema = z
+  .object({
+    token: z
+      .string()
+      .trim()
+      .min(1, 'Contract signing token is required')
+      .max(256, 'Contract signing token exceeds maximum length'),
+    signerName: z
+      .string()
+      .trim()
+      .min(1, 'Full legal name is required')
+      .max(200, 'Full legal name must not exceed 200 characters'),
+    signerEmail: z
+      .string()
+      .trim()
+      .email('Valid email address is required')
+      .max(255, 'Email address must not exceed 255 characters'),
+    signatureType: contractSignatureTypeSchema,
+    signatureData: z
+      .string()
+      .min(1, 'Signature is required')
+      .max(350_000, 'Signature payload exceeds maximum allowed size'),
+    consentConfirmed: z.literal(true, {
+      errorMap: () => ({
+        message: 'You must confirm the eIDAS / BGB § 126b electronic signature acknowledgment',
+      }),
+    }),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.signatureType === 'drawn') {
+      const check = validateDrawnPngDataUri(data.signatureData);
+      if (!check.valid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['signatureData'],
+          message: check.reason ?? 'Invalid drawn signature payload',
+        });
+      }
+      return;
+    }
+
+    const check = validateTypedSignatureText(data.signatureData);
+    if (!check.valid) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['signatureData'],
+        message: check.reason ?? 'Invalid typed signature payload',
+      });
+    }
+  });
+
+export type SignContractInput = z.input<typeof signContractSchema>;
+export type SignContractOutput = z.output<typeof signContractSchema>;

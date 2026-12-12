@@ -629,3 +629,34 @@ export async function consumeProposalRateLimit(
   const key = `proposal:${anonymizeIp(ip)}`;
   return await consumeRateLimit(key, PROPOSAL_IP_MAX_ATTEMPTS, PROPOSAL_IP_WINDOW_MS, client);
 }
+
+// ==========================================
+// Public Contract Signing Rate Limiting (TASK-0070 / AC-6)
+// ==========================================
+
+export const CONTRACT_IP_MAX_ATTEMPTS = 30;
+export const CONTRACT_IP_WINDOW_MS = 60 * 1000; // 1 minute (30 req/min)
+
+/**
+ * Consumes one contract signing/PDF access attempt atomically per client IP (30 req/min).
+ * Enforces fail-closed rate limiting against brute-force token enumeration (ADR-0019 §5.1 / AC-6).
+ */
+export async function consumeContractRateLimit(
+  ip: string,
+  client: DbClient = defaultDb,
+): Promise<RateLimitCheckResult> {
+  const key = `contract:${anonymizeIp(ip)}`;
+  return await consumeRateLimit(key, CONTRACT_IP_MAX_ATTEMPTS, CONTRACT_IP_WINDOW_MS, client);
+}
+
+/**
+ * Read-only check whether contract signing/PDF access is currently throttled for a client IP.
+ * Fail-closed: throws RateLimitUnavailableError on database error (used in SSR metadata lookup).
+ */
+export async function checkContractRateLimit(
+  ip: string,
+  client: DbClient = defaultDb,
+): Promise<RateLimitCheckResult> {
+  const key = `contract:${anonymizeIp(ip)}`;
+  return await checkRateLimit(key, CONTRACT_IP_MAX_ATTEMPTS, CONTRACT_IP_WINDOW_MS, client);
+}

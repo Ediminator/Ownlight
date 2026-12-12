@@ -713,6 +713,7 @@ describe('TASK-0070: Public Contract View, Signing Modal & Pure Helpers', () => 
           />,
         );
         expect(kuHtml).toContain('§ 19 UStG notice');
+        expect(kuHtml).toContain('<dd>§ 19 UStG notice</dd>');
       }
     });
 

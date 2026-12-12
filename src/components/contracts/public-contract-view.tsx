@@ -458,7 +458,10 @@ export function PublicContractView({
               )}
               {pricingSummary.isKleinunternehmer ? (
                 <div className="text-xs text-muted-foreground bg-muted/40 p-2.5 rounded border border-border/40">
-                  {pricingSummary.kleinunternehmerNotice ?? t('summary.kleinunternehmerNotice')}
+                  <dt className="sr-only">{t('summary.tax')}</dt>
+                  <dd>
+                    {pricingSummary.kleinunternehmerNotice ?? t('summary.kleinunternehmerNotice')}
+                  </dd>
                 </div>
               ) : (
                 pricingSummary.taxText && (

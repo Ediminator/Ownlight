@@ -2119,7 +2119,9 @@
           "confirm": "Link widerrufen",
           "revoking": "Wird widerrufen..."
         }
-      }
+      },
+      "contractSentNotification": "Vertrag wurde an den Kunden gesendet und die Einladungs-E-Mail in die Warteschlange gestellt.",
+      "contractSentWithNumberNotification": "Vertrag {contractNumber} wurde an den Kunden gesendet und die Einladungs-E-Mail in die Warteschlange gestellt."
     }
   },
   "emails": {
@@ -2638,6 +2640,226 @@
       "serviceUnavailable": {
         "title": "Dienst nicht verfügbar",
         "message": "Bitte versuchen Sie es in einem Moment erneut."
+      }
+    }
+  },
+  "contracts": {
+    "composer": {
+      "title": "Vertrags-Editor",
+      "editTitle": "Vertrag bearbeiten",
+      "newContract": "Neuer Vertrag",
+      "defaultTitle": "{projectTitle} — Vertrag",
+      "breadcrumbLabel": "Navigationspfad",
+      "closeModalAriaLabel": "Schließen",
+      "projectLabel": "Projekte",
+      "clientLabel": "Empfänger / Kunde",
+      "contractTitleLabel": "Vertragstitel",
+      "contractTitlePlaceholder": "z. B. Hochzeitsfotografie-Vertrag — Emma & Liam",
+      "contractLocaleLabel": "Vertragssprache",
+      "localeEn": "Englisch (en)",
+      "localeDe": "Deutsch (de)",
+      "readOnlyNotice": "Dieser Vertrag befindet sich nicht mehr im Entwurfsstatus und sein Vertragstext ist gesperrt.",
+      "status": {
+        "draft": "Entwurf",
+        "sent": "Gesendet",
+        "signed_by_client": "Vom Kunden signiert",
+        "signed": "Unterzeichnet & versiegelt",
+        "declined": "Abgelehnt",
+        "voided": "Storniert",
+        "superseded": "Ersetzt"
+      },
+      "proposalBridge": {
+        "title": "Angebots-zu-Vertrag-Übernahme",
+        "subtitle": "Leistungsumfang, gewählte Zusatzoptionen und Preisübersicht automatisch aus einem angenommenen Angebot übernehmen.",
+        "availableSummary": "Angenommenes Angebot: {packageName} ({total})",
+        "button": "Aus angenommenem Angebot übernehmen",
+        "loading": "Angebot wird geladen...",
+        "applied": "Angebotsdaten wurden in die Vertragsplatzhalter übernommen.",
+        "noneAvailable": "Für dieses Projekt liegt noch kein angenommenes Angebot vor.",
+        "noneFound": "Kein angenommenes Angebot für dieses Projekt gefunden."
+      },
+      "templateSelector": {
+        "title": "Vertragsvorlage",
+        "filterLabel": "Nach Projekttyp filtern",
+        "filterAll": "Alle Projekttypen",
+        "selectLabel": "Studio-Vorlage auswählen",
+        "selectPlaceholder": "Vertragsvorlage wählen...",
+        "projectTypeLabel": "Vorlagentyp",
+        "projectTypeNone": "Allgemein",
+        "projectTypes": {
+          "wedding": "Hochzeit",
+          "portrait": "Portrait",
+          "commercial": "Gewerbe / Commercial",
+          "event": "Event",
+          "video": "Video",
+          "engagement": "Verlobung",
+          "editorial": "Editorial"
+        }
+      },
+      "clauseEditor": {
+        "title": "Vertragsklauseln",
+        "label": "Vertragstext (Markdown / Text mit Platzhaltern)",
+        "placeholder": "Wählen Sie oben eine Vorlage aus oder formulieren Sie Ihre Vertragsklauseln mit dynamischen Platzhaltern...",
+        "wordCount": "{words, plural, =1 {1 Wort} other {# Wörter}}",
+        "charCount": "{chars, plural, =1 {1 Zeichen} other {# Zeichen}}",
+        "internalNotesLabel": "Interne Studio-Notizen (Privat — für Kunden nicht sichtbar)",
+        "internalNotesPlaceholder": "Optionale interne Erinnerungen oder Verhandlungshinweise..."
+      },
+      "inspector": {
+        "title": "Platzhalter-Inspektor & Live-Vorschau",
+        "toggleShow": "Inspektor einblenden",
+        "toggleHide": "Inspektor ausblenden",
+        "overridesTitle": "Platzhalter-Überschreibungen",
+        "overridesHelp": "Prüfen Sie ausgewertete Werte oder überschreiben Sie Platzhalter (z. B. individuelle Shooting-Hinweise) vor dem Versand.",
+        "overriddenBadge": "Überschrieben",
+        "resetButton": "Zurücksetzen",
+        "emptyValue": "Nicht festgelegt",
+        "livePreviewTitle": "Live-Vorschau des Vertrags",
+        "unmappedWarning": "Nicht belegte oder unbekannte Platzhalter erkannt: {tokens}"
+      },
+      "actions": {
+        "saveDraft": "Entwurf speichern",
+        "saving": "Entwurf wird gespeichert...",
+        "saveSuccess": "Vertragsentwurf erfolgreich gespeichert.",
+        "previewAsClient": "Kundenvorschau",
+        "sendToClient": "An Kunden senden",
+        "countersignButton": "Gegenzeichnen & versiegeln"
+      },
+      "countersignBanner": {
+        "title": "Kundensignatur eingegangen — Explizite Gegenzeichnung erforderlich",
+        "description": "{signerName} hat diesen Vertrag am {signedAt} unterzeichnet. Prüfen Sie die Signatur und zeichnen Sie gegen, um das finale PDF zu versiegeln."
+      },
+      "signedBanner": {
+        "title": "Vertrag rechtsverbindlich unterzeichnet & versiegelt",
+        "description": "Gegengezeichnet von {signerName} am {signedAt}.",
+        "shaLabel": "Versiegeltes PDF SHA-256:"
+      },
+      "previewModal": {
+        "title": "Kundenansicht des Vertrags",
+        "description": "Vorschau des Vertrags aus Sicht des Kunden (interne Studio-Notizen sind ausgeblendet).",
+        "studioHeading": "Studio",
+        "clientHeading": "Auftraggeber",
+        "signaturePlaceholder": "Elektronische Signaturfelder für Kunde und Studio erscheinen hier bei Vertragsabschluss.",
+        "closeButton": "Vorschau schließen"
+      },
+      "sendModal": {
+        "title": "Vertrag an Kunden senden",
+        "description": "Friert die aktuellen Vertragsbedingungen und Platzhalter unveränderlich ein und sendet den Signatur-Link per E-Mail an den Kunden.",
+        "recipientTitle": "Empfänger",
+        "noEmailWarning": "Für diesen Kunden ist keine primäre E-Mail-Adresse hinterlegt. Ohne E-Mail-Adresse kann keine Benachrichtigung zugestellt werden.",
+        "validityPresetLabel": "Gültigkeitsdauer des Signatur-Links",
+        "presets": {
+          "7": "7 Tage",
+          "14": "14 Tage (Empfohlen)",
+          "30": "30 Tage",
+          "custom": "Benutzerdefiniertes Datum"
+        },
+        "validUntilLabel": "Ablaufdatum",
+        "validUntilHelp": "Nach diesem Datum läuft der Signatur-Link für den Kunden automatisch ab.",
+        "termsSummaryTitle": "Einzufrierende Vertragsdaten",
+        "contractTitleLabel": "Titel",
+        "contractNumberLabel": "Vertragsnr.",
+        "languageLabel": "Sprache",
+        "packageTotalLabel": "Gesamtbetrag",
+        "freezeNotice": "Beim Senden wird der gerenderte Vertragstext mit einer manipulationssicheren SHA-256-Prüfsumme eingefroren.",
+        "cancelButton": "Abbrechen",
+        "submitButton": "Vertrag senden",
+        "sending": "Wird gesendet..."
+      },
+      "countersignModal": {
+        "title": "Studio-Gegenzeichnung & Versiegelung",
+        "description": "Prüfen Sie die elektronische Signatur des Kunden und leisten Sie die Studio-Gegenzeichnung zur Erstellung des versiegelten PDFs.",
+        "clientMetadataTitle": "Nachweis der Kundensignatur",
+        "clientNameLabel": "Name des Unterzeichners",
+        "clientEmailLabel": "E-Mail-Adresse des Unterzeichners",
+        "clientSignedAtLabel": "Signatur-Zeitstempel (UTC)",
+        "clientSignatureLabel": "Signaturvorschau des Kunden",
+        "drawnSignatureAlt": "Gezeichnete elektronische Kundensignatur",
+        "studioProfileTitle": "Studio-Signaturprofil",
+        "studioNameLabel": "Studio",
+        "countersignModeLabel": "Gegenzeichnungsmodus",
+        "countersignModeExplicit": "Explizite manuelle Gegenzeichnung",
+        "signerNameLabel": "Name der Studio-Signaturperson",
+        "signerNamePlaceholder": "z. B. Elena Rostova",
+        "signerTitleLabel": "Funktion / Titel",
+        "signerTitlePlaceholder": "z. B. Inhaberin & Hauptfotografin",
+        "cancelButton": "Abbrechen",
+        "submitButton": "Gegenzeichnen & versiegeln",
+        "submitting": "PDF wird versiegelt..."
+      },
+      "validation": {
+        "titleRequired": "Vertragstitel ist erforderlich",
+        "titleTooLong": "Vertragstitel darf maximal 200 Zeichen lang sein",
+        "clausesRequired": "Vertragsklauseln dürfen nicht leer sein",
+        "clausesTooLong": "Vertragsklauseln überschreiten die maximale Länge",
+        "internalNotesTooLong": "Interne Notizen dürfen maximal 5.000 Zeichen lang sein",
+        "dateInPast": "Das Ablaufdatum muss in der Zukunft liegen",
+        "signatoryNameRequired": "Name der Studio-Signaturperson ist erforderlich",
+        "signatoryNameTooLong": "Name der Studio-Signaturperson darf maximal 200 Zeichen lang sein",
+        "signatoryTitleTooLong": "Titel der Studio-Signaturperson darf maximal 100 Zeichen lang sein"
+      },
+      "errors": {
+        "proposalLoadFailed": "Angenommenes Angebot konnte nicht geladen werden",
+        "saveFailed": "Vertragsentwurf konnte nicht gespeichert werden",
+        "saveBeforeSend": "Bitte speichern Sie den Vertragsentwurf vor dem Senden",
+        "sendFailed": "Vertrag konnte nicht gesendet werden",
+        "countersignFailed": "Vertrag konnte nicht gegengezeichnet werden"
+      },
+      "tokens": {
+        "categories": {
+          "client": "Kunde",
+          "project": "Projekt",
+          "shoot": "Shooting & Ort",
+          "package": "Paket & Beträge",
+          "studio": "Studio",
+          "contract": "Vertrag"
+        },
+        "client": {
+          "name": "Kundenname",
+          "company": "Unternehmen",
+          "email": "E-Mail",
+          "phone": "Telefon",
+          "address": "Straße & Hausnummer",
+          "city": "Stadt",
+          "postal_code": "Postleitzahl",
+          "country": "Land"
+        },
+        "project": {
+          "title": "Projekttitel",
+          "type": "Projekttyp",
+          "price": "Projektpreis",
+          "currency": "Währung",
+          "notes": "Individuelle Shooting- / Projekthinweise"
+        },
+        "shoot": {
+          "date": "Shooting-Datum",
+          "time": "Shooting-Uhrzeit",
+          "timezone": "Zeitzone",
+          "location": "Ort / Location",
+          "address": "Adresse der Location"
+        },
+        "package": {
+          "name": "Paketname",
+          "deliverables": "Enthaltene Leistungen",
+          "addons": "Gewählte Zusatzoptionen",
+          "subtotal": "Nettobetrag",
+          "tax": "Umsatzsteuer",
+          "total": "Gesamtbetrag"
+        },
+        "studio": {
+          "name": "Studioname",
+          "owner_name": "Inhaber / Unterzeichner",
+          "email": "Studio-E-Mail",
+          "phone": "Studio-Telefon",
+          "address": "Studio-Adresse",
+          "tax_number": "Steuernummer",
+          "vat_id": "USt-IdNr."
+        },
+        "contract": {
+          "number": "Vertragsnummer",
+          "issue_date": "Ausstellungsdatum",
+          "valid_until": "Gültig bis"
+        }
       }
     }
   }

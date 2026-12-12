@@ -8,6 +8,7 @@ import { seedAllE2eLeads } from './e2e-leads-helper';
 import { seedAllE2eProjects } from './e2e-projects-helper';
 import { seedAllE2eCalendar } from './e2e-calendar-helper';
 import { seedAllE2eProposals } from './e2e-proposals-helper';
+import { seedAllE2eContracts } from './e2e-contracts-helper';
 
 export const E2E_OWNER_EMAIL = 'owner@example.com';
 export const E2E_OWNER_PASSWORD = 'ValidOwnerPassword123!';
@@ -53,6 +54,9 @@ export default async function globalSetup() {
 
   // Seed proposal packages, catalogue add-ons, and draft proposals (TASK-0061)
   await seedAllE2eProposals(pglite);
+
+  // Seed E2E contract templates and countersign test contract (TASK-0069)
+  await seedAllE2eContracts(pglite);
 
   await pglite.close();
 }

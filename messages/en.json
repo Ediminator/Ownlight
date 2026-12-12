@@ -2119,7 +2119,9 @@
           "confirm": "Revoke Link",
           "revoking": "Revoking..."
         }
-      }
+      },
+      "contractSentNotification": "Contract sent to client and invitation email queued for delivery.",
+      "contractSentWithNumberNotification": "Contract {contractNumber} sent to client and invitation email queued for delivery."
     }
   },
   "emails": {
@@ -2638,6 +2640,226 @@
       "serviceUnavailable": {
         "title": "Service Unavailable",
         "message": "Please try again in a moment."
+      }
+    }
+  },
+  "contracts": {
+    "composer": {
+      "title": "Contract Composer",
+      "editTitle": "Edit Contract",
+      "newContract": "New Contract",
+      "defaultTitle": "{projectTitle} — Contract",
+      "breadcrumbLabel": "Breadcrumb",
+      "closeModalAriaLabel": "Close",
+      "projectLabel": "Projects",
+      "clientLabel": "Recipient Client",
+      "contractTitleLabel": "Contract Title",
+      "contractTitlePlaceholder": "e.g. Wedding Photography Agreement — Emma & Liam",
+      "contractLocaleLabel": "Contract Language",
+      "localeEn": "English (en)",
+      "localeDe": "German (de)",
+      "readOnlyNotice": "This contract is no longer in draft status and its agreement text is locked.",
+      "status": {
+        "draft": "Draft",
+        "sent": "Sent",
+        "signed_by_client": "Signed by Client",
+        "signed": "Executed & Sealed",
+        "declined": "Declined",
+        "voided": "Voided",
+        "superseded": "Superseded"
+      },
+      "proposalBridge": {
+        "title": "Proposal-to-Contract Bridge",
+        "subtitle": "Automatically populate package deliverables, selected add-ons, and pricing totals from an accepted proposal.",
+        "availableSummary": "Accepted proposal: {packageName} ({total})",
+        "button": "Generate from Accepted Proposal",
+        "loading": "Loading proposal...",
+        "applied": "Accepted proposal fields populated into contract merge fields.",
+        "noneAvailable": "No accepted proposal found for this project yet.",
+        "noneFound": "Could not find an accepted proposal for this project."
+      },
+      "templateSelector": {
+        "title": "Contract Template",
+        "filterLabel": "Filter by Project Type",
+        "filterAll": "All Project Types",
+        "selectLabel": "Select Studio Template",
+        "selectPlaceholder": "Choose a contract template...",
+        "projectTypeLabel": "Template Type",
+        "projectTypeNone": "General",
+        "projectTypes": {
+          "wedding": "Wedding",
+          "portrait": "Portrait",
+          "commercial": "Commercial",
+          "event": "Event",
+          "video": "Video",
+          "engagement": "Engagement",
+          "editorial": "Editorial"
+        }
+      },
+      "clauseEditor": {
+        "title": "Agreement Clauses",
+        "label": "Contract Body (Markdown / Text with Merge Tokens)",
+        "placeholder": "Select a template above or author your contract clauses with dynamic merge tokens...",
+        "wordCount": "{words, plural, =1 {1 word} other {# words}}",
+        "charCount": "{chars, plural, =1 {1 character} other {# characters}}",
+        "internalNotesLabel": "Studio Internal Notes (Private — never shown to client)",
+        "internalNotesPlaceholder": "Optional private reminders or negotiation context..."
+      },
+      "inspector": {
+        "title": "Merge-Field Inspector & Live Preview",
+        "toggleShow": "Show Inspector",
+        "toggleHide": "Hide Inspector",
+        "overridesTitle": "Merge Field Overrides",
+        "overridesHelp": "Inspect evaluated values or override any token (such as custom shoot notes) before sending.",
+        "overriddenBadge": "Overridden",
+        "resetButton": "Reset",
+        "emptyValue": "Not set",
+        "livePreviewTitle": "Live Rendered Agreement Preview",
+        "unmappedWarning": "Unmapped or empty tokens detected: {tokens}"
+      },
+      "actions": {
+        "saveDraft": "Save Draft",
+        "saving": "Saving Draft...",
+        "saveSuccess": "Contract draft saved successfully.",
+        "previewAsClient": "Preview as Client",
+        "sendToClient": "Send to Client",
+        "countersignButton": "Countersign & Seal"
+      },
+      "countersignBanner": {
+        "title": "Client Signature Received — Explicit Countersignature Required",
+        "description": "{signerName} signed this agreement on {signedAt}. Review their signature and countersign to seal the final PDF."
+      },
+      "signedBanner": {
+        "title": "Contract Executed & Sealed",
+        "description": "Countersigned by {signerName} on {signedAt}.",
+        "shaLabel": "Sealed PDF SHA-256:"
+      },
+      "previewModal": {
+        "title": "Client Contract Preview",
+        "description": "Preview of the agreement as it will appear to the client (studio internal notes are excluded).",
+        "studioHeading": "Studio",
+        "clientHeading": "Client",
+        "signaturePlaceholder": "Client and studio electronic signature blocks will appear here upon execution.",
+        "closeButton": "Close Preview"
+      },
+      "sendModal": {
+        "title": "Send Contract to Client",
+        "description": "Freeze the current contract terms and merge fields into an immutable snapshot and email the signing link to the client.",
+        "recipientTitle": "Recipient",
+        "noEmailWarning": "No primary email address is on file for this client. An outbox notification cannot be delivered without an email.",
+        "validityPresetLabel": "Signing Link Validity",
+        "presets": {
+          "7": "7 days",
+          "14": "14 days (Recommended)",
+          "30": "30 days",
+          "custom": "Custom date"
+        },
+        "validUntilLabel": "Expiration Date",
+        "validUntilHelp": "After this date, the client signing link expires automatically.",
+        "termsSummaryTitle": "Contract Terms to Freeze",
+        "contractTitleLabel": "Title",
+        "contractNumberLabel": "Contract #",
+        "languageLabel": "Language",
+        "packageTotalLabel": "Package Total",
+        "freezeNotice": "Sending freezes the rendered agreement and computes a tamper-evident SHA-256 digest.",
+        "cancelButton": "Cancel",
+        "submitButton": "Send Contract",
+        "sending": "Sending..."
+      },
+      "countersignModal": {
+        "title": "Studio Countersignature & Seal",
+        "description": "Verify the client's electronic signature metadata and apply the studio's countersignature to generate the final sealed PDF.",
+        "clientMetadataTitle": "Client Signature Evidence",
+        "clientNameLabel": "Client Signer Name",
+        "clientEmailLabel": "Client Signer Email",
+        "clientSignedAtLabel": "Signed Timestamp (UTC)",
+        "clientSignatureLabel": "Client Signature Preview",
+        "drawnSignatureAlt": "Drawn client electronic signature",
+        "studioProfileTitle": "Studio Signatory Profile",
+        "studioNameLabel": "Studio",
+        "countersignModeLabel": "Countersignature Mode",
+        "countersignModeExplicit": "Explicit Manual Countersignature",
+        "signerNameLabel": "Studio Signatory Name",
+        "signerNamePlaceholder": "e.g. Elena Rostova",
+        "signerTitleLabel": "Signatory Title / Role",
+        "signerTitlePlaceholder": "e.g. Studio Owner & Lead Photographer",
+        "cancelButton": "Cancel",
+        "submitButton": "Countersign & Seal",
+        "submitting": "Sealing PDF..."
+      },
+      "validation": {
+        "titleRequired": "Contract title is required",
+        "titleTooLong": "Contract title must not exceed 200 characters",
+        "clausesRequired": "Contract clauses cannot be empty",
+        "clausesTooLong": "Contract clauses exceed maximum length",
+        "internalNotesTooLong": "Internal notes cannot exceed 5,000 characters",
+        "dateInPast": "Expiration date must be in the future",
+        "signatoryNameRequired": "Studio signatory name is required",
+        "signatoryNameTooLong": "Studio signatory name must not exceed 200 characters",
+        "signatoryTitleTooLong": "Studio signatory title must not exceed 100 characters"
+      },
+      "errors": {
+        "proposalLoadFailed": "Failed to load accepted proposal",
+        "saveFailed": "Failed to save contract draft",
+        "saveBeforeSend": "Please save the contract draft before sending",
+        "sendFailed": "Failed to send contract",
+        "countersignFailed": "Failed to countersign contract"
+      },
+      "tokens": {
+        "categories": {
+          "client": "Client",
+          "project": "Project",
+          "shoot": "Shoot & Venue",
+          "package": "Package & Totals",
+          "studio": "Studio",
+          "contract": "Contract"
+        },
+        "client": {
+          "name": "Client Name",
+          "company": "Company",
+          "email": "Email",
+          "phone": "Phone",
+          "address": "Street Address",
+          "city": "City",
+          "postal_code": "Postal Code",
+          "country": "Country"
+        },
+        "project": {
+          "title": "Project Title",
+          "type": "Project Type",
+          "price": "Project Price",
+          "currency": "Currency",
+          "notes": "Custom Shoot / Project Notes"
+        },
+        "shoot": {
+          "date": "Shoot Date",
+          "time": "Shoot Time",
+          "timezone": "Timezone",
+          "location": "Venue / Location",
+          "address": "Venue Address"
+        },
+        "package": {
+          "name": "Package Name",
+          "deliverables": "Included Deliverables",
+          "addons": "Selected Add-ons",
+          "subtotal": "Subtotal",
+          "tax": "Tax / VAT",
+          "total": "Total Amount"
+        },
+        "studio": {
+          "name": "Studio Name",
+          "owner_name": "Owner / Signatory",
+          "email": "Studio Email",
+          "phone": "Studio Phone",
+          "address": "Studio Address",
+          "tax_number": "Tax Number",
+          "vat_id": "VAT ID"
+        },
+        "contract": {
+          "number": "Contract Number",
+          "issue_date": "Issue Date",
+          "valid_until": "Valid Until"
+        }
       }
     }
   }

@@ -17,6 +17,7 @@ import {
   revokeContractTokenSchema,
   countersignContractSchema,
   voidContractActionSchema,
+  getAcceptedProposalForContractSchema,
   type CreateContractTemplateInput,
   type UpdateContractTemplateActionInput,
   type ArchiveContractTemplateActionInput,
@@ -56,6 +57,11 @@ import {
 import { ContractPdfValidationError } from './pdf-generator';
 import { ContractStorageValidationError } from './storage';
 import { updateStudioSigningProfile } from '@/server/studio/signing-settings';
+import {
+  getAcceptedProposalForProject,
+  type AcceptedProposalSummary,
+} from '@/server/proposals/accepted-summary';
+import { findProjectById } from '@/server/projects/repo';
 import type { Contract, ContractTemplate } from '@/server/db/schema/contracts';
 import type { StudioSettings } from '@/server/db/schema/studio-settings';
 
@@ -545,5 +551,45 @@ export async function voidContractAction(
     return { success: true, data: result };
   } catch (error) {
     return mapContractActionError(error, 'Failed to void contract');
+  }
+}
+
+/**
+ * Loads the accepted proposal summary for a project to populate contract merge fields (TASK-0069 / AC-1).
+ * Strictly requires authenticated studio owner.
+ */
+export async function getAcceptedProposalForContractAction(
+  rawInput: unknown,
+  client: DbClient = defaultDb,
+): Promise<ContractActionResult<AcceptedProposalSummary | null>> {
+  try {
+    await requireOwner({ client });
+  } catch (err) {
+    if (err instanceof ForbiddenError) {
+      return { success: false, code: 'FORBIDDEN', error: 'FORBIDDEN' };
+    }
+    return { success: false, code: 'UNAUTHENTICATED', error: 'UNAUTHENTICATED' };
+  }
+
+  const parsed = getAcceptedProposalForContractSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const formatted = formatValidationIssues(parsed.error);
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: formatted.error,
+      fields: formatted.fields,
+    };
+  }
+
+  try {
+    const project = await findProjectById(parsed.data.projectId, client);
+    if (!project) {
+      return { success: false, code: 'NOT_FOUND', error: 'Project not found' };
+    }
+    const summary = await getAcceptedProposalForProject(parsed.data.projectId, client);
+    return { success: true, data: summary };
+  } catch (error) {
+    return mapContractActionError(error, 'Failed to load accepted proposal for contract');
   }
 }

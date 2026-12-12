@@ -274,6 +274,19 @@ export type VoidContractActionInput = z.input<typeof voidContractActionSchema>;
 export type VoidContractActionOutput = z.output<typeof voidContractActionSchema>;
 
 /**
+ * Schema for loading an accepted proposal summary for the contract composer bridge (TASK-0069 / AC-1).
+ */
+export const getAcceptedProposalForContractSchema = z
+  .object({
+    projectId: z.string().uuid('Project ID must be a valid UUID'),
+  })
+  .strict();
+
+export type GetAcceptedProposalForContractInput = z.input<
+  typeof getAcceptedProposalForContractSchema
+>;
+
+/**
  * Schema for updating studio signing profile and contact details (AC-6, AC-8).
  */
 export const updateStudioSigningProfileSchema = z

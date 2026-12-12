@@ -53,6 +53,7 @@ import {
 import { resetEphemeralTestOutboxKeyForTests } from '@/server/contracts/token';
 import { readContractPdf } from '@/server/contracts/storage';
 import { GET as downloadSignedContractPdf } from '@/app/c/[token]/pdf/route';
+import { GET as downloadLocalizedSignedContractPdf } from '@/app/[locale]/c/[token]/pdf/route';
 
 /**
  * Generates a valid 10x10 PNG data URI for drawn signature tests.
@@ -631,6 +632,40 @@ describe('TASK-0070: Client Signing Action & Sealed PDF Endpoint Integration Tes
         client: dbClient,
       });
       expect(tamperedRes.status).toBe(500);
+
+      // Localized /en/c/[token]/pdf re-export behaves identically (tampered -> 500)
+      const localizedTamperedRes = await downloadLocalizedSignedContractPdf(tamperedReq, {
+        params: Promise.resolve({ token: rawToken }),
+        client: dbClient,
+      });
+      expect(localizedTamperedRes.status).toBe(500);
+
+      // Missing file on disk -> 404 ContractDocumentNotFoundError
+      await fs.rm(storedPath, { force: true });
+      const missingFileRes = await downloadSignedContractPdf(tamperedReq, {
+        params: Promise.resolve({ token: rawToken }),
+        client: dbClient,
+      });
+      expect(missingFileRes.status).toBe(404);
+
+      // Empty/oversized token -> 404
+      const emptyTokenRes = await downloadSignedContractPdf(tamperedReq, {
+        params: Promise.resolve({ token: '' }),
+        client: dbClient,
+      });
+      expect(emptyTokenRes.status).toBe(404);
+
+      // Broken DB client -> fail-closed 503 Service Unavailable
+      const brokenClient = {
+        insert: () => {
+          throw new Error('DB down');
+        },
+      } as unknown as DbClient;
+      const unavailableRes = await downloadSignedContractPdf(tamperedReq, {
+        params: Promise.resolve({ token: rawToken }),
+        client: brokenClient,
+      });
+      expect(unavailableRes.status).toBe(503);
     });
 
     it('AC-6: allows 30 requests/minute per IP subnet on /c/[token]/pdf and returns HTTP 429 on 31st request', async () => {

@@ -162,6 +162,13 @@
       "when": 1793997391366,
       "tag": "0022_nifty_blazing_skull",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797064374319,
+      "tag": "0023_swift_slayback",
+      "breakpoints": true
     }
   ]
 }

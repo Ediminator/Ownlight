@@ -11,18 +11,52 @@ import {
   updateContractTemplateActionInputSchema,
   archiveContractTemplateActionInputSchema,
   updateStudioSigningProfileSchema,
+  saveContractDraftSchema,
+  sendContractSchema,
+  sendContractReminderSchema,
+  revokeContractTokenSchema,
+  countersignContractSchema,
+  voidContractActionSchema,
   type CreateContractTemplateInput,
   type UpdateContractTemplateActionInput,
   type ArchiveContractTemplateActionInput,
   type UpdateStudioSigningProfileInput,
+  type SaveContractDraftInput,
+  type SendContractInput,
+  type SendContractReminderInput,
+  type RevokeContractTokenInput,
+  type CountersignContractInput,
+  type VoidContractActionInput,
 } from './schema';
 import {
   createContractTemplate,
   updateContractTemplate,
   deleteContractTemplate,
 } from './template-repo';
+import {
+  ContractNotFoundError,
+  ContractForbiddenError,
+  ContractImmutableError,
+  ContractStateTransitionError,
+} from './repo';
+import {
+  saveContractDraft,
+  sendContract,
+  sendContractReminder,
+  revokeContractToken,
+  countersignContract,
+  voidContractByAction,
+  ContractExpiredError,
+  ContractReminderRateLimitError,
+  type SendContractResult,
+  type SendContractReminderResult,
+  type RevokeContractTokenResult,
+  type CountersignContractResult,
+} from './service';
+import { ContractPdfValidationError } from './pdf-generator';
+import { ContractStorageValidationError } from './storage';
 import { updateStudioSigningProfile } from '@/server/studio/signing-settings';
-import type { ContractTemplate } from '@/server/db/schema/contracts';
+import type { Contract, ContractTemplate } from '@/server/db/schema/contracts';
 import type { StudioSettings } from '@/server/db/schema/studio-settings';
 
 export type {
@@ -30,6 +64,16 @@ export type {
   UpdateContractTemplateActionInput,
   ArchiveContractTemplateActionInput,
   UpdateStudioSigningProfileInput,
+  SaveContractDraftInput,
+  SendContractInput,
+  SendContractReminderInput,
+  RevokeContractTokenInput,
+  CountersignContractInput,
+  VoidContractActionInput,
+  SendContractResult,
+  SendContractReminderResult,
+  RevokeContractTokenResult,
+  CountersignContractResult,
 };
 
 export type ContractActionResult<T = unknown> =
@@ -240,5 +284,266 @@ export async function updateStudioSigningSettingsAction(
       code: 'INTERNAL_ERROR',
       error: getErrorMessage(error, 'Failed to update studio signing settings'),
     };
+  }
+}
+
+function mapContractActionError(
+  error: unknown,
+  logContext: string,
+): { success: false; code: string; error: string } {
+  if (error instanceof ContractNotFoundError) {
+    return { success: false, code: 'NOT_FOUND', error: error.message };
+  }
+  if (error instanceof ContractForbiddenError) {
+    return { success: false, code: 'FORBIDDEN', error: error.message };
+  }
+  if (error instanceof ContractImmutableError) {
+    return { success: false, code: 'IMMUTABLE', error: error.message };
+  }
+  if (error instanceof ContractStateTransitionError) {
+    return { success: false, code: 'INVALID_TRANSITION', error: error.message };
+  }
+  if (error instanceof ContractExpiredError) {
+    return { success: false, code: 'EXPIRED', error: error.message };
+  }
+  if (error instanceof ContractReminderRateLimitError) {
+    return { success: false, code: 'RATE_LIMITED', error: error.message };
+  }
+  if (
+    error instanceof ContractPdfValidationError ||
+    error instanceof ContractStorageValidationError
+  ) {
+    return { success: false, code: 'VALIDATION_FAILED', error: error.message };
+  }
+  const msg = getErrorMessage(error, logContext);
+  logger.error({ error: msg }, logContext);
+  return {
+    success: false,
+    code: 'INTERNAL_ERROR',
+    error: msg,
+  };
+}
+
+/**
+ * Creates or updates a draft contract without leaving 'draft' status (TASK-0068 / AC-6, AC-8).
+ */
+export async function saveContractDraftAction(
+  rawInput: unknown,
+  client: DbClient = defaultDb,
+): Promise<ContractActionResult<Contract>> {
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    if (err instanceof ForbiddenError) {
+      return { success: false, code: 'FORBIDDEN', error: 'FORBIDDEN' };
+    }
+    return { success: false, code: 'UNAUTHENTICATED', error: 'UNAUTHENTICATED' };
+  }
+
+  const parsed = saveContractDraftSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const formatted = formatValidationIssues(parsed.error);
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: formatted.error,
+      fields: formatted.fields,
+    };
+  }
+
+  try {
+    const result = await saveContractDraft(parsed.data, { auth, client }, client);
+    safeRevalidate(`/projects/${result.projectId}`);
+    return { success: true, data: result };
+  } catch (error) {
+    return mapContractActionError(error, 'Failed to save contract draft');
+  }
+}
+
+/**
+ * Issues a contract to the client: freezes snapshot, generates 256-bit token, transitions to 'sent',
+ * queues contract_sent outbox email, and emits timeline + audit events (TASK-0068 / AC-1, AC-6).
+ */
+export async function sendContractAction(
+  rawInput: unknown,
+  client: DbClient = defaultDb,
+): Promise<ContractActionResult<SendContractResult>> {
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    if (err instanceof ForbiddenError) {
+      return { success: false, code: 'FORBIDDEN', error: 'FORBIDDEN' };
+    }
+    return { success: false, code: 'UNAUTHENTICATED', error: 'UNAUTHENTICATED' };
+  }
+
+  const parsed = sendContractSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const formatted = formatValidationIssues(parsed.error);
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: formatted.error,
+      fields: formatted.fields,
+    };
+  }
+
+  try {
+    const result = await sendContract(parsed.data, { auth, client }, client);
+    safeRevalidate('/projects');
+    return { success: true, data: result };
+  } catch (error) {
+    return mapContractActionError(error, 'Failed to send contract');
+  }
+}
+
+/**
+ * Sends a polite reminder email for an active sent contract with 24-hour rate limit (TASK-0068 / AC-2, AC-5, AC-6).
+ */
+export async function sendContractReminderAction(
+  rawInput: unknown,
+  client: DbClient = defaultDb,
+): Promise<ContractActionResult<SendContractReminderResult>> {
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    if (err instanceof ForbiddenError) {
+      return { success: false, code: 'FORBIDDEN', error: 'FORBIDDEN' };
+    }
+    return { success: false, code: 'UNAUTHENTICATED', error: 'UNAUTHENTICATED' };
+  }
+
+  const parsed = sendContractReminderSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const formatted = formatValidationIssues(parsed.error);
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: formatted.error,
+      fields: formatted.fields,
+    };
+  }
+
+  try {
+    const result = await sendContractReminder(parsed.data, { auth, client }, client);
+    safeRevalidate('/projects');
+    return { success: true, data: result };
+  } catch (error) {
+    return mapContractActionError(error, 'Failed to send contract reminder');
+  }
+}
+
+/**
+ * Revokes an active signing token, sets token_revoked_at, and generates a fresh token hash (TASK-0068 / AC-3, AC-6).
+ */
+export async function revokeContractTokenAction(
+  rawInput: unknown,
+  client: DbClient = defaultDb,
+): Promise<ContractActionResult<RevokeContractTokenResult>> {
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    if (err instanceof ForbiddenError) {
+      return { success: false, code: 'FORBIDDEN', error: 'FORBIDDEN' };
+    }
+    return { success: false, code: 'UNAUTHENTICATED', error: 'UNAUTHENTICATED' };
+  }
+
+  const parsed = revokeContractTokenSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const formatted = formatValidationIssues(parsed.error);
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: formatted.error,
+      fields: formatted.fields,
+    };
+  }
+
+  try {
+    const result = await revokeContractToken(parsed.data, { auth, client }, client);
+    safeRevalidate('/projects');
+    return { success: true, data: result };
+  } catch (error) {
+    return mapContractActionError(error, 'Failed to revoke contract token');
+  }
+}
+
+/**
+ * Countersigns a client-signed contract, seals & persists PDF, advances project stage to 'booked',
+ * and queues client & owner confirmation emails (TASK-0068 / AC-6, AC-9).
+ */
+export async function countersignContractAction(
+  rawInput: unknown,
+  client: DbClient = defaultDb,
+): Promise<ContractActionResult<CountersignContractResult>> {
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    if (err instanceof ForbiddenError) {
+      return { success: false, code: 'FORBIDDEN', error: 'FORBIDDEN' };
+    }
+    return { success: false, code: 'UNAUTHENTICATED', error: 'UNAUTHENTICATED' };
+  }
+
+  const parsed = countersignContractSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const formatted = formatValidationIssues(parsed.error);
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: formatted.error,
+      fields: formatted.fields,
+    };
+  }
+
+  try {
+    const result = await countersignContract(parsed.data, { auth, client }, client);
+    safeRevalidate('/projects');
+    return { success: true, data: result };
+  } catch (error) {
+    return mapContractActionError(error, 'Failed to countersign contract');
+  }
+}
+
+/**
+ * Voids an unexecuted contract ('draft', 'sent', 'signed_by_client') and revokes its token (TASK-0068 / AC-6, AC-8).
+ */
+export async function voidContractAction(
+  rawInput: unknown,
+  client: DbClient = defaultDb,
+): Promise<ContractActionResult<Contract>> {
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    if (err instanceof ForbiddenError) {
+      return { success: false, code: 'FORBIDDEN', error: 'FORBIDDEN' };
+    }
+    return { success: false, code: 'UNAUTHENTICATED', error: 'UNAUTHENTICATED' };
+  }
+
+  const parsed = voidContractActionSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const formatted = formatValidationIssues(parsed.error);
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: formatted.error,
+      fields: formatted.fields,
+    };
+  }
+
+  try {
+    const result = await voidContractByAction(parsed.data, { auth, client }, client);
+    safeRevalidate(`/projects/${result.projectId}`);
+    return { success: true, data: result };
+  } catch (error) {
+    return mapContractActionError(error, 'Failed to void contract');
   }
 }

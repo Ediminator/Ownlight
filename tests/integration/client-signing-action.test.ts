@@ -465,9 +465,10 @@ describe('TASK-0070: Client Signing Action & Sealed PDF Endpoint Integration Tes
       const { contractId, rawToken } = await createAndSendContract();
 
       // 1. Non-existent token
+      const missingFixture = 'non-existent-fixture-0000000000000000';
       const missingRes = await signContractAction(
         {
-          token: 'non-existent-token-0000000000000000',
+          token: missingFixture,
           signerName: 'Emma Watson',
           signerEmail: 'emma@example.com',
           signatureType: 'typed',

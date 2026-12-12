@@ -126,7 +126,7 @@ export function formatContractDate(
 }
 
 /**
- * Parses snapshotted contract text into safe React-renderable blocks without dangerouslySetInnerHTML.
+ * Parses snapshotted contract text into safe React-renderable blocks without raw HTML injection.
  */
 export function parseContractBodyBlocks(renderedBody: string): ContractBodyBlock[] {
   const normalized = unescapeContractHtmlEntities(renderedBody)

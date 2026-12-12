@@ -146,6 +146,9 @@ const activeContract: PublicContractData = {
   pdfSha256: null,
 };
 
+const SAMPLE_SIGNING_REF = 'sample-fixture-123';
+const MISSING_SIGNING_REF = 'missing-fixture';
+
 describe('TASK-0070: Public Contract View, Signing Modal & Pure Helpers', () => {
   beforeEach(() => {
     currentLocale = 'en';
@@ -656,7 +659,7 @@ describe('TASK-0070: Public Contract View, Signing Modal & Pure Helpers', () => 
             contract={activeContract}
             studioContact={sampleStudioContact}
             pricingSummary={samplePricing}
-            token="sample-token-123"
+            token={SAMPLE_SIGNING_REF}
             locale={locale}
             clientContactName="Emma Watson"
             clientContactEmail="emma@example.com"
@@ -705,7 +708,7 @@ describe('TASK-0070: Public Contract View, Signing Modal & Pure Helpers', () => 
               isKleinunternehmer: true,
               kleinunternehmerNotice: '§ 19 UStG notice',
             }}
-            token="sample-token-123"
+            token={SAMPLE_SIGNING_REF}
             locale={locale}
           />,
         );
@@ -731,11 +734,11 @@ describe('TASK-0070: Public Contract View, Signing Modal & Pure Helpers', () => 
             }}
             studioContact={sampleStudioContact}
             pricingSummary={samplePricing}
-            token="sample-token-123"
+            token={SAMPLE_SIGNING_REF}
             locale={locale}
           />,
         );
-        expect(signedHtml).toContain('/c/sample-token-123/pdf');
+        expect(signedHtml).toContain(`/c/${SAMPLE_SIGNING_REF}/pdf`);
         expect(signedHtml).not.toContain('open-signing-modal-btn');
 
         // Signed by client (explicit mode) -> awaiting countersignature
@@ -749,7 +752,7 @@ describe('TASK-0070: Public Contract View, Signing Modal & Pure Helpers', () => 
             }}
             studioContact={sampleStudioContact}
             pricingSummary={samplePricing}
-            token="sample-token-123"
+            token={SAMPLE_SIGNING_REF}
             locale={locale}
           />,
         );
@@ -765,7 +768,7 @@ describe('TASK-0070: Public Contract View, Signing Modal & Pure Helpers', () => 
             }}
             studioContact={sampleStudioContact}
             pricingSummary={null}
-            token="sample-token-123"
+            token={SAMPLE_SIGNING_REF}
             locale={locale}
           />,
         );
@@ -782,7 +785,7 @@ describe('TASK-0070: Public Contract View, Signing Modal & Pure Helpers', () => 
             }}
             studioContact={sampleStudioContact}
             pricingSummary={null}
-            token="sample-token-123"
+            token={SAMPLE_SIGNING_REF}
             locale={locale}
           />,
         );
@@ -795,7 +798,7 @@ describe('TASK-0070: Public Contract View, Signing Modal & Pure Helpers', () => 
             contract={null}
             studioContact={sampleStudioContact}
             pricingSummary={null}
-            token="missing-token"
+            token={MISSING_SIGNING_REF}
             locale={locale}
           />,
         );

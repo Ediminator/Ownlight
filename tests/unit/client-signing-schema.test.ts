@@ -25,12 +25,15 @@ function createValidPngDataUri(width = 120, height = 40): string {
   return `data:image/png;base64,${buf.toString('base64')}`;
 }
 
+const VALID_SIGNING_FIXTURE = 'valid-256-bit-fixture-value-123456';
+const SHORT_SIGNING_FIXTURE = 'valid-fixture-123456';
+
 describe('TASK-0070: Client Signing Schema & Signature Validation', () => {
   const validPngUri = createValidPngDataUri();
 
   it('AC-2: accepts valid drawn PNG signature payload with eIDAS consent', () => {
     const res = signContractSchema.safeParse({
-      token: 'valid-256-bit-token-value-123456',
+      token: VALID_SIGNING_FIXTURE,
       signerName: 'Emma Watson',
       signerEmail: 'emma.watson@example.com',
       signatureType: 'drawn',
@@ -48,7 +51,7 @@ describe('TASK-0070: Client Signing Schema & Signature Validation', () => {
 
   it('AC-2: accepts valid typed signature payload with eIDAS consent', () => {
     const res = signContractSchema.safeParse({
-      token: 'valid-256-bit-token-value-123456',
+      token: VALID_SIGNING_FIXTURE,
       signerName: 'Liam Müller',
       signerEmail: 'liam@example.org',
       signatureType: 'typed',
@@ -61,7 +64,7 @@ describe('TASK-0070: Client Signing Schema & Signature Validation', () => {
 
   it('AC-2: rejects submission when eIDAS/BGB consent checkbox is false or missing', () => {
     const resFalse = signContractSchema.safeParse({
-      token: 'valid-256-bit-token-value-123456',
+      token: VALID_SIGNING_FIXTURE,
       signerName: 'Emma Watson',
       signerEmail: 'emma@example.com',
       signatureType: 'typed',
@@ -71,7 +74,7 @@ describe('TASK-0070: Client Signing Schema & Signature Validation', () => {
     expect(resFalse.success).toBe(false);
 
     const resMissing = signContractSchema.safeParse({
-      token: 'valid-256-bit-token-value-123456',
+      token: VALID_SIGNING_FIXTURE,
       signerName: 'Emma Watson',
       signerEmail: 'emma@example.com',
       signatureType: 'typed',
@@ -88,7 +91,7 @@ describe('TASK-0070: Client Signing Schema & Signature Validation', () => {
     expect(validateDrawnPngDataUri(htmlInPngPrefix).valid).toBe(false);
 
     const schemaSvg = signContractSchema.safeParse({
-      token: 'valid-token-123456',
+      token: SHORT_SIGNING_FIXTURE,
       signerName: 'Emma Watson',
       signerEmail: 'emma@example.com',
       signatureType: 'drawn',
@@ -98,7 +101,7 @@ describe('TASK-0070: Client Signing Schema & Signature Validation', () => {
     expect(schemaSvg.success).toBe(false);
 
     const schemaFakePng = signContractSchema.safeParse({
-      token: 'valid-token-123456',
+      token: SHORT_SIGNING_FIXTURE,
       signerName: 'Emma Watson',
       signerEmail: 'emma@example.com',
       signatureType: 'drawn',
@@ -113,7 +116,7 @@ describe('TASK-0070: Client Signing Schema & Signature Validation', () => {
     expect(validateDrawnPngDataUri(hugePng).valid).toBe(false);
 
     const res = signContractSchema.safeParse({
-      token: 'valid-token-123456',
+      token: SHORT_SIGNING_FIXTURE,
       signerName: 'Emma Watson',
       signerEmail: 'emma@example.com',
       signatureType: 'drawn',
@@ -130,7 +133,7 @@ describe('TASK-0070: Client Signing Schema & Signature Validation', () => {
     expect(validateTypedSignatureText('   ').valid).toBe(false);
 
     const res = signContractSchema.safeParse({
-      token: 'valid-token-123456',
+      token: SHORT_SIGNING_FIXTURE,
       signerName: 'Emma Watson',
       signerEmail: 'emma@example.com',
       signatureType: 'typed',
@@ -143,7 +146,7 @@ describe('TASK-0070: Client Signing Schema & Signature Validation', () => {
   it('AC-2 / Security: rejects oversized signature payloads (> 350,000 chars) and unknown extra fields (.strict)', () => {
     const oversized = `data:image/png;base64,${'A'.repeat(360_000)}`;
     const resOversized = signContractSchema.safeParse({
-      token: 'valid-token-123456',
+      token: SHORT_SIGNING_FIXTURE,
       signerName: 'Emma Watson',
       signerEmail: 'emma@example.com',
       signatureType: 'drawn',
@@ -153,7 +156,7 @@ describe('TASK-0070: Client Signing Schema & Signature Validation', () => {
     expect(resOversized.success).toBe(false);
 
     const resExtra = signContractSchema.safeParse({
-      token: 'valid-token-123456',
+      token: SHORT_SIGNING_FIXTURE,
       signerName: 'Emma Watson',
       signerEmail: 'emma@example.com',
       signatureType: 'typed',
@@ -166,7 +169,7 @@ describe('TASK-0070: Client Signing Schema & Signature Validation', () => {
 
   it('AC-5: rejects invalid email format and empty signerName or token', () => {
     const badEmail = signContractSchema.safeParse({
-      token: 'valid-token-123456',
+      token: SHORT_SIGNING_FIXTURE,
       signerName: 'Emma Watson',
       signerEmail: 'not-an-email',
       signatureType: 'typed',
@@ -176,7 +179,7 @@ describe('TASK-0070: Client Signing Schema & Signature Validation', () => {
     expect(badEmail.success).toBe(false);
 
     const emptyName = signContractSchema.safeParse({
-      token: 'valid-token-123456',
+      token: SHORT_SIGNING_FIXTURE,
       signerName: '   ',
       signerEmail: 'emma@example.com',
       signatureType: 'typed',

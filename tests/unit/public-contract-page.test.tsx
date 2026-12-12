@@ -57,8 +57,11 @@ vi.mock('@/server/contracts/actions', () => ({
 
 const mockConsumeContractRateLimit =
   vi.fn<(ip: string) => Promise<{ allowed: boolean; remaining: number; resetAt: Date }>>();
+const mockCheckContractRateLimit =
+  vi.fn<(ip: string) => Promise<{ allowed: boolean; remaining: number; resetAt: Date }>>();
 vi.mock('@/server/auth/rate-limiter', () => ({
   consumeContractRateLimit: (ip: string) => mockConsumeContractRateLimit(ip),
+  checkContractRateLimit: (ip: string) => mockCheckContractRateLimit(ip),
 }));
 
 const mockGetStudioSettings = vi.fn<() => Promise<Record<string, unknown>>>();
@@ -101,6 +104,11 @@ describe('TASK-0070: PublicContractPage Server Component & Metadata', () => {
       remaining: 29,
       resetAt: new Date(),
     });
+    mockCheckContractRateLimit.mockResolvedValue({
+      allowed: true,
+      remaining: 29,
+      resetAt: new Date(),
+    });
     mockGetStudioSettings.mockResolvedValue({
       studio_name: 'Solstice Light Studio',
       studio_email: 'studio@example.org',
@@ -120,25 +128,93 @@ describe('TASK-0070: PublicContractPage Server Component & Metadata', () => {
   });
 
   it('AC-1: generateMetadata returns contract title for active/signed contracts and generic title otherwise', async () => {
-    mockDbRowsQueue.push([{ title: 'Wedding Contract', status: 'sent', tokenRevokedAt: null }]);
+    mockDbRowsQueue.push([
+      {
+        title: 'Wedding Contract',
+        status: 'sent',
+        tokenRevokedAt: null,
+        validUntil: new Date('2099-01-01T00:00:00Z'),
+      },
+    ]);
     const activeMeta = await generateMetadata({
       params: Promise.resolve({ locale: 'en', token: 'tok-active' }),
     });
     expect(activeMeta.title).toBe('Wedding Contract | Solstice Light Studio');
     expect(activeMeta.robots).toEqual({ index: false, follow: false, nocache: true });
 
-    mockDbRowsQueue.push([{ title: 'Secret Draft', status: 'draft', tokenRevokedAt: null }]);
+    mockDbRowsQueue.push([
+      { title: 'Secret Draft', status: 'draft', tokenRevokedAt: null, validUntil: null },
+    ]);
     const draftMeta = await generateMetadata({
       params: Promise.resolve({ locale: 'en', token: 'tok-draft' }),
     });
-    expect(draftMeta.title).toBe('Contract | Solstice Light Studio');
+    expect(draftMeta.title).toBe('Contract Agreement | Solstice Light Studio');
 
     mockGetStudioSettings.mockRejectedValueOnce(new Error('DB down'));
     mockDbRowsQueue.push([]);
     const fallbackMeta = await generateMetadata({
       params: Promise.resolve({ locale: 'en', token: 'tok-err' }),
     });
-    expect(fallbackMeta.title).toBe('Contract | Ownlight Studio');
+    expect(fallbackMeta.title).toBe('Contract Agreement | Ownlight Studio');
+  });
+
+  it('I1-S01 / I1-V01 / I1-U03: generateMetadata masks expired/revoked contract titles, fails closed when rate-limited or DB unavailable, and localizes fallback', async () => {
+    // Expired contract must NOT leak contract.title
+    mockDbRowsQueue.push([
+      {
+        title: 'Secret Expired Contract',
+        status: 'sent',
+        tokenRevokedAt: null,
+        validUntil: new Date('2020-01-01T00:00:00Z'),
+      },
+    ]);
+    const expiredDeMeta = await generateMetadata({
+      params: Promise.resolve({ locale: 'de', token: 'tok-expired' }),
+    });
+    expect(expiredDeMeta.title).toBe('Vertragsvereinbarung | Solstice Light Studio');
+
+    // Rate-limited IP must NOT reveal even an active contract's title
+    mockHeadersMap.set('x-forwarded-for', '198.51.100.44');
+    mockCheckContractRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      remaining: 0,
+      resetAt: new Date(),
+    });
+    mockDbRowsQueue.push([
+      {
+        title: 'Hidden Active Title',
+        status: 'sent',
+        tokenRevokedAt: null,
+        validUntil: new Date('2099-01-01T00:00:00Z'),
+      },
+    ]);
+    const throttledMeta = await generateMetadata({
+      params: Promise.resolve({ locale: 'en', token: 'tok-throttled' }),
+    });
+    expect(throttledMeta.title).toBe('Contract Agreement | Solstice Light Studio');
+    expect(mockCheckContractRateLimit).toHaveBeenCalledWith('198.51.100.44');
+
+    // Rate-limiter DB error fails closed to generic localized title
+    mockCheckContractRateLimit.mockRejectedValueOnce(new Error('DB down'));
+    const errMeta = await generateMetadata({
+      params: Promise.resolve({ locale: 'de', token: 'tok-rl-err' }),
+    });
+    expect(errMeta.title).toBe('Vertragsvereinbarung | Solstice Light Studio');
+  });
+
+  it('I1-S02: PublicContractPage and generateMetadata use unknown IP fallback instead of 127.0.0.1 when proxy headers are absent', async () => {
+    mockDbRowsQueue.push([]);
+    await generateMetadata({
+      params: Promise.resolve({ locale: 'en', token: 'tok-no-ip' }),
+    });
+    expect(mockCheckContractRateLimit).toHaveBeenCalledWith('unknown');
+
+    mockDbRowsQueue.push([]);
+    await PublicContractPage({
+      params: Promise.resolve({ locale: 'en', token: 'tok-no-ip' }),
+    });
+    expect(mockConsumeContractRateLimit).toHaveBeenCalledWith('unknown');
+    expect(mockConsumeContractRateLimit).not.toHaveBeenCalledWith('127.0.0.1');
   });
 
   it('AC-1 / AC-5: rejects invalid locale via notFound() and handles rate limit / service unavailable states', async () => {

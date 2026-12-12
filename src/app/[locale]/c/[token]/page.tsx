@@ -7,7 +7,7 @@ import { getTranslations } from 'next-intl/server';
 import { db } from '@/server/db/client';
 import { routing } from '@/i18n/routing';
 import { resolveClientIp } from '@/server/http/client-ip';
-import { consumeContractRateLimit } from '@/server/auth/rate-limiter';
+import { checkContractRateLimit, consumeContractRateLimit } from '@/server/auth/rate-limiter';
 import { contracts } from '@/server/db/schema/contracts';
 import { clientContacts } from '@/server/db/schema/clients';
 import { getStudioSettings } from '@/server/settings/repo';
@@ -28,7 +28,11 @@ interface ContractPageProps {
 }
 
 export async function generateMetadata({ params }: ContractPageProps): Promise<Metadata> {
-  const { token } = await params;
+  const { locale, token } = await params;
+  const safeLocale = routing.locales.includes(locale as 'en' | 'de')
+    ? locale
+    : routing.defaultLocale;
+
   let studioName = 'Ownlight Studio';
   try {
     const settings = await getStudioSettings();
@@ -39,29 +43,52 @@ export async function generateMetadata({ params }: ContractPageProps): Promise<M
     studioName = 'Ownlight Studio';
   }
 
-  let title = `Contract | ${studioName}`;
+  let genericTitle = safeLocale === 'de' ? 'Vertragsvereinbarung' : 'Contract Agreement';
   try {
-    const tokenHash = hashContractToken(token);
-    const [contract] = await db
-      .select({
-        title: contracts.title,
-        status: contracts.status,
-        tokenRevokedAt: contracts.tokenRevokedAt,
-      })
-      .from(contracts)
-      .where(eq(contracts.tokenHash, tokenHash))
-      .limit(1);
+    const t = await getTranslations({ locale: safeLocale, namespace: 'contracts.client_signing' });
+    genericTitle = t('pageTitle');
+  } catch {
+    // Fallback when translation context is unavailable
+  }
 
-    if (
-      contract?.tokenRevokedAt === null &&
-      (contract.status === 'sent' ||
-        contract.status === 'signed_by_client' ||
-        contract.status === 'signed')
-    ) {
-      title = `${contract.title} | ${studioName}`;
+  let title = `${genericTitle} | ${studioName}`;
+
+  let clientIp = 'unknown';
+  try {
+    const h = await headers();
+    clientIp = resolveClientIp(h) ?? 'unknown';
+  } catch {
+    // Outside request context
+  }
+
+  try {
+    const rateCheck = await checkContractRateLimit(clientIp);
+    if (rateCheck.allowed) {
+      const tokenHash = hashContractToken(token);
+      const [contract] = await db
+        .select({
+          title: contracts.title,
+          status: contracts.status,
+          tokenRevokedAt: contracts.tokenRevokedAt,
+          validUntil: contracts.validUntil,
+        })
+        .from(contracts)
+        .where(eq(contracts.tokenHash, tokenHash))
+        .limit(1);
+
+      if (contract) {
+        const lifecycle = resolveContractLifecycleState({
+          status: contract.status,
+          tokenRevokedAt: contract.tokenRevokedAt,
+          validUntil: contract.validUntil,
+        });
+        if (lifecycle === 'active' || lifecycle === 'signed_by_client' || lifecycle === 'signed') {
+          title = `${contract.title} | ${studioName}`;
+        }
+      }
     }
   } catch {
-    // Keep generic metadata title on lookup error
+    // Fail closed: keep generic localized metadata title on rate-limit error or lookup error
   }
 
   return {
@@ -85,10 +112,10 @@ export default async function PublicContractPage({ params }: ContractPageProps) 
     notFound();
   }
 
-  let clientIp = '127.0.0.1';
+  let clientIp = 'unknown';
   try {
     const h = await headers();
-    clientIp = resolveClientIp(h) ?? '127.0.0.1';
+    clientIp = resolveClientIp(h) ?? 'unknown';
   } catch {
     // Outside request context
   }

@@ -36,7 +36,7 @@ function sanitizeDownloadFilename(contractNumber: string): string {
 export async function GET(request: NextRequest, context: RouteContext): Promise<NextResponse> {
   const client = context.client ?? defaultDb;
   const { token } = await context.params;
-  const clientIp = resolveClientIp(request.headers) ?? '127.0.0.1';
+  const clientIp = resolveClientIp(request.headers) ?? 'unknown';
 
   // 1. Fail-closed atomic IP rate limit (30 requests/minute)
   try {

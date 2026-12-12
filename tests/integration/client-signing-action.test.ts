@@ -48,8 +48,9 @@ import {
   saveContractDraftAction,
   sendContractAction,
   revokeContractTokenAction,
-  signContractAction,
 } from '@/server/contracts/actions';
+import { signContractByToken } from '@/server/contracts/service';
+import { logger } from '@/server/log';
 import { resetEphemeralTestOutboxKeyForTests } from '@/server/contracts/token';
 import { readContractPdf } from '@/server/contracts/storage';
 import { GET as downloadSignedContractPdf } from '@/app/c/[token]/pdf/route';
@@ -265,24 +266,27 @@ describe('TASK-0070: Client Signing Action & Sealed PDF Endpoint Integration Tes
     };
   }
 
-  describe('AC-3: signContractAction in pre_signed countersignature mode', () => {
+  function invokeSignByToken(payload: unknown, overrideIp?: string) {
+    const clientIp = overrideIp ?? mockHeadersStore.get('x-forwarded-for') ?? 'unknown';
+    const userAgent = mockHeadersStore.get('user-agent') ?? null;
+    return signContractByToken(payload, { clientIp, userAgent }, dbClient);
+  }
+
+  describe('AC-3: signContractByToken in pre_signed countersignature mode', () => {
     it('AC-3: immediately executes contract, seals PDF with SHA-256, advances project to booked, marks checklist task, queues emails, and records audit/timeline without PII in audit', async () => {
       const { contractId, rawToken } = await createAndSendContract();
 
       mockHeadersStore.set('x-forwarded-for', '192.0.2.123');
       mockHeadersStore.set('user-agent', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)');
 
-      const signRes = await signContractAction(
-        {
-          token: rawToken,
-          signerName: 'Emma Watson',
-          signerEmail: 'emma.signed@example.com',
-          signatureType: 'typed',
-          signatureData: 'Emma Watson',
-          consentConfirmed: true,
-        },
-        dbClient,
-      );
+      const signRes = await invokeSignByToken({
+        token: rawToken,
+        signerName: 'Emma Watson',
+        signerEmail: 'emma.signed@example.com',
+        signatureType: 'typed',
+        signatureData: 'Emma Watson',
+        consentConfirmed: true,
+      });
 
       expect(signRes.success).toBe(true);
       if (!signRes.success) throw new Error(signRes.error);
@@ -376,34 +380,28 @@ describe('TASK-0070: Client Signing Action & Sealed PDF Endpoint Integration Tes
 
       mockHeadersStore.set('x-forwarded-for', '2001:db8:85a3:1234:5678:8a2e:370:7334');
 
-      const firstSign = await signContractAction(
-        {
-          token: rawToken,
-          signerName: 'Emma Watson',
-          signerEmail: 'emma@example.com',
-          signatureType: 'typed',
-          signatureData: 'Emma Watson',
-          consentConfirmed: true,
-        },
-        dbClient,
-      );
+      const firstSign = await invokeSignByToken({
+        token: rawToken,
+        signerName: 'Emma Watson',
+        signerEmail: 'emma@example.com',
+        signatureType: 'typed',
+        signatureData: 'Emma Watson',
+        consentConfirmed: true,
+      });
       expect(firstSign.success).toBe(true);
 
       const [contractRow] = await dbClient.select().from(contracts);
       expect(contractRow?.clientIpAnonymized).toBe('2001:db8:85a3::/48');
 
       // Replay attempt with same token must be rejected
-      const replaySign = await signContractAction(
-        {
-          token: rawToken,
-          signerName: 'Emma Watson',
-          signerEmail: 'emma@example.com',
-          signatureType: 'typed',
-          signatureData: 'Emma Watson',
-          consentConfirmed: true,
-        },
-        dbClient,
-      );
+      const replaySign = await invokeSignByToken({
+        token: rawToken,
+        signerName: 'Emma Watson',
+        signerEmail: 'emma@example.com',
+        signatureType: 'typed',
+        signatureData: 'Emma Watson',
+        consentConfirmed: true,
+      });
       expect(replaySign.success).toBe(false);
       if (!replaySign.success) {
         expect(replaySign.code).toBe('ALREADY_SIGNED');
@@ -411,7 +409,7 @@ describe('TASK-0070: Client Signing Action & Sealed PDF Endpoint Integration Tes
     });
   });
 
-  describe('AC-4: signContractAction in explicit countersignature mode', () => {
+  describe('AC-4: signContractByToken in explicit countersignature mode', () => {
     it('AC-4: transitions to signed_by_client, records client signature metadata, and queues owner countersign alert without generating final PDF yet', async () => {
       await dbClient
         .update(studioSettings)
@@ -421,17 +419,14 @@ describe('TASK-0070: Client Signing Action & Sealed PDF Endpoint Integration Tes
       const { contractId, rawToken } = await createAndSendContract();
       mockHeadersStore.set('x-forwarded-for', '203.0.113.45');
 
-      const signRes = await signContractAction(
-        {
-          token: rawToken,
-          signerName: 'Emma Watson',
-          signerEmail: 'emma@example.com',
-          signatureType: 'typed',
-          signatureData: 'Emma Watson',
-          consentConfirmed: true,
-        },
-        dbClient,
-      );
+      const signRes = await invokeSignByToken({
+        token: rawToken,
+        signerName: 'Emma Watson',
+        signerEmail: 'emma@example.com',
+        signatureType: 'typed',
+        signatureData: 'Emma Watson',
+        consentConfirmed: true,
+      });
 
       expect(signRes.success).toBe(true);
       if (!signRes.success) throw new Error(signRes.error);
@@ -462,22 +457,19 @@ describe('TASK-0070: Client Signing Action & Sealed PDF Endpoint Integration Tes
   });
 
   describe('AC-5: Expired, revoked, and non-existent token rejections', () => {
-    it('AC-5: rejects expired, revoked, and non-existent tokens in signContractAction', async () => {
+    it('AC-5: rejects expired, revoked, and non-existent tokens in signContractByToken', async () => {
       const { contractId, rawToken } = await createAndSendContract();
 
       // 1. Non-existent token
       const missingFixture = 'non-existent-fixture-0000000000000000';
-      const missingRes = await signContractAction(
-        {
-          token: missingFixture,
-          signerName: 'Emma Watson',
-          signerEmail: 'emma@example.com',
-          signatureType: 'typed',
-          signatureData: 'Emma Watson',
-          consentConfirmed: true,
-        },
-        dbClient,
-      );
+      const missingRes = await invokeSignByToken({
+        token: missingFixture,
+        signerName: 'Emma Watson',
+        signerEmail: 'emma@example.com',
+        signatureType: 'typed',
+        signatureData: 'Emma Watson',
+        consentConfirmed: true,
+      });
       expect(missingRes.success).toBe(false);
       if (!missingRes.success) expect(missingRes.code).toBe('NOT_FOUND');
 
@@ -488,17 +480,14 @@ describe('TASK-0070: Client Signing Action & Sealed PDF Endpoint Integration Tes
         .set({ validUntil: past })
         .where(eq(contracts.id, contractId));
 
-      const expiredRes = await signContractAction(
-        {
-          token: rawToken,
-          signerName: 'Emma Watson',
-          signerEmail: 'emma@example.com',
-          signatureType: 'typed',
-          signatureData: 'Emma Watson',
-          consentConfirmed: true,
-        },
-        dbClient,
-      );
+      const expiredRes = await invokeSignByToken({
+        token: rawToken,
+        signerName: 'Emma Watson',
+        signerEmail: 'emma@example.com',
+        signatureType: 'typed',
+        signatureData: 'Emma Watson',
+        consentConfirmed: true,
+      });
       expect(expiredRes.success).toBe(false);
       if (!expiredRes.success) expect(expiredRes.code).toBe('EXPIRED');
 
@@ -514,32 +503,26 @@ describe('TASK-0070: Client Signing Action & Sealed PDF Endpoint Integration Tes
       mockCookiesStore.clear();
 
       // Old token fails
-      const oldTokenRes = await signContractAction(
-        {
-          token: rawToken,
+      const oldTokenRes = await invokeSignByToken({
+        token: rawToken,
+        signerName: 'Emma Watson',
+        signerEmail: 'emma@example.com',
+        signatureType: 'typed',
+        signatureData: 'Emma Watson',
+        consentConfirmed: true,
+      });
+      expect(oldTokenRes.success).toBe(false);
+
+      // Even rotated token fails while tokenRevokedAt is set
+      if (revokeRes.success) {
+        const revokedNewTokenRes = await invokeSignByToken({
+          token: revokeRes.data.newToken,
           signerName: 'Emma Watson',
           signerEmail: 'emma@example.com',
           signatureType: 'typed',
           signatureData: 'Emma Watson',
           consentConfirmed: true,
-        },
-        dbClient,
-      );
-      expect(oldTokenRes.success).toBe(false);
-
-      // Even rotated token fails while tokenRevokedAt is set
-      if (revokeRes.success) {
-        const revokedNewTokenRes = await signContractAction(
-          {
-            token: revokeRes.data.newToken,
-            signerName: 'Emma Watson',
-            signerEmail: 'emma@example.com',
-            signatureType: 'typed',
-            signatureData: 'Emma Watson',
-            consentConfirmed: true,
-          },
-          dbClient,
-        );
+        });
         expect(revokedNewTokenRes.success).toBe(false);
         if (!revokedNewTokenRes.success) expect(revokedNewTokenRes.code).toBe('REVOKED');
       }
@@ -550,18 +533,14 @@ describe('TASK-0070: Client Signing Action & Sealed PDF Endpoint Integration Tes
       const validPng = createValidDrawnPngDataUri();
       expect(validPng.startsWith('data:image/png;base64,')).toBe(true);
 
-      const xssRes = await signContractAction(
-        {
-          token: rawToken,
-          signerName: 'Emma Watson',
-          signerEmail: 'emma@example.com',
-          signatureType: 'drawn',
-          signatureData:
-            'data:image/svg+xml;base64,PHN2Zz48c2NyaXB0PmFsZXJ0KDEpPC9zY3JpcHQ+PC9zdmc+',
-          consentConfirmed: true,
-        },
-        dbClient,
-      );
+      const xssRes = await invokeSignByToken({
+        token: rawToken,
+        signerName: 'Emma Watson',
+        signerEmail: 'emma@example.com',
+        signatureType: 'drawn',
+        signatureData: 'data:image/svg+xml;base64,PHN2Zz48c2NyaXB0PmFsZXJ0KDEpPC9zY3JpcHQ+PC9zdmc+',
+        consentConfirmed: true,
+      });
       expect(xssRes.success).toBe(false);
       if (!xssRes.success) expect(xssRes.code).toBe('VALIDATION_FAILED');
     });
@@ -582,7 +561,7 @@ describe('TASK-0070: Client Signing Action & Sealed PDF Endpoint Integration Tes
       expect(preSignRes.status).toBe(404);
 
       // Sign contract in pre_signed mode (typed signature; PDF generated deterministically)
-      const signRes = await signContractAction(
+      const signRes = await invokeSignByToken(
         {
           token: rawToken,
           signerName: 'Emma Watson',
@@ -591,7 +570,7 @@ describe('TASK-0070: Client Signing Action & Sealed PDF Endpoint Integration Tes
           signatureData: 'Emma Watson',
           consentConfirmed: true,
         },
-        dbClient,
+        '198.51.100.10',
       );
       expect(signRes.success).toBe(true);
 
@@ -671,7 +650,7 @@ describe('TASK-0070: Client Signing Action & Sealed PDF Endpoint Integration Tes
     it('AC-6: allows 30 requests/minute per IP subnet on /c/[token]/pdf and returns HTTP 429 on 31st request', async () => {
       const { rawToken } = await createAndSendContract();
 
-      const signRes = await signContractAction(
+      const signRes = await invokeSignByToken(
         {
           token: rawToken,
           signerName: 'Emma Watson',
@@ -680,7 +659,7 @@ describe('TASK-0070: Client Signing Action & Sealed PDF Endpoint Integration Tes
           signatureData: 'Emma Watson',
           consentConfirmed: true,
         },
-        dbClient,
+        '192.0.2.55',
       );
       expect(signRes.success).toBe(true);
 
@@ -716,6 +695,84 @@ describe('TASK-0070: Client Signing Action & Sealed PDF Endpoint Integration Tes
         client: dbClient,
       });
       expect(resOther.status).toBe(200);
+    });
+
+    it('I1-S02 / I1-S03 / I1-V02 / I1-S04: records unknown IP safely, rejects signContractByToken with RATE_LIMITED after 30 attempts, and logs warning + returns SERVICE_UNAVAILABLE on rate-limiter DB error', async () => {
+      const { contractId, rawToken } = await createAndSendContract();
+
+      // I1-S02: when proxy IP is unresolvable, records 'unknown' instead of '127.0.0.1'
+      const unknownSignRes = await invokeSignByToken({
+        token: rawToken,
+        signerName: 'Emma Watson',
+        signerEmail: 'emma@example.com',
+        signatureType: 'typed',
+        signatureData: 'Emma Watson',
+        consentConfirmed: true,
+      });
+      expect(unknownSignRes.success).toBe(true);
+      const [row] = await dbClient.select().from(contracts).where(eq(contracts.id, contractId));
+      expect(row?.clientIpAnonymized).toBe('unknown');
+
+      // I1-S03 / I1-V02: Exhaust 30 attempts on dedicated /24 subnet, then 31st call returns RATE_LIMITED
+      for (let i = 1; i <= 30; i++) {
+        const res = await signContractByToken(
+          {
+            token: 'missing-token-rate-limit-check-0000',
+            signerName: 'Emma Watson',
+            signerEmail: 'emma@example.com',
+            signatureType: 'typed',
+            signatureData: 'Emma Watson',
+            consentConfirmed: true,
+          },
+          { clientIp: '198.51.100.88', userAgent: null },
+          dbClient,
+        );
+        expect(res.success).toBe(false);
+        if (!res.success) expect(res.code).toBe('NOT_FOUND');
+      }
+
+      const throttledRes = await signContractByToken(
+        {
+          token: rawToken,
+          signerName: 'Emma Watson',
+          signerEmail: 'emma@example.com',
+          signatureType: 'typed',
+          signatureData: 'Emma Watson',
+          consentConfirmed: true,
+        },
+        { clientIp: '198.51.100.89', userAgent: null },
+        dbClient,
+      );
+      expect(throttledRes.success).toBe(false);
+      if (!throttledRes.success) expect(throttledRes.code).toBe('RATE_LIMITED');
+
+      // I1-S04: Broken DB client fails closed with SERVICE_UNAVAILABLE and logs structured warning
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const brokenClient = {
+        insert: () => {
+          throw new Error('DB down');
+        },
+      } as unknown as DbClient;
+
+      const unavailableRes = await signContractByToken(
+        {
+          token: rawToken,
+          signerName: 'Emma Watson',
+          signerEmail: 'emma@example.com',
+          signatureType: 'typed',
+          signatureData: 'Emma Watson',
+          consentConfirmed: true,
+        },
+        { clientIp: '203.0.113.55', userAgent: null },
+        brokenClient,
+      );
+      expect(unavailableRes.success).toBe(false);
+      if (!unavailableRes.success) expect(unavailableRes.code).toBe('SERVICE_UNAVAILABLE');
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'CONTRACT_RATE_LIMIT_UNAVAILABLE' }),
+        expect.any(String),
+      );
+      warnSpy.mockRestore();
     });
   });
 });

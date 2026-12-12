@@ -277,7 +277,7 @@ export function SigningCeremonyModal({
                       onPointerCancel={canvasController.handlePointerUp}
                       onKeyDown={canvasController.handleKeyDown}
                       style={{ touchAction: 'none' }}
-                      className="block w-full h-[140px] cursor-crosshair focus:outline-none focus:ring-2 focus:ring-primary"
+                      className="block w-full h-[112px] sm:h-[140px] cursor-crosshair focus:outline-none focus:ring-2 focus:ring-primary"
                     />
                   </div>
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -409,7 +409,10 @@ export function SigningCeremonyModal({
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <Loader2
+                    className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
                   <span>{t('modal.submittingButton')}</span>
                 </>
               ) : (

@@ -290,7 +290,13 @@ test.describe.serial('TASK-0070: Public Cookieless Client Signing Page E2E', () 
       .analyze();
     expect(axeDesktopDark.violations).toEqual([]);
 
-    // 2. Mobile 375x812 German + Modal open (Light & Dark Axe, non-clipping, target size >= 24px)
+    // 2. Mobile 375x812 & Tablet 768x1024 German Reflow + Modal open (Light & Dark Axe, non-clipping, target size >= 24px)
+    await page.setViewportSize({ width: 768, height: 1024 });
+    const tabletOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(tabletOverflow).toBe(false);
+
     await page.setViewportSize({ width: 375, height: 812 });
     await page.emulateMedia({ colorScheme: 'light' });
 
@@ -299,9 +305,35 @@ test.describe.serial('TASK-0070: Public Cookieless Client Signing Page E2E', () 
     );
     expect(mobileOverflow).toBe(false);
 
+    // I1-U01: verify heading enforces overflow-wrap: anywhere even on long German compound words at 375px
+    const h1WrapOk = await page.evaluate(() => {
+      const h1 = document.querySelector('[data-testid="public-contract-view"] h1');
+      if (!h1) return false;
+      const orig = h1.textContent;
+      h1.textContent = 'Hochzeitsfotografie-Rahmenvereinbarung & Nutzungsrechteübertragung';
+      const style = window.getComputedStyle(h1);
+      const fits = document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+      h1.textContent = orig;
+      return style.overflowWrap === 'anywhere' && fits;
+    });
+    expect(h1WrapOk).toBe(true);
+
     await page.locator('[data-testid="open-signing-modal-btn"]').click();
     const modal = page.locator('[data-testid="signing-ceremony-modal"]');
     await waitForDialogReady(modal);
+
+    // I1-U02: canvas uses compact 112px height on mobile, and empty submit focuses & scrolls error into view
+    const canvasBox = await page.locator('[data-testid="signature-canvas"]').boundingBox();
+    expect(canvasBox).not.toBeNull();
+    if (canvasBox) {
+      expect(canvasBox.height).toBeLessThanOrEqual(116);
+    }
+
+    await page.locator('[data-testid="signing-legal-name-input"]').fill('');
+    await page.locator('[data-testid="submit-signing-btn"]').click();
+    await expect(page.locator('[data-testid="signing-legal-name-error"]')).toBeVisible();
+    const focusedId = await page.evaluate(() => document.activeElement?.id ?? '');
+    expect(focusedId).toBe('signing-legal-name');
 
     // Localized German closeAriaLabel on Radix close button
     await expect(
@@ -363,7 +395,13 @@ test.describe.serial('TASK-0070: Public Cookieless Client Signing Page E2E', () 
     await page.locator('[data-testid="cancel-signing-btn"]').click();
     await expect(modal).not.toBeVisible();
 
-    // 3. Also run Axe on Completed (Signed) view in Dark mode
+    // 3. Also run Axe on Completed (Signed) view in Dark mode & verify I1-U03 German copy
+    await page.goto(`/de/c/${E2E_PUBLIC_SIGN_PRESIGNED_TOKEN}`);
+    const deSignedBanner = page.locator('[data-testid="contract-signed-banner"]');
+    await expect(deSignedBanner).toBeVisible();
+    await expect(deSignedBanner).toContainText('Abgeschlossen am');
+    await expect(deSignedBanner).toContainText('Unterschrift Kund:in:');
+
     await page.goto(`/en/c/${E2E_PUBLIC_SIGN_PRESIGNED_TOKEN}`);
     await expect(page.locator('[data-testid="contract-signed-banner"]')).toBeVisible();
     const axeSignedDark = await new AxeBuilder({ page })

@@ -722,6 +722,23 @@ export interface SigningModalController {
 }
 
 /**
+ * Maps validation errors to the DOM ID of the first invalid form control so failed submits
+ * can focus and scroll the first invalid input or error state cleanly into mobile viewports.
+ */
+export function resolveFirstValidationErrorElementId(
+  errors: SigningModalFormState['errors'],
+  signatureType: ContractSignatureType,
+): string | null {
+  if (errors.signerName) return 'signing-legal-name';
+  if (errors.signerEmail) return 'signing-email';
+  if (errors.signature) {
+    return signatureType === 'drawn' ? 'signature-canvas' : 'signing-typed-input';
+  }
+  if (errors.consent) return 'signing-consent-checkbox';
+  return null;
+}
+
+/**
  * Pure controller factory for SigningCeremonyModal to keep TSX declarative and testable.
  */
 export function createSigningModalController(params: {
@@ -751,6 +768,16 @@ export function createSigningModalController(params: {
     dispatch({ type: 'SUBMIT_ATTEMPT', t: tValidation });
     const validation = validateSigningCeremonyForm(state, tValidation);
     if (!validation.valid) {
+      const targetId = resolveFirstValidationErrorElementId(validation.errors, state.signatureType);
+      if (targetId && typeof document !== 'undefined') {
+        const el = document.getElementById(targetId);
+        if (el) {
+          if (typeof el.scrollIntoView === 'function') {
+            el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          }
+          el.focus({ preventScroll: true });
+        }
+      }
       return;
     }
     const signatureData =

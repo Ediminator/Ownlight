@@ -605,20 +605,19 @@ export async function getAcceptedProposalForContractAction(
  */
 export async function signContractAction(
   rawInput: unknown,
-  client: DbClient = defaultDb,
 ): Promise<ContractActionResult<SignContractResult>> {
-  let clientIp = '127.0.0.1';
+  let clientIp = 'unknown';
   let userAgent: string | null = null;
   try {
     const h = await headers();
-    clientIp = resolveClientIp(h) ?? '127.0.0.1';
+    clientIp = resolveClientIp(h) ?? 'unknown';
     userAgent = h.get('user-agent');
   } catch {
     // Outside Next.js request context (e.g. unit/integration tests)
   }
 
   try {
-    const outcome = await signContractByToken(rawInput, { clientIp, userAgent }, client);
+    const outcome = await signContractByToken(rawInput, { clientIp, userAgent }, defaultDb);
     if (!outcome.success) {
       return outcome;
     }

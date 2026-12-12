@@ -7,6 +7,7 @@ import { projects, pipelineStages, shoots, shootLocations } from '@/server/db/sc
 import { emailOutbox } from '@/server/db/schema/email-outbox';
 import { resolveRepoAuth, type RepoAuthInput } from '@/server/auth/repo-auth';
 import { audit } from '@/server/audit';
+import { logger } from '@/server/log';
 import { recordTimelineEvent } from '@/server/timeline/service';
 import { getStudioSettings } from '@/server/settings/repo';
 import { getAcceptedProposalForProject } from '@/server/proposals/accepted-summary';
@@ -1003,7 +1004,14 @@ export async function signContractByToken(
         error: 'Too Many Requests',
       };
     }
-  } catch {
+  } catch (err) {
+    logger.warn(
+      {
+        code: 'CONTRACT_RATE_LIMIT_UNAVAILABLE',
+        error: err instanceof Error ? err.message : 'unknown',
+      },
+      'Contract rate limit check failed; failing closed',
+    );
     return {
       success: false,
       code: 'SERVICE_UNAVAILABLE',

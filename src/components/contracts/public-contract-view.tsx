@@ -152,24 +152,27 @@ export function PublicContractView({
   return (
     <div
       data-testid="public-contract-view"
-      className={`mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8 space-y-6 ${
+      className={`mx-auto w-full min-w-0 max-w-4xl px-4 py-8 sm:px-6 lg:px-8 space-y-6 ${
         lifecycleState === 'active' ? 'pb-28' : 'pb-12'
       }`}
     >
       {/* Studio Brand Header */}
       <header className="border-b border-border/50 pb-6 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-        <div className="space-y-1.5 min-w-0">
+        <div className="space-y-1.5 min-w-0 max-w-full">
           <div className="flex items-center gap-2 text-primary font-semibold text-sm tracking-wide uppercase">
             <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{studioContact.studioName}</span>
+            <span className="break-words [overflow-wrap:anywhere]">{studioContact.studioName}</span>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground break-words">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
+            <h1
+              lang={locale}
+              className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground break-words [overflow-wrap:anywhere] hyphens-auto min-w-0 max-w-full"
+            >
               {showDocumentContent && contractState.title ? contractState.title : t('pageTitle')}
             </h1>
             <span
               data-testid="contract-lifecycle-badge"
-              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${getStatusBadgeClasses(lifecycleState)}`}
+              className={`inline-flex max-w-full items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${getStatusBadgeClasses(lifecycleState)}`}
             >
               {t(`status.${lifecycleState}`)}
             </span>
@@ -505,12 +508,16 @@ export function PublicContractView({
 
           <div
             data-testid="contract-clauses-body"
-            className="space-y-4 text-sm leading-relaxed text-foreground"
+            lang={locale}
+            className="space-y-4 text-sm leading-relaxed text-foreground min-w-0"
           >
             {bodyBlocks.map((block, idx) => {
               if (block.kind === 'h1') {
                 return (
-                  <h3 key={`blk-${String(idx)}`} className="text-lg font-bold text-foreground pt-2">
+                  <h3
+                    key={`blk-${String(idx)}`}
+                    className="text-lg font-bold text-foreground pt-2 break-words [overflow-wrap:anywhere] hyphens-auto"
+                  >
                     {block.text}
                   </h3>
                 );
@@ -519,7 +526,7 @@ export function PublicContractView({
                 return (
                   <h4
                     key={`blk-${String(idx)}`}
-                    className="text-base font-semibold text-foreground pt-1"
+                    className="text-base font-semibold text-foreground pt-1 break-words [overflow-wrap:anywhere] hyphens-auto"
                   >
                     {block.text}
                   </h4>
@@ -532,13 +539,21 @@ export function PublicContractView({
                     className="list-disc pl-5 space-y-1 text-foreground"
                   >
                     {block.items.map((item, itemIdx) => (
-                      <li key={`item-${String(itemIdx)}`}>{item}</li>
+                      <li
+                        key={`item-${String(itemIdx)}`}
+                        className="break-words [overflow-wrap:anywhere]"
+                      >
+                        {item}
+                      </li>
                     ))}
                   </ul>
                 );
               }
               return (
-                <p key={`blk-${String(idx)}`} className="whitespace-pre-line text-foreground">
+                <p
+                  key={`blk-${String(idx)}`}
+                  className="whitespace-pre-line text-foreground break-words [overflow-wrap:anywhere]"
+                >
                   {block.text}
                 </p>
               );
@@ -565,7 +580,7 @@ export function PublicContractView({
       {lifecycleState === 'active' && (
         <div
           data-testid="signing-action-bar"
-          className="sticky bottom-4 z-30 rounded-lg border border-border bg-card/95 backdrop-blur p-4 shadow-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+          className="sticky bottom-4 z-30 w-full min-w-0 rounded-lg border border-border bg-card/95 backdrop-blur p-4 shadow-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
         >
           <div className="min-w-0">
             <p className="text-sm font-semibold text-foreground truncate">{contractState.title}</p>

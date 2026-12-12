@@ -2885,8 +2885,8 @@
         "awaitingCountersignTitle": "Vielen Dank — Ihre Unterschrift wurde erfasst",
         "awaitingCountersignMessage": "Unterzeichnet von {name} am {date}. Ihre Vereinbarung wartet nun auf die abschließende Gegenzeichnung durch {studioName}. Sobald gegengezeichnet, erhalten Sie das versiegelte PDF per E-Mail.",
         "signedTitle": "Vertrag vollständig unterzeichnet & versiegelt",
-        "signedMessage": "Ausgeführt am {date}. Beide Parteien haben diese Vereinbarung unterzeichnet und das fälschungssichere PDF steht zum Download bereit.",
-        "clientSignedSummary": "Unterschrift Kunde: {name} ({email}) am {date}",
+        "signedMessage": "Abgeschlossen am {date}. Beide Parteien haben diese Vereinbarung unterzeichnet und das fälschungssichere PDF steht zum Download bereit.",
+        "clientSignedSummary": "Unterschrift Kund:in: {name} ({email}) am {date}",
         "studioSignedSummary": "Gegenzeichnung Studio: {name} am {date}",
         "sealedShaLabel": "Dokument-SHA-256-Siegel"
       },

@@ -96,6 +96,7 @@ import {
   mapSigningServerErrorCode,
   parseContractBodyBlocks,
   resolveContractLifecycleState,
+  resolveFirstValidationErrorElementId,
   signingModalReducer,
   unescapeContractHtmlEntities,
   validateSigningCeremonyForm,
@@ -560,6 +561,46 @@ describe('TASK-0070: Public Contract View, Signing Modal & Pure Helpers', () => 
       modalCtrl.handleConsentChange({
         target: { checked: true },
       } as React.ChangeEvent<HTMLInputElement>);
+      // Invalid submit scrolls & focuses the first invalid control (I1-U02)
+      const invalidFocus = vi.fn();
+      const invalidScroll = vi.fn();
+      vi.stubGlobal('document', {
+        getElementById: (id: string) =>
+          id === 'signing-legal-name'
+            ? { focus: invalidFocus, scrollIntoView: invalidScroll }
+            : null,
+      });
+      const invalidModalCtrl = createSigningModalController({
+        state: createInitialSigningModalState('', ''),
+        dispatch,
+        tValidation: tVal,
+        onClose,
+        onSubmit,
+      });
+      await invalidModalCtrl.handleSubmit({
+        preventDefault,
+      } as unknown as React.SyntheticEvent<HTMLFormElement>);
+      expect(invalidScroll).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
+      expect(invalidFocus).toHaveBeenCalledWith({ preventScroll: true });
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(resolveFirstValidationErrorElementId({ signerName: 'err' }, 'drawn')).toBe(
+        'signing-legal-name',
+      );
+      expect(resolveFirstValidationErrorElementId({ signerEmail: 'err' }, 'drawn')).toBe(
+        'signing-email',
+      );
+      expect(resolveFirstValidationErrorElementId({ signature: 'err' }, 'drawn')).toBe(
+        'signature-canvas',
+      );
+      expect(resolveFirstValidationErrorElementId({ signature: 'err' }, 'typed')).toBe(
+        'signing-typed-input',
+      );
+      expect(resolveFirstValidationErrorElementId({ consent: 'err' }, 'typed')).toBe(
+        'signing-consent-checkbox',
+      );
+      expect(resolveFirstValidationErrorElementId({}, 'typed')).toBeNull();
+      vi.unstubAllGlobals();
+
       modalCtrl.handleFormSubmit({
         preventDefault,
       } as unknown as React.SyntheticEvent<HTMLFormElement>);
@@ -807,6 +848,70 @@ describe('TASK-0070: Public Contract View, Signing Modal & Pure Helpers', () => 
         expect(invalidHtml).toContain('studio@example.org');
         expect(invalidHtml).not.toContain('open-signing-modal-btn');
       }
+    });
+
+    it('I1-U01 / I1-U02 / I1-U03 / I1-U04: enforces overflow-wrap on headings, responsive canvas height, motion-reduce spinner, and German terminology', () => {
+      // I1-U01: overflow-wrap & min-w-0 on public view heading and clause headings
+      currentLocale = 'de';
+      const deActiveHtml = renderToStaticMarkup(
+        <PublicContractView
+          contract={{
+            ...activeContract,
+            title: 'Hochzeitsfotografie-Rahmenvereinbarung & Nutzungsrechteübertragung',
+            renderedBody:
+              '# Hochzeitsfotografie-Rahmenvereinbarung\n\n## Nutzungsrechteübertragung',
+          }}
+          studioContact={sampleStudioContact}
+          pricingSummary={samplePricing}
+          token={SAMPLE_SIGNING_REF}
+          locale="de"
+        />,
+      );
+      expect(deActiveHtml).toContain('[overflow-wrap:anywhere]');
+      expect(deActiveHtml).toContain('hyphens-auto');
+      expect(deActiveHtml).toContain('min-w-0');
+
+      // I1-U03: German signed banner uses "Abgeschlossen" & gender-inclusive "Kund:in"
+      const deSignedHtml = renderToStaticMarkup(
+        <PublicContractView
+          contract={{
+            ...activeContract,
+            status: 'signed',
+            clientSignedAt: '2026-11-02T10:00:00.000Z',
+            clientSignerName: 'Emma Watson',
+            clientSignerEmail: 'emma@example.com',
+            studioSignedAt: '2026-11-02T11:00:00.000Z',
+            studioSignerName: 'Elena Rostova',
+            pdfSha256: 'e'.repeat(64),
+          }}
+          studioContact={sampleStudioContact}
+          pricingSummary={samplePricing}
+          token={SAMPLE_SIGNING_REF}
+          locale="de"
+        />,
+      );
+      expect(deSignedHtml).toContain('Abgeschlossen am');
+      expect(deSignedHtml).toContain('Unterschrift Kund:in:');
+      expect(deSignedHtml).not.toContain('Ausgeführt am');
+
+      // I1-U02 & I1-U04: modal canvas uses mobile-compact h-[112px] sm:h-[140px] and spinner uses motion-reduce:animate-none
+      currentLocale = 'en';
+      const submittingModalHtml = renderToStaticMarkup(
+        <SigningCeremonyModal
+          isOpen={true}
+          onClose={vi.fn()}
+          contractTitle="Wedding Agreement"
+          contractNumber="CTR-2026-0001"
+          isSubmitting={true}
+          serverError={null}
+          defaultName="Emma Watson"
+          defaultEmail="emma@example.com"
+          initialSignatureType="drawn"
+          onSubmit={vi.fn()}
+        />,
+      );
+      expect(submittingModalHtml).toContain('h-[112px] sm:h-[140px]');
+      expect(submittingModalHtml).toContain('motion-reduce:animate-none');
     });
   });
 });

@@ -504,6 +504,10 @@ describe('Contract Composer Component Static Rendering & Strict i18n Parity (TAS
     expect(overrideDraftHtml).toContain('data-testid="no-accepted-proposal-notice"');
     expect(overrideDraftHtml).toContain('data-testid="reset-override-project-notes"');
     expect(overrideDraftHtml).toContain('min-h-6 min-w-6');
+    expect(overrideDraftHtml).toContain('flex-wrap items-center justify-between');
+    expect(overrideDraftHtml).toContain('min-w-0 break-words');
+    expect(overrideDraftHtml).toContain('overflow-x-hidden min-w-0');
+    expect(overrideDraftHtml).toContain('min-w-0 rounded-lg border');
     expect(overrideDraftHtml).toContain('data-testid="unmapped-tokens-warning"');
 
     // Render draft with empty title, empty clauses, oversized internal notes, and custom projectTypeKey template

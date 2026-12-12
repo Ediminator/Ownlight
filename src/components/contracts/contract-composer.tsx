@@ -101,16 +101,19 @@ function MergeOverrideFieldRow({
   const rowHandlers = createMergeOverrideRowHandlers(token, onOverrideChange, onResetOverride);
 
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <label htmlFor={inputId} className="text-xs font-medium text-foreground">
+    <div className="space-y-1.5 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-w-0">
+        <label
+          htmlFor={inputId}
+          className="text-xs font-medium text-foreground min-w-0 break-words"
+        >
           {label}
-          <span className="ml-1.5 font-mono text-[11px] text-muted-foreground">
+          <span className="ml-1.5 font-mono text-[11px] text-muted-foreground break-all">
             {`{{${token}}}`}
           </span>
         </label>
         {isOverridden && !disabled && (
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full">
             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
               {overriddenBadgeLabel}
             </span>
@@ -753,9 +756,9 @@ export function ContractComposer({
         <aside
           aria-labelledby="merge-inspector-heading"
           data-testid="merge-field-inspector"
-          className="lg:col-span-5 space-y-5"
+          className="lg:col-span-5 space-y-5 min-w-0"
         >
-          <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4">
+          <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <h2
                 id="merge-inspector-heading"
@@ -785,11 +788,14 @@ export function ContractComposer({
                   <p className="text-xs text-muted-foreground">{t('inspector.overridesHelp')}</p>
                 </div>
 
-                <div className="space-y-4 max-h-[380px] overflow-y-auto pr-1">
+                <div
+                  data-testid="merge-overrides-scroll-container"
+                  className="space-y-4 max-h-[380px] overflow-y-auto overflow-x-hidden min-w-0 pr-1"
+                >
                   {TOKEN_GROUPS.map((group) => (
                     <fieldset
                       key={group.id}
-                      className="rounded-lg border border-border p-3 space-y-2.5"
+                      className="min-w-0 rounded-lg border border-border p-3 space-y-2.5"
                     >
                       <legend className="px-1.5 text-xs font-semibold text-foreground">
                         {t(group.titleKey)}

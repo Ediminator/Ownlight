@@ -389,6 +389,28 @@ test.describe.serial('TASK-0069: Contract Composer Project Workspace UI E2E', ()
         expect(mobileResetBox.width).toBeGreaterThanOrEqual(24);
       }
 
+      // I2-U01 regression in DE/EN at 375px: no horizontal overflow in inspector scroll container and reset button / textarea fit inside container
+      const scrollContainer = page.locator('[data-testid="merge-overrides-scroll-container"]');
+      const scrollMetrics = await scrollContainer.evaluate((el) => ({
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+      }));
+      expect(scrollMetrics.scrollWidth).toBeLessThanOrEqual(scrollMetrics.clientWidth);
+
+      const containerBox = await scrollContainer.boundingBox();
+      const textareaBox = await page
+        .locator('[data-testid="merge-override-project-notes"]')
+        .boundingBox();
+      expect(containerBox).not.toBeNull();
+      if (containerBox && mobileResetBox && textareaBox) {
+        expect(mobileResetBox.x + mobileResetBox.width).toBeLessThanOrEqual(
+          containerBox.x + containerBox.width + 1,
+        );
+        expect(textareaBox.x + textareaBox.width).toBeLessThanOrEqual(
+          containerBox.x + containerBox.width + 1,
+        );
+      }
+
       const axeMobile = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
         .analyze();
@@ -398,6 +420,40 @@ test.describe.serial('TASK-0069: Contract Composer Project Workspace UI E2E', ()
         path: path.join(UX_RUN_DIR, `contract-composer-375px-${loc}.png`),
       });
     }
+
+    // I2-U01 regression at 1440x900 in German: overridden fields do not clip Reset button or textarea border
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(`/de/projects/${createdProjectId}/contracts/${savedDraftContractId}`);
+    await expect(page.locator('[data-testid="contract-composer"]')).toBeVisible();
+
+    const desktopScrollContainer = page.locator('[data-testid="merge-overrides-scroll-container"]');
+    const desktopScrollMetrics = await desktopScrollContainer.evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    }));
+    expect(desktopScrollMetrics.scrollWidth).toBeLessThanOrEqual(desktopScrollMetrics.clientWidth);
+
+    const desktopContainerBox = await desktopScrollContainer.boundingBox();
+    const desktopResetBox = await page
+      .locator('[data-testid="reset-override-project-notes"]')
+      .boundingBox();
+    const desktopTextareaBox = await page
+      .locator('[data-testid="merge-override-project-notes"]')
+      .boundingBox();
+    expect(desktopContainerBox).not.toBeNull();
+    if (desktopContainerBox && desktopResetBox && desktopTextareaBox) {
+      expect(desktopResetBox.x + desktopResetBox.width).toBeLessThanOrEqual(
+        desktopContainerBox.x + desktopContainerBox.width + 1,
+      );
+      expect(desktopTextareaBox.x + desktopTextareaBox.width).toBeLessThanOrEqual(
+        desktopContainerBox.x + desktopContainerBox.width + 1,
+      );
+    }
+
+    await page.screenshot({
+      path: path.join(UX_RUN_DIR, 'contract-composer-1440px-de.png'),
+    });
   });
 
   test('AC-5: SendContractModal confirms expiration, dispatches contract, and redirects to project with success notification', async ({

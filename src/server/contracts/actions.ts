@@ -20,6 +20,7 @@ import {
   countersignContractSchema,
   voidContractActionSchema,
   getAcceptedProposalForContractSchema,
+  getContractSigningLinkSchema,
   type CreateContractTemplateInput,
   type UpdateContractTemplateActionInput,
   type ArchiveContractTemplateActionInput,
@@ -37,6 +38,7 @@ import {
   deleteContractTemplate,
 } from './template-repo';
 import {
+  getContractById,
   ContractNotFoundError,
   ContractForbiddenError,
   ContractImmutableError,
@@ -50,6 +52,7 @@ import {
   countersignContract,
   voidContractByAction,
   signContractByToken,
+  resolveContractSigningToken,
   ContractExpiredError,
   ContractReminderRateLimitError,
   type SendContractResult,
@@ -596,6 +599,71 @@ export async function getAcceptedProposalForContractAction(
     return { success: true, data: summary };
   } catch (error) {
     return mapContractActionError(error, 'Failed to load accepted proposal for contract');
+  }
+}
+
+/**
+ * Resolves the active public signing link (/c/[token]) for a sent contract (TASK-0071 / AC-2).
+ * Decrypts the outbox AES-256-GCM ciphertext and verifies its SHA-256 digest against contract.tokenHash.
+ * Strictly requires authenticated studio owner.
+ */
+export async function getContractSigningLinkAction(
+  rawInput: unknown,
+  client: DbClient = defaultDb,
+): Promise<ContractActionResult<{ contractId: string; tokenUrl: string; token: string }>> {
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    if (err instanceof ForbiddenError) {
+      return { success: false, code: 'FORBIDDEN', error: 'FORBIDDEN' };
+    }
+    return { success: false, code: 'UNAUTHENTICATED', error: 'UNAUTHENTICATED' };
+  }
+
+  const parsed = getContractSigningLinkSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const formatted = formatValidationIssues(parsed.error);
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: formatted.error,
+      fields: formatted.fields,
+    };
+  }
+
+  try {
+    const existing = await getContractById(parsed.data.contractId, { auth, client }, client);
+    if (existing.tokenRevokedAt !== null) {
+      return { success: false, code: 'REVOKED', error: 'Contract signing link has been revoked' };
+    }
+    if (existing.status !== 'sent') {
+      return {
+        success: false,
+        code: 'INVALID_STATUS',
+        error: 'Signing link is only available for sent contracts',
+      };
+    }
+
+    const token = await resolveContractSigningToken(existing.id, existing.tokenHash, client);
+    if (!token) {
+      return {
+        success: false,
+        code: 'NOT_FOUND',
+        error: 'Contract signing link is not available',
+      };
+    }
+
+    return {
+      success: true,
+      data: {
+        contractId: existing.id,
+        token,
+        tokenUrl: `/c/${token}`,
+      },
+    };
+  } catch (error) {
+    return mapContractActionError(error, 'Failed to resolve contract signing link');
   }
 }
 

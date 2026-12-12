@@ -18,7 +18,15 @@ export interface SyncProjectOnContractSignedResult {
   completedTaskCount: number;
 }
 
-const CONTRACT_SIGNED_TASK_TITLES = new Set(['contract_signed', 'contract signed']);
+const CONTRACT_SIGNED_TASK_TITLES = new Set([
+  'contract_signed',
+  'contract signed',
+  'countersign contract',
+  'contract_countersigned',
+  'sign contract',
+  'vertrag unterzeichnet',
+  'vertrag gegenzeichnen',
+]);
 
 /**
  * Advances project pipeline stage from 'inquiry' to 'booked' when a contract becomes fully 'signed'

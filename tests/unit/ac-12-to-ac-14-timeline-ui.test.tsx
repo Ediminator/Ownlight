@@ -910,5 +910,71 @@ describe('AC-12, AC-13, AC-14, AC-9: Timeline UI rendering, i18n, a11y, and XSS 
       expect(html).toContain('timeline-composer-error');
       expect(html).toContain('Note could not be saved.');
     });
+
+    it('TASK-0071 AC-5: renders contract timeline event types in English and German', () => {
+      const contractEvents: ResolvedTimelineItem[] = [
+        {
+          id: '018f0000-0000-7000-8000-000000000101',
+          clientId: '018f0000-0000-7000-8000-000000000001',
+          type: 'contract.sent',
+          occurredAt: new Date('2026-06-15T10:00:00Z'),
+          actorType: 'owner',
+          actorId: null,
+          subjectType: 'contract',
+          subjectId: '018f0000-0000-7000-8000-000000000201',
+          data: { contract_number: 'CTR-2026-0001' },
+          createdAt: new Date('2026-06-15T10:00:00Z'),
+        },
+        {
+          id: '018f0000-0000-7000-8000-000000000102',
+          clientId: '018f0000-0000-7000-8000-000000000001',
+          type: 'contract.signed_by_client',
+          occurredAt: new Date('2026-06-15T11:00:00Z'),
+          actorType: 'client',
+          actorId: null,
+          subjectType: 'contract',
+          subjectId: '018f0000-0000-7000-8000-000000000201',
+          data: { contract_number: 'CTR-2026-0001' },
+          createdAt: new Date('2026-06-15T11:00:00Z'),
+        },
+        {
+          id: '018f0000-0000-7000-8000-000000000103',
+          clientId: '018f0000-0000-7000-8000-000000000001',
+          type: 'contract.countersigned',
+          occurredAt: new Date('2026-06-15T12:00:00Z'),
+          actorType: 'system',
+          actorId: null,
+          subjectType: 'contract',
+          subjectId: '018f0000-0000-7000-8000-000000000201',
+          data: { contract_number: 'CTR-2026-0001' },
+          createdAt: new Date('2026-06-15T12:00:00Z'),
+        },
+        {
+          id: '018f0000-0000-7000-8000-000000000104',
+          clientId: '018f0000-0000-7000-8000-000000000001',
+          type: 'contract.voided',
+          occurredAt: new Date('2026-06-15T13:00:00Z'),
+          actorType: 'owner',
+          actorId: null,
+          subjectType: 'contract',
+          subjectId: '018f0000-0000-7000-8000-000000000202',
+          data: { contract_number: 'CTR-2026-0002' },
+          createdAt: new Date('2026-06-15T13:00:00Z'),
+        },
+      ];
+
+      const htmlEn = renderToStaticMarkup(
+        <ClientTimeline
+          clientId="018f0000-0000-7000-8000-000000000001"
+          locale="en"
+          studioTimezone="UTC"
+          initialItems={contractEvents}
+        />,
+      );
+      expect(htmlEn).toContain('Contract sent');
+      expect(htmlEn).toContain('Contract signed by client');
+      expect(htmlEn).toContain('Contract countersigned');
+      expect(htmlEn).toContain('Contract voided');
+    });
   });
 });

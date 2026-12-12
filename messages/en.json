@@ -2193,6 +2193,64 @@
         "linkText": "View this project in your studio workspace: {url}",
         "footer": "This is an automated transactional notification."
       }
+    },
+    "contract": {
+      "sent": {
+        "subject": "Contract Ready to Sign: {title} ({contractNumber}) — {studioName}",
+        "greeting": "Hello {clientName},",
+        "intro": "{studioName} has prepared a contract for your review and electronic signature.",
+        "contractLabel": "Contract",
+        "contractTitle": "Agreement: {title}",
+        "contractNumber": "Contract Number: {contractNumber}",
+        "validUntil": "Please sign by: {date}",
+        "buttonText": "Review & Sign Contract",
+        "linkText": "Open this link to review and sign your contract: {url}",
+        "contactInfo": "If you have any questions about this agreement, please contact {studioName}.",
+        "footer": "This is an automated transactional notification."
+      },
+      "reminder": {
+        "subject": "Reminder: Please Sign Contract {contractNumber} — {title}",
+        "greeting": "Hello {clientName},",
+        "intro": "This is a friendly reminder from {studioName} that your contract is awaiting your electronic signature.",
+        "contractLabel": "Contract",
+        "contractTitle": "Agreement: {title}",
+        "contractNumber": "Contract Number: {contractNumber}",
+        "validUntil": "Signing link expires on: {date}",
+        "buttonText": "Review & Sign Contract",
+        "linkText": "Open this link to review and sign your contract: {url}",
+        "portalLinkText": "Please use the personal signing link in your original contract invitation, or visit {url} to contact the studio.",
+        "contactInfo": "If you have any questions or need an extension, please contact {studioName}.",
+        "footer": "This is an automated transactional notification."
+      },
+      "signedClient": {
+        "subject": "Signed Contract Confirmation: {title} ({contractNumber})",
+        "greeting": "Hello {clientName},",
+        "intro": "Your contract with {studioName} has been fully executed by both parties.",
+        "contractLabel": "Contract",
+        "contractTitle": "Agreement: {title}",
+        "contractNumber": "Contract Number: {contractNumber}",
+        "signedAt": "Executed on: {date}",
+        "buttonText": "Download Signed PDF",
+        "linkText": "Download or view your signed contract copy: {url}",
+        "portalLinkText": "You can access your studio portal at {url} or contact {studioName} for a copy.",
+        "sealedNotice": "A tamper-evident Certificate of Signature and SHA-256 verification seal are embedded in your PDF.",
+        "contactInfo": "If you have any questions, please contact {studioName}.",
+        "footer": "This is an automated transactional notification."
+      },
+      "signedOwner": {
+        "subjectSigned": "Contract Fully Executed: {title} ({contractNumber})",
+        "subjectCountersignNeeded": "Action Required: Countersign Contract {contractNumber} — {title}",
+        "greeting": "Hello {studioName},",
+        "introSigned": "The contract \"{title}\" ({contractNumber}) with {clientName} has been fully executed and sealed.",
+        "introCountersignNeeded": "{clientName} has signed the contract \"{title}\" ({contractNumber}). Your studio countersignature is required to complete execution.",
+        "contractLabel": "Contract",
+        "contractTitle": "Agreement: {title}",
+        "contractNumber": "Contract Number: {contractNumber}",
+        "clientLabel": "Client: {clientName}",
+        "buttonText": "View Project",
+        "linkText": "Open this project in your studio workspace: {url}",
+        "footer": "This is an automated transactional notification."
+      }
     }
   },
   "calendar": {

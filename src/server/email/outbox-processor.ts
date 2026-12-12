@@ -26,6 +26,8 @@ import { appointments } from '@/server/db/schema/calendar';
 import { clients, clientContacts } from '@/server/db/schema/clients';
 import { leads } from '@/server/db/schema/leads';
 import { proposals } from '@/server/db/schema/proposals';
+import { contracts } from '@/server/db/schema/contracts';
+import { user } from '@/server/db/schema/auth';
 import {
   renderAppointmentConfirmationEmail,
   renderAppointmentCancellationEmail,
@@ -37,6 +39,14 @@ import {
   renderProposalAcceptedOwnerEmail,
   getProposalEmailHeaders,
 } from './templates';
+import {
+  renderContractSentEmail,
+  renderContractReminderEmail,
+  renderContractSignedClientEmail,
+  renderContractSignedOwnerEmail,
+  getContractEmailHeaders,
+} from '@/server/contracts/email-templates';
+import { decryptContractOutboxToken, hashContractToken } from '@/server/contracts/token';
 import { getAcceptedProposalForProject } from '@/server/proposals/accepted-summary';
 
 export interface EmailOutboxBatchOptions {
@@ -468,7 +478,296 @@ export async function processEmailOutboxBatch(
         continue;
       }
 
-      // Branch C: Lead auto-reply
+      // Branch C: Contract transactional emails (TASK-0068 / AC-4)
+      if (
+        item.kind === 'contract_sent' ||
+        item.kind === 'contract_reminder' ||
+        item.kind === 'contract_signed_client' ||
+        item.kind === 'contract_signed_owner'
+      ) {
+        if (!item.contractId) {
+          await deleteEmailOutboxItem(item.id, dbClient);
+          suppressedCount += 1;
+          continue;
+        }
+
+        const [contract] = await dbClient
+          .select()
+          .from(contracts)
+          .where(eq(contracts.id, item.contractId))
+          .limit(1);
+
+        if (!contract) {
+          await deleteEmailOutboxItem(item.id, dbClient);
+          suppressedCount += 1;
+          continue;
+        }
+
+        // Suppress contract_sent / contract_reminder if token is revoked or contract is no longer in 'sent' status
+        if (
+          (item.kind === 'contract_sent' || item.kind === 'contract_reminder') &&
+          (contract.tokenRevokedAt !== null || contract.status !== 'sent')
+        ) {
+          logger.info(
+            {
+              outboxId: item.id,
+              contractId: contract.id,
+              status: contract.status,
+              isRevoked: contract.tokenRevokedAt !== null,
+            },
+            'Suppressing contract email for revoked or non-sent contract',
+          );
+          await deleteEmailOutboxItem(item.id, dbClient);
+          suppressedCount += 1;
+          continue;
+        }
+
+        if (item.kind === 'contract_signed_client' && contract.status !== 'signed') {
+          logger.info(
+            {
+              outboxId: item.id,
+              contractId: contract.id,
+              status: contract.status,
+            },
+            'Suppressing contract_signed_client email for non-signed contract',
+          );
+          await deleteEmailOutboxItem(item.id, dbClient);
+          suppressedCount += 1;
+          continue;
+        }
+
+        if (
+          item.kind === 'contract_signed_owner' &&
+          contract.status !== 'signed' &&
+          contract.status !== 'signed_by_client'
+        ) {
+          logger.info(
+            {
+              outboxId: item.id,
+              contractId: contract.id,
+              status: contract.status,
+            },
+            'Suppressing contract_signed_owner email for non-signed contract',
+          );
+          await deleteEmailOutboxItem(item.id, dbClient);
+          suppressedCount += 1;
+          continue;
+        }
+
+        const payload = item.payload as { encryptedToken?: unknown } | null | undefined;
+        let decryptedToken: string | null = null;
+        if (typeof payload?.encryptedToken === 'string' && payload.encryptedToken.length > 0) {
+          try {
+            decryptedToken = await decryptContractOutboxToken(payload.encryptedToken);
+          } catch {
+            logger.warn(
+              {
+                outboxId: item.id,
+                contractId: contract.id,
+                kind: item.kind,
+              },
+              'Failed to decrypt contract outbox token; suppressing delivery',
+            );
+            await deleteEmailOutboxItem(item.id, dbClient);
+            suppressedCount += 1;
+            continue;
+          }
+        }
+
+        // Suppress stale token-bearing emails whose encrypted token no longer matches active contract.tokenHash
+        if (
+          (item.kind === 'contract_sent' || item.kind === 'contract_reminder') &&
+          decryptedToken !== null &&
+          hashContractToken(decryptedToken) !== contract.tokenHash
+        ) {
+          logger.info(
+            {
+              outboxId: item.id,
+              contractId: contract.id,
+              kind: item.kind,
+            },
+            'Suppressing stale contract email whose token hash is superseded',
+          );
+          await deleteEmailOutboxItem(item.id, dbClient);
+          suppressedCount += 1;
+          continue;
+        }
+
+        const [clientRow] = await dbClient
+          .select()
+          .from(clients)
+          .where(eq(clients.id, contract.clientId))
+          .limit(1);
+
+        let studioName = 'Photo Studio';
+        let defaultLocale = 'en';
+        try {
+          const settings = await getStudioSettings(dbClient);
+          studioName = settings.studio_name;
+          defaultLocale = settings.default_locale;
+        } catch {
+          studioName = 'Photo Studio';
+        }
+
+        const effectiveLocale =
+          item.kind === 'contract_signed_owner'
+            ? defaultLocale
+            : contract.locale.trim()
+              ? contract.locale
+              : (clientRow?.preferredLocale ?? defaultLocale);
+        const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
+
+        let recipientEmail: string | null | undefined = item.recipient;
+        if (!recipientEmail) {
+          if (item.kind === 'contract_signed_owner') {
+            const [ownerRow] = await dbClient
+              .select({ email: user.email })
+              .from(user)
+              .where(eq(user.role, 'owner'))
+              .limit(1);
+            recipientEmail = ownerRow?.email ?? process.env.SMTP_FROM ?? 'owner@example.org';
+          } else if (item.kind === 'contract_signed_client' && contract.clientSignerEmail) {
+            recipientEmail = contract.clientSignerEmail;
+          } else {
+            const [contact] = await dbClient
+              .select({ email: clientContacts.email })
+              .from(clientContacts)
+              .where(eq(clientContacts.clientId, contract.clientId))
+              .orderBy(desc(clientContacts.isPrimary), asc(clientContacts.createdAt))
+              .limit(1);
+            recipientEmail = contact?.email;
+          }
+        }
+
+        if (!recipientEmail || recipientEmail.endsWith('@redacted.local')) {
+          await deleteEmailOutboxItem(item.id, dbClient);
+          suppressedCount += 1;
+          continue;
+        }
+
+        const clientName =
+          contract.clientSignerName ??
+          clientRow?.displayName ??
+          (effectiveLocale === 'de' ? 'Kunde' : 'Client');
+
+        let rendered;
+        if (item.kind === 'contract_sent') {
+          rendered = renderContractSentEmail({
+            contract: {
+              id: contract.id,
+              contractNumber: contract.contractNumber,
+              title: contract.title,
+              validUntil: contract.validUntil,
+              token: decryptedToken,
+            },
+            clientName,
+            studioName,
+            locale: effectiveLocale,
+            baseUrl,
+          });
+        } else if (item.kind === 'contract_reminder') {
+          rendered = renderContractReminderEmail({
+            contract: {
+              id: contract.id,
+              contractNumber: contract.contractNumber,
+              title: contract.title,
+              validUntil: contract.validUntil,
+              token: decryptedToken,
+            },
+            clientName,
+            studioName,
+            locale: effectiveLocale,
+            baseUrl,
+          });
+        } else if (item.kind === 'contract_signed_client') {
+          rendered = renderContractSignedClientEmail({
+            contract: {
+              id: contract.id,
+              contractNumber: contract.contractNumber,
+              title: contract.title,
+              signedAt: contract.studioSignedAt ?? contract.clientSignedAt,
+              token: decryptedToken,
+            },
+            clientName,
+            studioName,
+            locale: effectiveLocale,
+            baseUrl,
+          });
+        } else {
+          rendered = renderContractSignedOwnerEmail({
+            contract: {
+              id: contract.id,
+              projectId: contract.projectId,
+              contractNumber: contract.contractNumber,
+              title: contract.title,
+              status: contract.status,
+            },
+            clientName,
+            studioName,
+            locale: effectiveLocale,
+            baseUrl,
+          });
+        }
+
+        const headers = getContractEmailHeaders();
+
+        try {
+          await sendEmail({
+            to: { address: recipientEmail },
+            subject: rendered.subject,
+            text: rendered.text,
+            html: rendered.html,
+            headers,
+            transporter: options.transporter,
+          });
+
+          await deleteEmailOutboxItem(item.id, dbClient);
+
+          logger.info(
+            {
+              contractId: contract.id,
+              outboxId: item.id,
+              kind: item.kind,
+            },
+            'Contract transactional email sent successfully',
+          );
+
+          sentCount += 1;
+        } catch (err) {
+          failedCount += 1;
+          const newAttempts = item.attempts + 1;
+          const isTerminal = isTerminalRetry(newAttempts);
+          const nextAttemptAt = calculateNextAttemptDate(newAttempts, options.backoffOptions);
+
+          const rawMsg = err instanceof Error ? err.message : String(err);
+          const errorClass = err instanceof Error ? err.constructor.name : 'Error';
+          const sanitizedError = sanitizeOutboxError(rawMsg, errorClass);
+
+          logger.warn(
+            {
+              outboxId: item.id,
+              contractId: contract.id,
+              attempts: newAttempts,
+              isTerminal,
+              errorClass,
+            },
+            'Contract transactional email sending failed',
+          );
+
+          await updateEmailOutboxRetry(
+            item.id,
+            newAttempts,
+            nextAttemptAt,
+            sanitizedError,
+            isTerminal,
+            dbClient,
+          );
+        }
+
+        continue;
+      }
+
+      // Branch D: Lead auto-reply
       if (!item.leadId) {
         await deleteEmailOutboxItem(item.id, dbClient);
         suppressedCount += 1;

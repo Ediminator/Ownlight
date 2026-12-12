@@ -2193,6 +2193,64 @@
         "linkText": "Projekt in Ihrem Studio-Arbeitsbereich ansehen: {url}",
         "footer": "Dies ist eine automatisierte Benachrichtigung."
       }
+    },
+    "contract": {
+      "sent": {
+        "subject": "Vertrag zur Unterschrift: {title} ({contractNumber}) — {studioName}",
+        "greeting": "Hallo {clientName},",
+        "intro": "{studioName} hat einen Vertrag zur Prüfung und elektronischen Unterzeichnung für Sie vorbereitet.",
+        "contractLabel": "Vertrag",
+        "contractTitle": "Vereinbarung: {title}",
+        "contractNumber": "Vertragsnummer: {contractNumber}",
+        "validUntil": "Bitte unterzeichnen Sie bis: {date}",
+        "buttonText": "Vertrag prüfen & unterzeichnen",
+        "linkText": "Öffnen Sie folgenden Link, um Ihren Vertrag zu prüfen und zu unterzeichnen: {url}",
+        "contactInfo": "Bei Fragen zu dieser Vereinbarung wenden Sie sich bitte an {studioName}.",
+        "footer": "Dies ist eine automatisierte Benachrichtigung."
+      },
+      "reminder": {
+        "subject": "Erinnerung: Bitte Vertrag {contractNumber} unterzeichnen — {title}",
+        "greeting": "Hallo {clientName},",
+        "intro": "Dies ist eine freundliche Erinnerung von {studioName}, dass Ihr Vertrag noch auf Ihre elektronische Unterschrift wartet.",
+        "contractLabel": "Vertrag",
+        "contractTitle": "Vereinbarung: {title}",
+        "contractNumber": "Vertragsnummer: {contractNumber}",
+        "validUntil": "Der Signaturlink läuft ab am: {date}",
+        "buttonText": "Vertrag prüfen & unterzeichnen",
+        "linkText": "Öffnen Sie folgenden Link, um Ihren Vertrag zu prüfen und zu unterzeichnen: {url}",
+        "portalLinkText": "Bitte verwenden Sie den persönlichen Signaturlink aus Ihrer ursprünglichen Einladung oder besuchen Sie {url}, um das Studio zu kontaktieren.",
+        "contactInfo": "Bei Fragen oder falls Sie eine Fristverlängerung benötigen, wenden Sie sich bitte an {studioName}.",
+        "footer": "Dies ist eine automatisierte Benachrichtigung."
+      },
+      "signedClient": {
+        "subject": "Bestätigung: Unterzeichneter Vertrag {title} ({contractNumber})",
+        "greeting": "Hallo {clientName},",
+        "intro": "Ihr Vertrag mit {studioName} wurde von beiden Parteien vollständig unterzeichnet.",
+        "contractLabel": "Vertrag",
+        "contractTitle": "Vereinbarung: {title}",
+        "contractNumber": "Vertragsnummer: {contractNumber}",
+        "signedAt": "Unterzeichnet am: {date}",
+        "buttonText": "Unterzeichnetes PDF herunterladen",
+        "linkText": "Laden Sie Ihr unterzeichnetes Vertragsexemplar hier herunter: {url}",
+        "portalLinkText": "Sie können Ihr Studio-Portal unter {url} aufrufen oder {studioName} für eine Kopie kontaktieren.",
+        "sealedNotice": "Ein fälschungssicheres Signaturprotokoll und ein SHA-256-Prüfsiegel sind in Ihrem PDF eingebettet.",
+        "contactInfo": "Bei Fragen wenden Sie sich bitte an {studioName}.",
+        "footer": "Dies ist eine automatisierte Benachrichtigung."
+      },
+      "signedOwner": {
+        "subjectSigned": "Vertrag vollständig unterzeichnet: {title} ({contractNumber})",
+        "subjectCountersignNeeded": "Aktion erforderlich: Vertrag {contractNumber} gegenzeichnen — {title}",
+        "greeting": "Hallo {studioName},",
+        "introSigned": "Der Vertrag „{title}“ ({contractNumber}) mit {clientName} wurde vollständig unterzeichnet und versiegelt.",
+        "introCountersignNeeded": "{clientName} hat den Vertrag „{title}“ ({contractNumber}) unterzeichnet. Ihre Gegenzeichnung ist erforderlich, um den Vertrag abzuschließen.",
+        "contractLabel": "Vertrag",
+        "contractTitle": "Vereinbarung: {title}",
+        "contractNumber": "Vertragsnummer: {contractNumber}",
+        "clientLabel": "Kunde: {clientName}",
+        "buttonText": "Projekt ansehen",
+        "linkText": "Projekt in Ihrem Studio-Arbeitsbereich öffnen: {url}",
+        "footer": "Dies ist eine automatisierte Benachrichtigung."
+      }
     }
   },
   "calendar": {

@@ -30,6 +30,8 @@ const AUTH_PATH_SEGMENTS = [
   'verify-email',
   'f',
   'book',
+  'p',
+  'c',
 ];
 
 export default async function LocaleLayout({ children, params }: LocaleLayoutProps) {
@@ -48,9 +50,12 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
     nonce = headersList.get('x-nonce') ?? undefined;
     const authHeader = headersList.get('x-is-auth-route');
     const pathnameHeader = headersList.get('x-pathname') ?? '';
-    const matchesAuthSegment = AUTH_PATH_SEGMENTS.some((segment) =>
-      pathnameHeader.includes(`/${segment}`),
-    );
+    const pathSegments = pathnameHeader.split('/').filter(Boolean);
+    const activeSegment =
+      pathSegments[0] && routing.locales.includes(pathSegments[0] as 'en' | 'de')
+        ? pathSegments[1]
+        : pathSegments[0];
+    const matchesAuthSegment = Boolean(activeSegment && AUTH_PATH_SEGMENTS.includes(activeSegment));
     isAuthRoute = authHeader === '1' || matchesAuthSegment;
   } catch {
     nonce = undefined;

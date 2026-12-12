@@ -20,6 +20,7 @@ const PUBLIC_PATH_SEGMENTS = [
   'f',
   'book',
   'p',
+  'c',
 ];
 
 /**
@@ -57,6 +58,39 @@ export function isPublicProposalRoute(pathname: string): boolean {
   const segments = pathname.split('/').filter(Boolean);
   if (segments[0] === 'p') return true;
   if (segments[0] && routing.locales.includes(segments[0] as 'en' | 'de') && segments[1] === 'p') {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Checks whether the request path is a public contract signing route (/{locale}/c/** or /c/**).
+ */
+export function isPublicContractRoute(pathname: string): boolean {
+  const segments = pathname.split('/').filter(Boolean);
+  if (segments[0] === 'c') return true;
+  if (segments[0] && routing.locales.includes(segments[0] as 'en' | 'de') && segments[1] === 'c') {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Checks whether the request path is the public contract PDF download endpoint
+ * (/c/[token]/pdf or /{locale}/c/[token]/pdf).
+ */
+export function isPublicContractPdfRoute(pathname: string): boolean {
+  const segments = pathname.split('/').filter(Boolean);
+  if (segments[0] === 'c' && segments.length === 3 && segments[2] === 'pdf') {
+    return true;
+  }
+  if (
+    segments[0] &&
+    routing.locales.includes(segments[0] as 'en' | 'de') &&
+    segments[1] === 'c' &&
+    segments.length === 4 &&
+    segments[3] === 'pdf'
+  ) {
     return true;
   }
   return false;
@@ -286,6 +320,23 @@ export default function middleware(request: NextRequest): NextResponse {
     return redirectResponse;
   }
 
+  // 8b. Pass through public contract PDF route handler directly without next-intl locale redirect
+  if (isPublicContractPdfRoute(pathname)) {
+    const pdfResponse = NextResponse.next({
+      request: {
+        headers: requestHeaders,
+      },
+    });
+    applySecurityHeaders(pdfResponse, cspHeader, nonce, isProd, requestId, false);
+    pdfResponse.headers.set('x-pathname', pathname);
+    pdfResponse.headers.set('x-request-id', requestId);
+    pdfResponse.headers.set('x-is-auth-route', '1');
+    pdfResponse.headers.delete('set-cookie');
+    pdfResponse.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    pdfResponse.headers.set('Cache-Control', 'no-store, max-age=0');
+    return pdfResponse;
+  }
+
   // 9. Delegate to next-intl middleware for locale negotiation
   const response = intlMiddleware(
     new NextRequest(request, {
@@ -303,11 +354,12 @@ export default function middleware(request: NextRequest): NextResponse {
     response.headers.set('x-middleware-request-x-is-auth-route', '1');
   }
 
-  // Strictly no Set-Cookie on public form routes, booking routes, proposal routes, and embed routes (AC-1 / AC-12 / TDDDG §25)
+  // Strictly no Set-Cookie on public form routes, booking routes, proposal routes, contract routes, and embed routes (AC-1 / AC-12 / TDDDG §25)
   if (
     isPublicFormRoute(pathname) ||
     isPublicBookingRoute(pathname) ||
     isPublicProposalRoute(pathname) ||
+    isPublicContractRoute(pathname) ||
     isEmbed
   ) {
     response.headers.delete('set-cookie');
@@ -316,6 +368,12 @@ export default function middleware(request: NextRequest): NextResponse {
   // Inject search engine blocking headers on proposal routes (ADR-0018 §3.1 / AC-1)
   if (isPublicProposalRoute(pathname)) {
     response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  }
+
+  // Inject search engine blocking & no-store cache headers on public contract signing routes (ADR-0019 §5.1 / TASK-0070 AC-1)
+  if (isPublicContractRoute(pathname)) {
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    response.headers.set('Cache-Control', 'no-store, max-age=0');
   }
 
   return response;

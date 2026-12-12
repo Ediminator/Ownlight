@@ -2861,6 +2861,107 @@
           "valid_until": "Gültig bis"
         }
       }
+    },
+    "client_signing": {
+      "pageTitle": "Vertragsvereinbarung",
+      "contractNumberLabel": "Vertrag #{number}",
+      "issueDateLabel": "Ausgestellt am {date}",
+      "validUntilLabel": "Gültig bis {date}",
+      "status": {
+        "active": "Ihre Unterschrift ausstehend",
+        "signed_by_client": "Unterzeichnet — Gegenzeichnung ausstehend",
+        "signed": "Rechtskräftig unterzeichnet & versiegelt",
+        "expired": "Link abgelaufen",
+        "revoked": "Link widerrufen",
+        "invalid": "Ungültiger Link"
+      },
+      "banners": {
+        "invalidTitle": "Dieser Signatur-Link ist ungültig oder nicht mehr aktiv",
+        "invalidMessage": "Bitte kontaktieren Sie {studioName} direkt, falls Sie einen neuen Vertragslink benötigen.",
+        "revokedTitle": "Dieser Vertrags-Link wurde widerrufen",
+        "revokedMessage": "Ein früherer Link wurde von {studioName} deaktiviert. Bitte wenden Sie sich an das Studio für Ihren aktuellen Link.",
+        "expiredTitle": "Dieser Vertrags-Link ist am {date} abgelaufen",
+        "expiredMessage": "Aus Sicherheitsgründen laufen Signatur-Links automatisch ab. Bitte kontaktieren Sie {studioName} für einen neuen Link.",
+        "awaitingCountersignTitle": "Vielen Dank — Ihre Unterschrift wurde erfasst",
+        "awaitingCountersignMessage": "Unterzeichnet von {name} am {date}. Ihre Vereinbarung wartet nun auf die abschließende Gegenzeichnung durch {studioName}. Sobald gegengezeichnet, erhalten Sie das versiegelte PDF per E-Mail.",
+        "signedTitle": "Vertrag vollständig unterzeichnet & versiegelt",
+        "signedMessage": "Ausgeführt am {date}. Beide Parteien haben diese Vereinbarung unterzeichnet und das fälschungssichere PDF steht zum Download bereit.",
+        "clientSignedSummary": "Unterschrift Kunde: {name} ({email}) am {date}",
+        "studioSignedSummary": "Gegenzeichnung Studio: {name} am {date}",
+        "sealedShaLabel": "Dokument-SHA-256-Siegel"
+      },
+      "studioContact": {
+        "heading": "Kontaktdaten des Studios",
+        "emailLabel": "E-Mail",
+        "phoneLabel": "Telefon",
+        "addressLabel": "Adresse",
+        "footerNotice": "Fragen zu diesem Vertrag? Kontaktieren Sie {studioName}."
+      },
+      "summary": {
+        "deliverablesTitle": "Paket & Enthaltene Leistungen",
+        "addonsTitle": "Gewählte Zusatzoptionen",
+        "financialTitle": "Preisübersicht",
+        "subtotal": "Nettobetrag",
+        "tax": "Steuer / MwSt.",
+        "total": "Gesamtbetrag",
+        "kleinunternehmerNotice": "Kleinunternehmerregelung (§ 19 UStG) — keine Umsatzsteuer ausgewiesen.",
+        "noPricingDetails": "Alle kommerziellen Details entnehmen Sie bitte den untenstehenden Vertragsklauseln."
+      },
+      "clauses": {
+        "heading": "Vertragsklauseln",
+        "canonicalHashLabel": "Kanonischer Text SHA-256"
+      },
+      "actions": {
+        "signContract": "Vertrag unterzeichnen",
+        "downloadPdf": "Versiegeltes PDF herunterladen",
+        "stickyReadyNotice": "Bereit zur Prüfung und elektronischen Unterzeichnung"
+      },
+      "rateLimit": {
+        "title": "Zu viele Anfragen",
+        "message": "Bitte warten Sie eine Minute, bevor Sie diese Vertragsseite erneut laden."
+      },
+      "serviceUnavailable": {
+        "title": "Dienst vorübergehend nicht erreichbar",
+        "message": "Dieser Vertragslink konnte gerade nicht überprüft werden. Bitte versuchen Sie es gleich erneut."
+      },
+      "modal": {
+        "title": "Vertrag unterzeichnen & abschließen",
+        "description": "Leisten Sie Ihre einfache elektronische Signatur (eIDAS / BGB § 126b), um diesen Vertrag anzunehmen.",
+        "closeAriaLabel": "Signatur-Dialog schließen",
+        "fullNameLabel": "Vollständiger gesetzlicher Name",
+        "fullNamePlaceholder": "Ihren vollständigen Namen eingeben",
+        "emailLabel": "E-Mail-Adresse",
+        "emailPlaceholder": "sie@beispiel.de",
+        "signatureSectionLabel": "Ihre Unterschrift",
+        "tablistAriaLabel": "Signatur-Eingabemodus",
+        "tabDraw": "Unterschrift zeichnen",
+        "tabType": "Unterschrift tippen",
+        "canvasAriaLabel": "Unterschrift hier mit Maus, Touch oder Pfeiltasten und Leertaste zum Stift-Umschalten zeichnen",
+        "canvasHelp": "Mit Maus oder Touch zeichnen oder per Tastatur mit Leertaste/Eingabe und Pfeiltasten.",
+        "clearCanvas": "Löschen",
+        "typedSignatureLabel": "Getippte Unterschrift",
+        "typedSignaturePlaceholder": "Vollständigen Namen eingeben",
+        "typedPreviewLabel": "Signaturvorschau",
+        "consentCheckbox": "Ich habe die Vertragsbedingungen gelesen, verstanden und stimme ihnen hiermit zu. Ich erkenne an, dass das Klicken auf ‚Unterzeichnen & Annehmen‘ meine rechtsverbindliche einfache elektronische Signatur (eIDAS Art. 3 Nr. 10 / BGB § 126b) darstellt.",
+        "cancelButton": "Abbrechen",
+        "submitButton": "Unterzeichnen & Annehmen",
+        "submittingButton": "Signatur wird ausgeführt..."
+      },
+      "validation": {
+        "nameRequired": "Vollständiger Name ist erforderlich",
+        "nameTooLong": "Vollständiger Name darf maximal 200 Zeichen umfassen",
+        "emailRequired": "E-Mail-Adresse ist erforderlich",
+        "emailInvalid": "Bitte geben Sie eine gültige E-Mail-Adresse ein",
+        "signatureRequired": "Bitte zeichnen oder tippen Sie Ihre Unterschrift vor dem Absenden",
+        "consentRequired": "Sie müssen die rechtliche Erklärung (eIDAS / BGB § 126b) bestätigen"
+      },
+      "errors": {
+        "generic": "Ihre Unterschrift konnte nicht abgeschlossen werden. Bitte prüfen Sie Ihre Angaben.",
+        "rateLimited": "Zu viele Versuche. Bitte warten Sie eine Minute und versuchen Sie es erneut.",
+        "expired": "Dieser Vertrags-Signaturlink ist abgelaufen.",
+        "revoked": "Dieser Vertrags-Signaturlink wurde widerrufen.",
+        "alreadySigned": "Dieser Vertrag wurde bereits unterzeichnet."
+      }
     }
   }
 }

@@ -2,9 +2,11 @@
 
 import 'server-only';
 import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
 import { z } from 'zod';
 import { db as defaultDb, type DbClient } from '@/server/db/client';
 import { requireOwner, ForbiddenError, type AuthContext } from '@/server/auth/guards';
+import { resolveClientIp } from '@/server/http/client-ip';
 import { logger } from '@/server/log';
 import {
   createContractTemplateSchema,
@@ -47,12 +49,14 @@ import {
   revokeContractToken,
   countersignContract,
   voidContractByAction,
+  signContractByToken,
   ContractExpiredError,
   ContractReminderRateLimitError,
   type SendContractResult,
   type SendContractReminderResult,
   type RevokeContractTokenResult,
   type CountersignContractResult,
+  type SignContractResult,
 } from './service';
 import { ContractPdfValidationError } from './pdf-generator';
 import { ContractStorageValidationError } from './storage';
@@ -80,6 +84,7 @@ export type {
   SendContractReminderResult,
   RevokeContractTokenResult,
   CountersignContractResult,
+  SignContractResult,
 };
 
 export type ContractActionResult<T = unknown> =
@@ -591,5 +596,50 @@ export async function getAcceptedProposalForContractAction(
     return { success: true, data: summary };
   } catch (error) {
     return mapContractActionError(error, 'Failed to load accepted proposal for contract');
+  }
+}
+
+/**
+ * Public cookieless client signing server action (TASK-0070 / AC-2, AC-3, AC-4, AC-5, AC-6).
+ * Authenticates via revocable SHA-256 contract token (no studio session required).
+ */
+export async function signContractAction(
+  rawInput: unknown,
+  client: DbClient = defaultDb,
+): Promise<ContractActionResult<SignContractResult>> {
+  let clientIp = '127.0.0.1';
+  let userAgent: string | null = null;
+  try {
+    const h = await headers();
+    clientIp = resolveClientIp(h) ?? '127.0.0.1';
+    userAgent = h.get('user-agent');
+  } catch {
+    // Outside Next.js request context (e.g. unit/integration tests)
+  }
+
+  try {
+    const outcome = await signContractByToken(rawInput, { clientIp, userAgent }, client);
+    if (!outcome.success) {
+      return outcome;
+    }
+
+    const tokenValue =
+      rawInput &&
+      typeof rawInput === 'object' &&
+      'token' in rawInput &&
+      typeof (rawInput as { token?: unknown }).token === 'string'
+        ? (rawInput as { token: string }).token
+        : '';
+
+    if (tokenValue) {
+      safeRevalidate(`/c/${tokenValue}`);
+      safeRevalidate(`/en/c/${tokenValue}`);
+      safeRevalidate(`/de/c/${tokenValue}`);
+    }
+    safeRevalidate('/projects');
+
+    return outcome;
+  } catch (error) {
+    return mapContractActionError(error, 'Failed to sign contract');
   }
 }

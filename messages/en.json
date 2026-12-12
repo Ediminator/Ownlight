@@ -2861,6 +2861,107 @@
           "valid_until": "Valid Until"
         }
       }
+    },
+    "client_signing": {
+      "pageTitle": "Contract Agreement",
+      "contractNumberLabel": "Contract #{number}",
+      "issueDateLabel": "Issued {date}",
+      "validUntilLabel": "Valid until {date}",
+      "status": {
+        "active": "Awaiting Your Signature",
+        "signed_by_client": "Signed — Awaiting Studio Countersignature",
+        "signed": "Executed & Sealed",
+        "expired": "Link Expired",
+        "revoked": "Link Revoked",
+        "invalid": "Invalid Link"
+      },
+      "banners": {
+        "invalidTitle": "This signing link is invalid or no longer active",
+        "invalidMessage": "Please contact {studioName} directly if you believe this is an error or need a new contract link.",
+        "revokedTitle": "This contract signing link has been revoked",
+        "revokedMessage": "A previous link was invalidated by {studioName}. Please reach out to the studio for your updated signing link.",
+        "expiredTitle": "This contract signing link expired on {date}",
+        "expiredMessage": "For security, signing links expire automatically. Contact {studioName} to request a renewed link.",
+        "awaitingCountersignTitle": "Thank you — your signature has been recorded",
+        "awaitingCountersignMessage": "Signed by {name} on {date}. Your agreement is now awaiting final studio countersignature by {studioName}. You will receive your sealed PDF by email once countersigned.",
+        "signedTitle": "Contract fully executed & sealed",
+        "signedMessage": "Executed on {date}. Both parties have signed this agreement and the tamper-evident PDF seal is ready for download.",
+        "clientSignedSummary": "Client signature: {name} ({email}) on {date}",
+        "studioSignedSummary": "Studio countersignature: {name} on {date}",
+        "sealedShaLabel": "Document SHA-256 Seal"
+      },
+      "studioContact": {
+        "heading": "Studio Business Contact",
+        "emailLabel": "Email",
+        "phoneLabel": "Phone",
+        "addressLabel": "Address",
+        "footerNotice": "Questions about this agreement? Contact {studioName}."
+      },
+      "summary": {
+        "deliverablesTitle": "Package & Included Deliverables",
+        "addonsTitle": "Selected Add-ons",
+        "financialTitle": "Financial Summary",
+        "subtotal": "Subtotal",
+        "tax": "Tax / VAT",
+        "total": "Total Amount",
+        "kleinunternehmerNotice": "Small business regulation (§ 19 UStG) — no VAT charged.",
+        "noPricingDetails": "Refer to the agreement clauses below for full commercial terms."
+      },
+      "clauses": {
+        "heading": "Agreement Clauses",
+        "canonicalHashLabel": "Canonical Text SHA-256"
+      },
+      "actions": {
+        "signContract": "Sign Contract",
+        "downloadPdf": "Download Sealed PDF",
+        "stickyReadyNotice": "Ready to review and sign electronically"
+      },
+      "rateLimit": {
+        "title": "Too many requests",
+        "message": "Please wait a minute before refreshing this contract signing page."
+      },
+      "serviceUnavailable": {
+        "title": "Service temporarily unavailable",
+        "message": "We could not verify this contract link right now. Please try again in a moment."
+      },
+      "modal": {
+        "title": "Sign & Execute Contract",
+        "description": "Complete your Simple Electronic Signature (eIDAS / BGB § 126b) to accept this agreement.",
+        "closeAriaLabel": "Close signing dialog",
+        "fullNameLabel": "Full Legal Name",
+        "fullNamePlaceholder": "Enter your full legal name",
+        "emailLabel": "Email Address",
+        "emailPlaceholder": "you@example.com",
+        "signatureSectionLabel": "Your Signature",
+        "tablistAriaLabel": "Signature input mode",
+        "tabDraw": "Draw Signature",
+        "tabType": "Type Signature",
+        "canvasAriaLabel": "Draw your signature here using mouse, touch, or arrow keys with Space to toggle pen",
+        "canvasHelp": "Draw with mouse or touch, or use Space/Enter and Arrow keys to draw via keyboard.",
+        "clearCanvas": "Clear",
+        "typedSignatureLabel": "Typed Signature",
+        "typedSignaturePlaceholder": "Type your full name",
+        "typedPreviewLabel": "Signature Preview",
+        "consentCheckbox": "I have read, understood, and hereby agree to the terms of this contract. I acknowledge that clicking 'Sign & Accept' constitutes my legally binding simple electronic signature (eIDAS Art. 3(10) / BGB § 126b).",
+        "cancelButton": "Cancel",
+        "submitButton": "Sign & Accept",
+        "submittingButton": "Executing Signature..."
+      },
+      "validation": {
+        "nameRequired": "Full legal name is required",
+        "nameTooLong": "Full legal name must not exceed 200 characters",
+        "emailRequired": "Email address is required",
+        "emailInvalid": "Please enter a valid email address",
+        "signatureRequired": "Please draw or type your signature before submitting",
+        "consentRequired": "You must accept the eIDAS / BGB § 126b legal acknowledgment to sign"
+      },
+      "errors": {
+        "generic": "Unable to complete your signature. Please check your details and try again.",
+        "rateLimited": "Too many attempts. Please wait a minute and try again.",
+        "expired": "This contract signing link has expired.",
+        "revoked": "This contract signing link has been revoked.",
+        "alreadySigned": "This contract has already been signed."
+      }
     }
   }
 }

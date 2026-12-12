@@ -27,8 +27,15 @@ vi.mock('@/i18n/navigation', () => ({
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
     open ? <div data-testid="dialog-root">{children}</div> : null,
-  DialogContent: ({ children, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-    <div {...props}>{children}</div>
+  DialogContent: ({
+    children,
+    closeAriaLabel,
+    ...props
+  }: React.HTMLAttributes<HTMLDivElement> & { closeAriaLabel?: string }) => (
+    <div data-close-aria-label={closeAriaLabel} {...props}>
+      {children}
+      {closeAriaLabel ? <span className="sr-only">{closeAriaLabel}</span> : null}
+    </div>
   ),
   DialogHeader: ({ children, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
     <div {...props}>{children}</div>
@@ -91,7 +98,7 @@ vi.mock('next-intl', () => ({
   },
 }));
 
-import { ContractComposer } from '@/components/contracts/contract-composer';
+import { ClientPreviewDialog, ContractComposer } from '@/components/contracts/contract-composer';
 import { SendContractModal } from '@/components/contracts/send-contract-modal';
 import { StudioCountersignModal } from '@/components/contracts/studio-countersign-modal';
 import { createInitialContractComposerState } from '@/components/contracts/contract-composer-helpers';
@@ -248,6 +255,11 @@ describe('Contract Composer Component Static Rendering & Strict i18n Parity (TAS
       expect(html).toContain('data-testid="preview-as-client-btn"');
       expect(html).toContain('data-testid="open-send-contract-btn"');
       expect(html).toContain('Emma Watson');
+      expect(html).toContain(loc === 'de' ? 'Vertragstext' : 'Agreement Clauses');
+      expect(html).toContain(
+        loc === 'de' ? 'aria-label="Navigationspfad"' : 'aria-label="Breadcrumb"',
+      );
+      expect(html).toContain('whitespace-normal');
       expect(html).toContain(loc === 'de' ? 'Vertrags-Editor' : 'Contract Composer');
     }
   });
@@ -311,6 +323,9 @@ describe('Contract Composer Component Static Rendering & Strict i18n Parity (TAS
       expect(html).toContain('data-testid="confirm-send-contract-btn"');
       expect(html).toContain('Emma Watson');
       expect(html).toContain('emma@example.com');
+      expect(html).toContain(
+        loc === 'de' ? 'data-close-aria-label="Schließen"' : 'data-close-aria-label="Close"',
+      );
       expect(html).toContain(loc === 'de' ? 'Vertrag senden' : 'Send Contract');
     }
 
@@ -408,6 +423,10 @@ describe('Contract Composer Component Static Rendering & Strict i18n Parity (TAS
       expect(typedHtml).toContain('data-testid="countersign-client-name"');
       expect(typedHtml).toContain('2026-06-02 14:30:00 UTC');
       expect(typedHtml).toContain('data-testid="confirm-countersign-btn"');
+      expect(typedHtml).toContain('flex flex-col');
+      expect(typedHtml).toContain(
+        loc === 'de' ? 'data-close-aria-label="Schließen"' : 'data-close-aria-label="Close"',
+      );
       expect(typedHtml).toContain(
         loc === 'de' ? 'Gegenzeichnen &amp; versiegeln' : 'Countersign &amp; Seal',
       );
@@ -484,6 +503,7 @@ describe('Contract Composer Component Static Rendering & Strict i18n Parity (TAS
     );
     expect(overrideDraftHtml).toContain('data-testid="no-accepted-proposal-notice"');
     expect(overrideDraftHtml).toContain('data-testid="reset-override-project-notes"');
+    expect(overrideDraftHtml).toContain('min-h-6 min-w-6');
     expect(overrideDraftHtml).toContain('data-testid="unmapped-tokens-warning"');
 
     // Render draft with empty title, empty clauses, oversized internal notes, and custom projectTypeKey template
@@ -514,5 +534,26 @@ describe('Contract Composer Component Static Rendering & Strict i18n Parity (TAS
     expect(invalidDraftHtml).toContain('data-testid="contract-title-error"');
     expect(invalidDraftHtml).toContain('data-testid="contract-clauses-error"');
     expect(invalidDraftHtml).toContain('custom-type');
+  });
+
+  it('I1-U02: renders ClientPreviewDialog with open=true and localized closeAriaLabel in EN and DE', () => {
+    const triggerRef = { current: null };
+    for (const loc of ['en', 'de'] as const) {
+      currentLocale = loc;
+      const html = renderToStaticMarkup(
+        <ClientPreviewDialog
+          open={true}
+          studioName="Lumière Photography"
+          clientName="Emma Watson"
+          renderedText="Agreement preview body"
+          triggerRef={triggerRef}
+          onClose={() => undefined}
+        />,
+      );
+      expect(html).toContain('data-testid="client-preview-modal"');
+      expect(html).toContain(
+        loc === 'de' ? 'data-close-aria-label="Schließen"' : 'data-close-aria-label="Close"',
+      );
+    }
   });
 });

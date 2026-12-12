@@ -30,6 +30,7 @@ export async function generateMetadata({
   }
 
   try {
+    await requireOwner();
     const detail = await getProjectDetail(id);
     if (!detail) {
       return { title: 'Project Not Found · Ownlight' };

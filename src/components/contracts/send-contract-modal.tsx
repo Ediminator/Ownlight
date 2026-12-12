@@ -56,6 +56,7 @@ export function SendContractModal({
     <Dialog open={state.sendModalOpen} onOpenChange={controller.handleOpenChange}>
       <DialogContent
         data-testid="send-contract-modal"
+        closeAriaLabel={t('closeModalAriaLabel')}
         onCloseAutoFocus={controller.handleCloseAutoFocus}
         className="sm:max-w-lg"
       >

@@ -2649,6 +2649,8 @@
       "editTitle": "Edit Contract",
       "newContract": "New Contract",
       "defaultTitle": "{projectTitle} — Contract",
+      "breadcrumbLabel": "Breadcrumb",
+      "closeModalAriaLabel": "Close",
       "projectLabel": "Projects",
       "clientLabel": "Recipient Client",
       "contractTitleLabel": "Contract Title",

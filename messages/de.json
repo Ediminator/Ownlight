@@ -2649,6 +2649,8 @@
       "editTitle": "Vertrag bearbeiten",
       "newContract": "Neuer Vertrag",
       "defaultTitle": "{projectTitle} — Vertrag",
+      "breadcrumbLabel": "Navigationspfad",
+      "closeModalAriaLabel": "Schließen",
       "projectLabel": "Projekte",
       "clientLabel": "Empfänger / Kunde",
       "contractTitleLabel": "Vertragstitel",

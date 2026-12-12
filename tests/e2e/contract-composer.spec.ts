@@ -231,6 +231,16 @@ test.describe.serial('TASK-0069: Contract Composer Project Workspace UI E2E', ()
       'Golden hour couple portraits at 19:15 by the lake.',
     );
 
+    // I1-U01 regression: Reset override button target size >= 24x24 CSS px
+    const resetBtn = page.locator('[data-testid="reset-override-project-notes"]');
+    await expect(resetBtn).toBeVisible();
+    const resetBox = await resetBtn.boundingBox();
+    expect(resetBox).not.toBeNull();
+    if (resetBox) {
+      expect(resetBox.height).toBeGreaterThanOrEqual(24);
+      expect(resetBox.width).toBeGreaterThanOrEqual(24);
+    }
+
     // AC-4: Save Draft -> redirects to /projects/[id]/contracts/[contractId] keeping Draft status
     await page.locator('[data-testid="save-draft-btn"]').click();
     await expect(page).toHaveURL(
@@ -265,6 +275,17 @@ test.describe.serial('TASK-0069: Contract Composer Project Workspace UI E2E', ()
     await expect(page.locator('[data-testid="open-send-contract-btn"]')).toContainText(
       'An Kunden senden',
     );
+
+    // I1-U02 regression: Breadcrumb nav & modal Close button accessible names are localized in German
+    await expect(page.locator('nav[aria-label="Navigationspfad"]')).toBeVisible();
+    await page.locator('[data-testid="preview-as-client-btn"]').click();
+    const previewModal = page.locator('[data-testid="client-preview-modal"]');
+    await waitForDialogReady(previewModal);
+    await expect(
+      previewModal.getByRole('button', { name: 'Schließen', exact: true }),
+    ).toBeVisible();
+    await page.locator('[data-testid="close-client-preview-btn"]').click();
+    await expect(previewModal).not.toBeVisible();
   });
 
   test('AC-9: WCAG 2.2 AA Axe audit across light/dark, desktop/mobile viewports, and open dialogs', async ({
@@ -349,6 +370,25 @@ test.describe.serial('TASK-0069: Contract Composer Project Workspace UI E2E', ()
       );
       expect(hasOverflow).toBe(false);
 
+      // I1-U04 regression: Proposal Bridge button fits within 375px viewport
+      const proposalBridgeBtn = page.locator('[data-testid="generate-from-proposal-btn"]');
+      const bridgeBox = await proposalBridgeBtn.boundingBox();
+      expect(bridgeBox).not.toBeNull();
+      if (bridgeBox) {
+        expect(bridgeBox.x).toBeGreaterThanOrEqual(0);
+        expect(bridgeBox.x + bridgeBox.width).toBeLessThanOrEqual(375);
+      }
+
+      // I1-U01 regression in DE/EN: Reset override target size >= 24x24 CSS px
+      const mobileResetBox = await page
+        .locator('[data-testid="reset-override-project-notes"]')
+        .boundingBox();
+      expect(mobileResetBox).not.toBeNull();
+      if (mobileResetBox) {
+        expect(mobileResetBox.height).toBeGreaterThanOrEqual(24);
+        expect(mobileResetBox.width).toBeGreaterThanOrEqual(24);
+      }
+
       const axeMobile = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
         .analyze();
@@ -397,6 +437,35 @@ test.describe.serial('TASK-0069: Contract Composer Project Workspace UI E2E', ()
   }) => {
     test.setTimeout(90000);
 
+    // I1-U03 regression: On 375x812 German mobile, StudioCountersignModal keeps footer CTA visible within viewport
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(
+      `/de/projects/${E2E_PROJECT_BOOKED_ID}/contracts/${E2E_COUNTERSIGN_CONTRACT_ID}`,
+    );
+    await expect(page.locator('[data-testid="countersign-banner"]')).toBeVisible();
+
+    await page.locator('[data-testid="open-countersign-modal-btn"]').click();
+    const mobileCountersignModal = page.locator('[data-testid="studio-countersign-modal"]');
+    await waitForDialogReady(mobileCountersignModal);
+
+    const mobileConfirmBox = await page
+      .locator('[data-testid="confirm-countersign-btn"]')
+      .boundingBox();
+    expect(mobileConfirmBox).not.toBeNull();
+    if (mobileConfirmBox) {
+      expect(mobileConfirmBox.y + mobileConfirmBox.height).toBeLessThanOrEqual(812);
+    }
+
+    const axeMobileCs = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze();
+    expect(axeMobileCs.violations).toEqual([]);
+
+    await page.locator('[data-testid="cancel-countersign-btn"]').click();
+    await expect(mobileCountersignModal).not.toBeVisible();
+
+    // Desktop EN flow & countersign seal
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(
       `/en/projects/${E2E_PROJECT_BOOKED_ID}/contracts/${E2E_COUNTERSIGN_CONTRACT_ID}`,
     );

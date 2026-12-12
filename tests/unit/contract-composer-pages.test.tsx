@@ -177,6 +177,32 @@ describe('Contract Composer Route Pages & Project Notification Banner (TASK-0069
     expect(editMeta.title).toContain('Wedding Contract');
   });
 
+  it('I1-S01 & I1-V01: generateMetadata enforces requireOwner() before querying DB and checks projectId match', async () => {
+    mockRequireOwner.mockRejectedValueOnce(new Error('UNAUTHENTICATED'));
+    const unauthNewMeta = await generateNewMetadata({
+      params: Promise.resolve({ locale: 'en', id: PROJECT_ID }),
+    });
+    expect(unauthNewMeta.title).toBe('New Contract · Ownlight');
+    expect(mockGetProjectDetail).not.toHaveBeenCalled();
+
+    mockRequireOwner.mockRejectedValueOnce(new Error('UNAUTHENTICATED'));
+    const unauthEditMeta = await generateEditMetadata({
+      params: Promise.resolve({ locale: 'en', id: PROJECT_ID, contractId: CONTRACT_ID }),
+    });
+    expect(unauthEditMeta.title).toBe('Contract · Ownlight');
+    expect(mockGetContractById).not.toHaveBeenCalled();
+
+    mockGetContractById.mockResolvedValueOnce({
+      id: CONTRACT_ID,
+      projectId: '01920000-0000-7000-8000-000000000999',
+      title: 'Leaked Other Project Title',
+    });
+    const mismatchedMeta = await generateEditMetadata({
+      params: Promise.resolve({ locale: 'en', id: PROJECT_ID, contractId: CONTRACT_ID }),
+    });
+    expect(mismatchedMeta.title).toBe('Contract · Ownlight');
+  });
+
   it('AC-5: renders contractSent notification banner on ProjectDetailPage with validated contract number', async () => {
     const el = await ProjectDetailPage({
       params: Promise.resolve({ locale: 'en', id: PROJECT_ID }),

@@ -25,13 +25,17 @@ export async function generateMetadata({
 }: {
   params: Promise<{ locale: string; id: string; contractId: string }>;
 }): Promise<Metadata> {
-  const { contractId } = await params;
-  if (!uuidSchema.safeParse(contractId).success) {
+  const { id, contractId } = await params;
+  if (!uuidSchema.safeParse(id).success || !uuidSchema.safeParse(contractId).success) {
     return { title: 'Contract · Ownlight' };
   }
 
   try {
+    await requireOwner();
     const contract = await getContractById(contractId);
+    if (contract.projectId !== id) {
+      return { title: 'Contract · Ownlight' };
+    }
     return {
       title: `${contract.title} · Ownlight`,
     };

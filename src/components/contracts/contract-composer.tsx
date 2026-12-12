@@ -101,7 +101,7 @@ function MergeOverrideFieldRow({
   const rowHandlers = createMergeOverrideRowHandlers(token, onOverrideChange, onResetOverride);
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={inputId} className="text-xs font-medium text-foreground">
           {label}
@@ -118,9 +118,9 @@ function MergeOverrideFieldRow({
               type="button"
               data-testid={`reset-override-${token.replace('.', '-')}`}
               onClick={rowHandlers.handleReset}
-              className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground hover:text-foreground underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+              className="inline-flex items-center justify-center gap-1 min-h-6 min-w-6 px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
             >
-              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+              <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>{resetLabel}</span>
             </button>
           </div>
@@ -154,7 +154,7 @@ function MergeOverrideFieldRow({
   );
 }
 
-interface ClientPreviewDialogProps {
+export interface ClientPreviewDialogProps {
   open: boolean;
   studioName: string;
   clientName: string;
@@ -163,7 +163,7 @@ interface ClientPreviewDialogProps {
   onClose: () => void;
 }
 
-function ClientPreviewDialog({
+export function ClientPreviewDialog({
   open,
   studioName,
   clientName,
@@ -178,10 +178,11 @@ function ClientPreviewDialog({
     <Dialog open={open} onOpenChange={controller.handleOpenChange}>
       <DialogContent
         data-testid="client-preview-modal"
+        closeAriaLabel={t('closeModalAriaLabel')}
         onCloseAutoFocus={controller.handleCloseAutoFocus}
-        className="sm:max-w-2xl max-h-[85vh] overflow-y-auto"
+        className="flex flex-col sm:max-w-2xl max-h-[85vh] overflow-hidden"
       >
-        <DialogHeader>
+        <DialogHeader className="shrink-0">
           <DialogTitle className="text-lg font-semibold text-foreground">
             {t('previewModal.title')}
           </DialogTitle>
@@ -190,7 +191,7 @@ function ClientPreviewDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2">
+        <div className="flex-1 overflow-y-auto space-y-4 py-2 pr-1">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3 text-xs">
             <div>
               <p className="font-semibold text-muted-foreground uppercase">
@@ -218,7 +219,7 @@ function ClientPreviewDialog({
           </div>
         </div>
 
-        <DialogFooter className="pt-3 border-t border-border">
+        <DialogFooter className="shrink-0 pt-3 border-t border-border">
           <Button
             type="button"
             variant="outline"
@@ -323,7 +324,7 @@ export function ContractComposer({
     <div className="space-y-6 max-w-7xl mx-auto pb-12" data-testid="contract-composer">
       {/* Breadcrumb Navigation */}
       <nav
-        aria-label="Breadcrumb"
+        aria-label={t('breadcrumbLabel')}
         className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
       >
         <Link
@@ -549,7 +550,7 @@ export function ContractComposer({
                 data-testid="generate-from-proposal-btn"
                 disabled={!isDraft || !state.acceptedProposal || state.isLoadingProposal}
                 onClick={actionHandlers.handleGenerateProposalClick}
-                className="w-full sm:w-auto shrink-0 flex items-center justify-center gap-2"
+                className="w-full sm:w-auto shrink-0 flex items-center justify-center gap-2 whitespace-normal text-center h-auto min-h-9 py-2"
               >
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
                 <span>

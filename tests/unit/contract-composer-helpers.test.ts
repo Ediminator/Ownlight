@@ -468,13 +468,16 @@ describe('Contract Composer Helpers Unit Tests (TASK-0069)', () => {
     expect(formatUtcTimestamp(null)).toBe('—');
     expect(formatUtcTimestamp('invalid-date')).toBe('—');
 
-    // Preview edge cases with keepUnmappedTokens: false, numeric, null
+    // Preview edge cases with keepUnmappedTokens: false, numeric, null, and unsupported object values
     const previewCleared = resolveContractMergePreview(
-      'A:{{client.name}} B:{{unknown.tok}} C:{{project.price}} D:{{shoot.date}}',
-      { client: { name: '' }, project: { price: 1500 } },
+      'A:{{client.name}} B:{{unknown.tok}} C:{{project.price}} D:{{shoot.date}} E:{{client.company}}',
+      {
+        client: { name: '', company: ['unsupported'] as unknown as string },
+        project: { price: 1500 },
+      },
       { keepUnmappedTokens: false },
     );
-    expect(previewCleared.renderedText).toBe('A: B: C:1500 D:');
+    expect(previewCleared.renderedText).toBe('A: B: C:1500 D: E:');
 
     // Reducer branches
     let state = createInitialContractComposerState({

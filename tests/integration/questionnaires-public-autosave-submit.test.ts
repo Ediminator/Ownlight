@@ -604,7 +604,7 @@ describe('TASK-0081: Public Autosave, Submit Actions & Rate Limiting Integration
 
     // Unknown token -> NOT_FOUND
     const unknownTokenRes = await saveQuestionnaireDraftAction(
-      { token: 'nonexistent-token-value', answers: {}, expectedRevision: 0 },
+      { token: 'dummy-nonexistent-token', answers: {}, expectedRevision: 0 },
       dbClient,
     );
     expect(unknownTokenRes.success).toBe(false);

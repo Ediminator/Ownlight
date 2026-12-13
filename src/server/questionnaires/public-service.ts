@@ -98,7 +98,7 @@ function isMatchingQuestionnaireTaskTitle(title: string): boolean {
   );
 }
 
-async function checkPublicRateLimit(
+export async function checkPublicRateLimit(
   clientIp: string,
   kind: 'general' | 'upload',
   client: DbClient,
@@ -133,7 +133,7 @@ async function checkPublicRateLimit(
   }
 }
 
-async function resolvePublicTokenSession(
+export async function resolvePublicTokenSession(
   rawToken: string,
   mode: 'read' | 'mutate',
   dbClient: DbClient,
@@ -682,11 +682,81 @@ export type PublicFileUploadOutcome =
       error: string;
     };
 
+async function lockAndVerifyEditableQuestionnaire(
+  tx: DbClient,
+  questionnaireId: string,
+  expectedTokenHash: string,
+  now: Date = new Date(),
+): Promise<
+  | { ok: true; questionnaireId: string }
+  | { ok: false; statusCode: number; code: string; error: string }
+> {
+  const [lockedQ] = await tx
+    .select({
+      id: questionnaires.id,
+      status: questionnaires.status,
+      tokenRevokedAt: questionnaires.tokenRevokedAt,
+      validUntil: questionnaires.validUntil,
+      tokenHash: questionnaires.tokenHash,
+    })
+    .from(questionnaires)
+    .where(eq(questionnaires.id, questionnaireId))
+    .for('update')
+    .limit(1);
+
+  if (!lockedQ) {
+    return {
+      ok: false,
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      error: 'Questionnaire not found',
+    };
+  }
+
+  if (lockedQ.tokenRevokedAt !== null || lockedQ.tokenHash !== expectedTokenHash) {
+    return {
+      ok: false,
+      statusCode: 403,
+      code: 'REVOKED',
+      error: 'Questionnaire access link has been revoked',
+    };
+  }
+
+  if (lockedQ.status === 'completed') {
+    return {
+      ok: false,
+      statusCode: 409,
+      code: 'ALREADY_COMPLETED',
+      error: 'Questionnaire has already been submitted',
+    };
+  }
+
+  if (lockedQ.status !== 'sent' && lockedQ.status !== 'in_progress') {
+    return {
+      ok: false,
+      statusCode: 403,
+      code: 'INVALID_STATUS',
+      error: `Questionnaire is not open for edits in '${lockedQ.status}' status`,
+    };
+  }
+
+  if (lockedQ.validUntil && lockedQ.validUntil.getTime() <= now.getTime()) {
+    return {
+      ok: false,
+      statusCode: 403,
+      code: 'EXPIRED',
+      error: 'Questionnaire access link has expired',
+    };
+  }
+
+  return { ok: true, questionnaireId: lockedQ.id };
+}
+
 /**
  * Handles public token-authenticated multipart file upload (TASK-0081 / AC-4, AC-6).
  * Enforces 10/min upload rate limit, active non-completed token check, schema `file_upload`
  * field verification, magic bytes, EXIF/GPS stripping, per-field `maxFileSizeMb` & `maxFiles`,
- * and 50 MiB total questionnaire storage cap.
+ * row-level `FOR UPDATE` serialization on `questionnaires`, and 50 MiB total questionnaire storage cap.
  */
 export async function uploadPublicQuestionnaireFile(params: {
   token: string;
@@ -697,20 +767,29 @@ export async function uploadPublicQuestionnaireFile(params: {
   client?: DbClient;
   driver?: StorageDriver;
   storageDir?: string;
+  skipRateLimit?: boolean;
+  preResolved?: {
+    questionnaire: AuthorizedPublicQuestionnaire;
+    tokenHash: string;
+  };
 }): Promise<PublicFileUploadOutcome> {
   const dbClient = params.client ?? defaultDb;
 
-  const rateCheck = await checkPublicRateLimit(params.clientIp, 'upload', dbClient);
-  if (!rateCheck.allowed) {
-    return {
-      ok: false,
-      statusCode: rateCheck.statusCode,
-      code: rateCheck.code,
-      error: rateCheck.error,
-    };
+  if (!params.skipRateLimit) {
+    const rateCheck = await checkPublicRateLimit(params.clientIp, 'upload', dbClient);
+    if (!rateCheck.allowed) {
+      return {
+        ok: false,
+        statusCode: rateCheck.statusCode,
+        code: rateCheck.code,
+        error: rateCheck.error,
+      };
+    }
   }
 
-  const resolved = await resolvePublicTokenSession(params.token, 'mutate', dbClient);
+  const resolved = params.preResolved
+    ? { ok: true as const, ...params.preResolved }
+    : await resolvePublicTokenSession(params.token, 'mutate', dbClient);
   if (!resolved.ok) {
     return {
       ok: false,
@@ -755,7 +834,7 @@ export async function uploadPublicQuestionnaireFile(params: {
     };
   }
 
-  // Validate magic bytes & strip EXIF/GPS before checking aggregate quota and persisting
+  // Validate magic bytes & strip EXIF/GPS before locking DB row and checking aggregate quota
   let sanitized;
   try {
     sanitized = sanitizeAndStripMetadata(params.rawBuffer, maxFieldBytes, field.allowedMimeTypes);
@@ -781,6 +860,16 @@ export async function uploadPublicQuestionnaireFile(params: {
   const originalFilename = sanitizeOriginalFilename(params.filename, sanitized.extension);
 
   const txOutcome = await dbClient.transaction(async (tx): Promise<PublicFileUploadOutcome> => {
+    const lockCheck = await lockAndVerifyEditableQuestionnaire(tx, q.id, resolved.tokenHash);
+    if (!lockCheck.ok) {
+      return {
+        ok: false,
+        statusCode: lockCheck.statusCode,
+        code: lockCheck.code,
+        error: lockCheck.error,
+      };
+    }
+
     const txExisting = await tx
       .select({
         fieldId: questionnaireFiles.fieldId,
@@ -1011,42 +1100,74 @@ export async function deletePublicQuestionnaireFile(params: {
     };
   }
 
-  let deleted: QuestionnaireFile;
-  try {
-    deleted = await deleteQuestionnaireFileRecord(
-      params.fileId,
-      {
-        tokenSession: {
-          tokenHash: resolved.tokenHash,
-          questionnaireId: resolved.questionnaire.id,
-          client: dbClient,
-        },
-      },
-      dbClient,
-    );
-  } catch (err) {
-    if (err instanceof QuestionnaireForbiddenError) {
-      return {
-        ok: false,
-        statusCode: 403,
-        code: 'FORBIDDEN',
-        error: 'Forbidden',
-      };
-    }
+  const txOutcome = await dbClient.transaction(
+    async (
+      tx,
+    ): Promise<
+      | { ok: true; deleted: QuestionnaireFile }
+      | { ok: false; statusCode: number; code: string; error: string }
+    > => {
+      const lockCheck = await lockAndVerifyEditableQuestionnaire(
+        tx,
+        resolved.questionnaire.id,
+        resolved.tokenHash,
+      );
+      if (!lockCheck.ok) {
+        return {
+          ok: false,
+          statusCode: lockCheck.statusCode,
+          code: lockCheck.code,
+          error: lockCheck.error,
+        };
+      }
+
+      try {
+        const deleted = await deleteQuestionnaireFileRecord(
+          params.fileId,
+          {
+            tokenSession: {
+              tokenHash: resolved.tokenHash,
+              questionnaireId: lockCheck.questionnaireId,
+              client: tx,
+            },
+          },
+          tx,
+        );
+        return { ok: true, deleted };
+      } catch (err) {
+        if (err instanceof QuestionnaireForbiddenError) {
+          return {
+            ok: false,
+            statusCode: 403,
+            code: 'FORBIDDEN',
+            error: 'Forbidden',
+          };
+        }
+        return {
+          ok: false,
+          statusCode: 404,
+          code: 'NOT_FOUND',
+          error: 'File not found',
+        };
+      }
+    },
+  );
+
+  if (!txOutcome.ok) {
     return {
       ok: false,
-      statusCode: 404,
-      code: 'NOT_FOUND',
-      error: 'File not found',
+      statusCode: txOutcome.statusCode,
+      code: txOutcome.code,
+      error: txOutcome.error,
     };
   }
 
-  await deleteQuestionnaireFile(deleted.storageKey, {
+  await deleteQuestionnaireFile(txOutcome.deleted.storageKey, {
     driver: params.driver,
     storageDir: params.storageDir,
   });
 
-  return { ok: true, deletedFileId: deleted.id };
+  return { ok: true, deletedFileId: txOutcome.deleted.id };
 }
 
 /**

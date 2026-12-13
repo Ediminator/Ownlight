@@ -948,24 +948,33 @@ export async function renderQuestionnairePdf(
       const sectionTitle = locale === 'de' ? field.title_de : field.title_en;
       const sectionDesc = locale === 'de' ? field.description_de : field.description_en;
 
-      writer.ensureSpace(38);
+      const secLines = wrapText(sectionTitle, fonts.bold, 11, CONTENT_WIDTH - 12);
+      const secLineHeight = 14;
+      const secBoxHeight = secLines.length * secLineHeight + 8;
+      writer.ensureSpace(secBoxHeight + 18);
       writer.y -= 4;
+      const boxTopY = writer.y;
       writer.page.drawRectangle({
         x: MARGIN_X,
-        y: writer.y - 16,
+        y: boxTopY - secBoxHeight,
         width: CONTENT_WIDTH,
-        height: 20,
+        height: secBoxHeight,
         color: COLOR_HEADER_BG,
       });
-      const secLines = wrapText(sectionTitle, fonts.bold, 11, CONTENT_WIDTH - 12);
-      writer.page.drawText(secLines.at(0) ?? '', {
-        x: MARGIN_X + 6,
-        y: writer.y - 10,
-        size: 11,
-        font: fonts.bold,
-        color: COLOR_ACCENT,
-      });
-      writer.y -= 26;
+      let secTextY = boxTopY - 15;
+      for (const line of secLines) {
+        if (line) {
+          writer.page.drawText(line, {
+            x: MARGIN_X + 6,
+            y: secTextY,
+            size: 11,
+            font: fonts.bold,
+            color: COLOR_ACCENT,
+          });
+        }
+        secTextY -= secLineHeight;
+      }
+      writer.y = boxTopY - secBoxHeight - 8;
 
       if (sectionDesc?.trim()) {
         const sDescLines = wrapText(sectionDesc.trim(), fonts.oblique, 8.5, CONTENT_WIDTH);

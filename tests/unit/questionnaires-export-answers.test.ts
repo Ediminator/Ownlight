@@ -547,6 +547,19 @@ describe('TASK-0081: Pure-JS Shoot-Day Export Engine Unit Tests (AC-5)', () => {
         locale: 'de',
         status: 'in_progress',
         title: 'Langer Titel ohne Umbruch',
+        schemaSnapshot: {
+          ...base.questionnaire.schemaSnapshot,
+          fields: [
+            {
+              id: 'sec_long',
+              type: 'section',
+              title_en: 'Long Section',
+              title_de:
+                'Sehr langer Abschnitts-Titel für die detaillierte Hochzeitsplanung und den Ablauf am Nachmittag sowie Abend',
+            },
+            ...base.questionnaire.schemaSnapshot.fields.slice(1),
+          ],
+        },
       },
       answers: {
         couple_names: 'X'.repeat(140),
@@ -576,6 +589,9 @@ describe('TASK-0081: Pure-JS Shoot-Day Export Engine Unit Tests (AC-5)', () => {
     expect(text).toContain('EXIF entfernt');
     expect(text).toContain('legacy_custom_value');
     expect(text).toContain('Keine Einträge vorhanden.');
+    expect(text.replaceAll(/\s+/g, ' ')).toContain(
+      'Sehr langer Abschnitts-Titel für die detaillierte Hochzeitsplanung und den Ablauf am Nachmittag sowie Abend',
+    );
 
     const md = renderQuestionnaireMarkdown(edgeData, new Date('2026-07-15T12:00:00.000Z'));
     expect(md).toContain('2.00 MiB');

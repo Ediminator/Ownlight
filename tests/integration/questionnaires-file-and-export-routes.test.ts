@@ -1094,15 +1094,281 @@ describe('TASK-0081: Public File Routes & Owner Download/Export Routes Integrati
 
     // Unknown token on public download/delete -> 404
     const unknownGet = await downloadPublicFileRoute(
-      new NextRequest(`http://localhost:3000/api/public/q/unknown-tok/files/${uploaded.id}`, {
-        headers: { 'x-forwarded-for': '198.51.161.10' },
-      }),
+      new NextRequest(
+        `http://localhost:3000/api/public/q/dummy-unknown-token/files/${uploaded.id}`,
+        {
+          headers: { 'x-forwarded-for': '198.51.161.10' },
+        },
+      ),
       {
-        params: Promise.resolve({ token: 'unknown-tok', fileId: uploaded.id }),
+        params: Promise.resolve({ token: 'dummy-unknown-token', fileId: uploaded.id }),
         client: dbClient,
         storageDir: tempStorageDir,
       },
     );
     expect(unknownGet.status).toBe(404);
+  });
+
+  it('I1-S01 (AC-4 & AC-6): rejects >11 MiB Content-Length, oversized chunked streams, 429 rate-limited requests, and invalid tokens BEFORE buffering/parsing formData, and never double-counts rate limits', async () => {
+    const { token } = await setupSentQuestionnaire();
+
+    // 1. Verify 10 consecutive valid uploads succeed without double-counting rate-limit tokens; 11th returns 429
+    for (let i = 0; i < 10; i++) {
+      const res = await uploadPublicFileRoute(
+        buildMultipartRequest(
+          `http://localhost:3000/api/public/q/${token}/files`,
+          'bulk_docs',
+          buildValidPdf(128),
+          `ok-${String(i)}.pdf`,
+          'application/pdf',
+          '198.51.170.10',
+        ),
+        { params: Promise.resolve({ token }), client: dbClient, storageDir: tempStorageDir },
+      );
+      expect(res.status).toBe(201);
+    }
+
+    // Spy stream on 11th (rate-limited) request: body must NEVER be read and formData() never called
+    let streamReadWhenRateLimited = false;
+    const rateLimitedStream = new ReadableStream<Uint8Array>(
+      {
+        pull() {
+          streamReadWhenRateLimited = true;
+          return undefined;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const rateLimitedReq = new NextRequest(`http://localhost:3000/api/public/q/${token}/files`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'multipart/form-data; boundary=----TestBoundary',
+        'x-forwarded-for': '198.51.170.10',
+      },
+      body: rateLimitedStream,
+      duplex: 'half',
+    });
+    const formDataSpyRate = vi.spyOn(rateLimitedReq, 'formData');
+    const rateLimitedRes = await uploadPublicFileRoute(rateLimitedReq, {
+      params: Promise.resolve({ token }),
+      client: dbClient,
+      storageDir: tempStorageDir,
+    });
+    expect(rateLimitedRes.status).toBe(429);
+    expect(streamReadWhenRateLimited).toBe(false);
+    expect(formDataSpyRate).not.toHaveBeenCalled();
+
+    // 2. Oversized Content-Length (50 MiB) must be rejected with 413 WITHOUT reading request body
+    let streamReadOnContentLength = false;
+    const oversizedHeaderStream = new ReadableStream<Uint8Array>(
+      {
+        pull() {
+          streamReadOnContentLength = true;
+          return undefined;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const oversizedHeaderReq = new NextRequest(
+      `http://localhost:3000/api/public/q/${token}/files`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'multipart/form-data; boundary=----TestBoundary',
+          'content-length': String(50 * 1024 * 1024),
+          'x-forwarded-for': '198.51.171.10',
+        },
+        body: oversizedHeaderStream,
+        duplex: 'half',
+      },
+    );
+    const formDataSpyLen = vi.spyOn(oversizedHeaderReq, 'formData');
+    const oversizedHeaderRes = await uploadPublicFileRoute(oversizedHeaderReq, {
+      params: Promise.resolve({ token }),
+      client: dbClient,
+      storageDir: tempStorageDir,
+    });
+    expect(oversizedHeaderRes.status).toBe(413);
+    expect(streamReadOnContentLength).toBe(false);
+    expect(formDataSpyLen).not.toHaveBeenCalled();
+
+    // 3. Chunked stream without Content-Length exceeding 11 MiB cancels early and returns 413 without reading remaining chunks
+    let chunksPulled = 0;
+    let streamCancelled = false;
+    const chunkedOversizedStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPulled += 1;
+        if (chunksPulled <= 10) {
+          controller.enqueue(new Uint8Array(4 * 1024 * 1024)); // 4 MiB per chunk -> exceeds 11 MiB on 3rd chunk
+        } else {
+          controller.close();
+        }
+      },
+      cancel() {
+        streamCancelled = true;
+      },
+    });
+    const chunkedOversizedReq = new NextRequest(
+      `http://localhost:3000/api/public/q/${token}/files`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'multipart/form-data; boundary=----TestBoundary',
+          'x-forwarded-for': '198.51.172.10',
+        },
+        body: chunkedOversizedStream,
+        duplex: 'half',
+      },
+    );
+    const chunkedOversizedRes = await uploadPublicFileRoute(chunkedOversizedReq, {
+      params: Promise.resolve({ token }),
+      client: dbClient,
+      storageDir: tempStorageDir,
+    });
+    expect(chunkedOversizedRes.status).toBe(413);
+    expect(chunksPulled).toBeLessThanOrEqual(4);
+    expect(streamCancelled).toBe(true);
+
+    // 4. Unknown token rejects with 404 BEFORE reading request stream
+    let streamReadOnBadToken = false;
+    const badTokenStream = new ReadableStream<Uint8Array>(
+      {
+        pull() {
+          streamReadOnBadToken = true;
+          return undefined;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const badTokenReq = new NextRequest(
+      'http://localhost:3000/api/public/q/dummy-invalid-token/files',
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'multipart/form-data; boundary=----TestBoundary',
+          'x-forwarded-for': '198.51.173.10',
+        },
+        body: badTokenStream,
+        duplex: 'half',
+      },
+    );
+    const formDataSpyToken = vi.spyOn(badTokenReq, 'formData');
+    const badTokenRes = await uploadPublicFileRoute(badTokenReq, {
+      params: Promise.resolve({ token: 'dummy-invalid-token' }),
+      client: dbClient,
+      storageDir: tempStorageDir,
+    });
+    expect(badTokenRes.status).toBe(404);
+    expect(streamReadOnBadToken).toBe(false);
+    expect(formDataSpyToken).not.toHaveBeenCalled();
+  });
+
+  it('I1-S02, I1-V01 & I1-S03 (AC-4): parallel uploads cannot exceed maxFiles or 50 MiB quota, and upload/delete reject locked completed questionnaires', async () => {
+    const { questionnaireId, token } = await setupSentQuestionnaire();
+
+    // 1. Fire 4 parallel uploads against moodboard_photos (maxFiles: 2)
+    const parallelCountResults = await Promise.all(
+      [0, 1, 2, 3].map((idx) =>
+        uploadPublicFileRoute(
+          buildMultipartRequest(
+            `http://localhost:3000/api/public/q/${token}/files`,
+            'moodboard_photos',
+            buildValidPdf(512),
+            `parallel-${String(idx)}.pdf`,
+            'application/pdf',
+            `198.51.${String(180 + idx)}.10`,
+          ),
+          { params: Promise.resolve({ token }), client: dbClient, storageDir: tempStorageDir },
+        ),
+      ),
+    );
+    const succeededCount = parallelCountResults.filter((r) => r.status === 201).length;
+    const rejectedCount = parallelCountResults.filter((r) => r.status === 400).length;
+    expect(succeededCount).toBe(2);
+    expect(rejectedCount).toBe(2);
+
+    const moodboardRows = await dbClient
+      .select()
+      .from(questionnaireFiles)
+      .where(eq(questionnaireFiles.questionnaireId, questionnaireId));
+    expect(moodboardRows.filter((f) => f.fieldId === 'moodboard_photos')).toHaveLength(2);
+
+    // 2. Seed 42 MiB across bulk_docs, then fire 3 parallel 9 MiB uploads against 50 MiB aggregate cap
+    const seedPdf = buildValidPdf(8.4 * 1024 * 1024);
+    for (let i = 0; i < 5; i++) {
+      const res = await uploadPublicFileRoute(
+        buildMultipartRequest(
+          `http://localhost:3000/api/public/q/${token}/files`,
+          'bulk_docs',
+          seedPdf,
+          `seed-${String(i)}.pdf`,
+          'application/pdf',
+          `198.51.${String(190 + i)}.10`,
+        ),
+        { params: Promise.resolve({ token }), client: dbClient, storageDir: tempStorageDir },
+      );
+      expect(res.status).toBe(201);
+    }
+
+    const parallelQuotaResults = await Promise.all(
+      [0, 1, 2].map((idx) =>
+        uploadPublicFileRoute(
+          buildMultipartRequest(
+            `http://localhost:3000/api/public/q/${token}/files`,
+            'bulk_docs',
+            buildValidPdf(7.5 * 1024 * 1024),
+            `race-${String(idx)}.pdf`,
+            'application/pdf',
+            `198.51.${String(200 + idx)}.10`,
+          ),
+          { params: Promise.resolve({ token }), client: dbClient, storageDir: tempStorageDir },
+        ),
+      ),
+    );
+    expect(parallelQuotaResults.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(parallelQuotaResults.filter((r) => r.status === 413)).toHaveLength(2);
+
+    const allFilesAfterRace = await dbClient
+      .select()
+      .from(questionnaireFiles)
+      .where(eq(questionnaireFiles.questionnaireId, questionnaireId));
+    const totalStoredBytes = allFilesAfterRace.reduce((acc, f) => acc + f.byteSize, 0);
+    expect(totalStoredBytes).toBeLessThanOrEqual(50 * 1024 * 1024);
+
+    // 3. Submit questionnaire, then verify DELETE is rejected with 409 ALREADY_COMPLETED and leaves file intact
+    const uploadedId = allFilesAfterRace[0]?.id;
+    if (!uploadedId) throw new Error('Expected uploaded file');
+
+    const submitted = await submitQuestionnaireAction(
+      {
+        token,
+        answers: { couple_names: 'Bärbel & Jürgen' },
+        expectedRevision: 0,
+      },
+      dbClient,
+    );
+    expect(submitted.success).toBe(true);
+
+    const postSubmitDeleteRes = await deletePublicFileRoute(
+      new NextRequest(`http://localhost:3000/api/public/q/${token}/files/${uploadedId}`, {
+        method: 'DELETE',
+        headers: { 'x-forwarded-for': '198.51.210.10' },
+      }),
+      {
+        params: Promise.resolve({ token, fileId: uploadedId }),
+        client: dbClient,
+        storageDir: tempStorageDir,
+      },
+    );
+    expect(postSubmitDeleteRes.status).toBe(409);
+    const delBody = (await postSubmitDeleteRes.json()) as { code: string };
+    expect(delBody.code).toBe('ALREADY_COMPLETED');
+
+    const [stillExists] = await dbClient
+      .select()
+      .from(questionnaireFiles)
+      .where(eq(questionnaireFiles.id, uploadedId))
+      .limit(1);
+    expect(stillExists).toBeDefined();
   });
 });

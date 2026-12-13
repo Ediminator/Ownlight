@@ -176,6 +176,13 @@
       "when": 1797139631092,
       "tag": "0024_marvelous_grey_gargoyle",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797163063797,
+      "tag": "0025_cheerful_radioactive_man",
+      "breakpoints": true
     }
   ]
 }

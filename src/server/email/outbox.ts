@@ -119,3 +119,7 @@ export {
   enqueueContractEmail,
   enqueueContractSignedEmails,
 } from '@/server/contracts/email-templates';
+export {
+  enqueueQuestionnaireEmail,
+  enqueueQuestionnaireSubmittedEmails,
+} from '@/server/questionnaires/email-templates';

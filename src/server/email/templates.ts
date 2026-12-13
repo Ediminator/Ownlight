@@ -68,3 +68,4 @@ export * from './templates/proposal-sent';
 export * from './templates/proposal-accepted-client';
 export * from './templates/proposal-accepted-owner';
 export * from '@/server/contracts/email-templates';
+export * from '@/server/questionnaires/email-templates';

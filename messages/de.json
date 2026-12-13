@@ -2321,6 +2321,65 @@
         "linkTextCountersignNeeded": "Vertrag im Studio-Arbeitsbereich prüfen und gegenzeichnen: {url}",
         "footer": "Dies ist eine automatisierte Benachrichtigung."
       }
+    },
+    "questionnaire": {
+      "sent": {
+        "subject": "Fragebogen bereit: {title} — {studioName}",
+        "greeting": "Hallo {clientName},",
+        "intro": "{studioName} hat einen Fragebogen für Sie vorbereitet, damit wir alle Details optimal planen können.",
+        "questionnaireLabel": "Fragebogen",
+        "questionnaireTitle": "Fragebogen: {title}",
+        "projectLabel": "Projekt: {projectTitle}",
+        "dueAt": "Gewünscht bis: {date}",
+        "validUntil": "Link gültig bis: {date}",
+        "buttonText": "Fragebogen öffnen",
+        "linkText": "Öffnen Sie folgenden Link, um Ihren Fragebogen auszufüllen: {url}",
+        "contactInfo": "Bei Fragen wenden Sie sich bitte an {studioName}.",
+        "footer": "Dies ist eine automatisierte Benachrichtigung."
+      },
+      "reminder": {
+        "subject": "Erinnerung: Bitte Fragebogen ausfüllen — {title}",
+        "greeting": "Hallo {clientName},",
+        "intro": "Dies ist eine freundliche Erinnerung von {studioName}, dass Ihr Fragebogen noch auf Ihre Angaben wartet.",
+        "questionnaireLabel": "Fragebogen",
+        "questionnaireTitle": "Fragebogen: {title}",
+        "projectLabel": "Projekt: {projectTitle}",
+        "dueAt": "Gewünscht bis: {date}",
+        "validUntil": "Link gültig bis: {date}",
+        "buttonText": "Fragebogen fortsetzen",
+        "linkText": "Öffnen Sie folgenden Link, um Ihren Fragebogen fortzusetzen: {url}",
+        "portalLinkText": "Bitte verwenden Sie den persönlichen Link aus Ihrer ursprünglichen Einladung oder besuchen Sie {url}, um das Studio zu kontaktieren.",
+        "contactInfo": "Bei Fragen oder falls Sie mehr Zeit benötigen, wenden Sie sich bitte an {studioName}.",
+        "footer": "Dies ist eine automatisierte Benachrichtigung."
+      },
+      "submittedClient": {
+        "subject": "Fragebogen erhalten: {title}",
+        "greeting": "Hallo {clientName},",
+        "intro": "Vielen Dank! {studioName} hat Ihren ausgefüllten Fragebogen erhalten.",
+        "questionnaireLabel": "Fragebogen",
+        "questionnaireTitle": "Fragebogen: {title}",
+        "projectLabel": "Projekt: {projectTitle}",
+        "submittedAt": "Eingereicht am: {date}",
+        "buttonText": "Zusammenfassung ansehen",
+        "linkText": "Den Status Ihres eingereichten Fragebogens können Sie hier ansehen: {url}",
+        "portalLinkText": "Sie können {studioName} unter {url} kontaktieren, falls Änderungen nötig sind.",
+        "confirmationNotice": "Ihre Antworten wurden sicher gespeichert. Bitte kontaktieren Sie das Studio, falls Änderungen erforderlich sind.",
+        "contactInfo": "Bei Fragen wenden Sie sich bitte an {studioName}.",
+        "footer": "Dies ist eine automatisierte Benachrichtigung."
+      },
+      "submittedOwner": {
+        "subject": "Fragebogen eingereicht: {title}",
+        "greeting": "Hallo {studioName},",
+        "intro": "{clientName} hat den Fragebogen „{title}“ eingereicht.",
+        "questionnaireLabel": "Fragebogen",
+        "questionnaireTitle": "Fragebogen: {title}",
+        "projectLabel": "Projekt: {projectTitle}",
+        "clientLabel": "Kunde: {clientName}",
+        "submittedAt": "Eingereicht am: {date}",
+        "buttonText": "Antworten im Studio ansehen",
+        "linkText": "Eingereichte Antworten im Studio-Arbeitsbereich ansehen: {url}",
+        "footer": "Dies ist eine automatisierte Benachrichtigung."
+      }
     }
   },
   "calendar": {

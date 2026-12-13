@@ -2321,6 +2321,65 @@
         "linkTextCountersignNeeded": "Review and countersign this contract in your studio workspace: {url}",
         "footer": "This is an automated transactional notification."
       }
+    },
+    "questionnaire": {
+      "sent": {
+        "subject": "Questionnaire Ready: {title} — {studioName}",
+        "greeting": "Hello {clientName},",
+        "intro": "{studioName} has prepared a questionnaire so we can plan every detail smoothly with you.",
+        "questionnaireLabel": "Questionnaire",
+        "questionnaireTitle": "Questionnaire: {title}",
+        "projectLabel": "Project: {projectTitle}",
+        "dueAt": "Requested by: {date}",
+        "validUntil": "Link valid until: {date}",
+        "buttonText": "Open Questionnaire",
+        "linkText": "Open this link to fill out your questionnaire: {url}",
+        "contactInfo": "If you have any questions, please contact {studioName}.",
+        "footer": "This is an automated transactional notification."
+      },
+      "reminder": {
+        "subject": "Reminder: Please Complete Questionnaire — {title}",
+        "greeting": "Hello {clientName},",
+        "intro": "This is a friendly reminder from {studioName} that your questionnaire is awaiting your response.",
+        "questionnaireLabel": "Questionnaire",
+        "questionnaireTitle": "Questionnaire: {title}",
+        "projectLabel": "Project: {projectTitle}",
+        "dueAt": "Requested by: {date}",
+        "validUntil": "Link valid until: {date}",
+        "buttonText": "Continue Questionnaire",
+        "linkText": "Open this link to continue your questionnaire: {url}",
+        "portalLinkText": "Please use the personal link from your original invitation, or visit {url} to contact the studio.",
+        "contactInfo": "If you have any questions or need more time, please contact {studioName}.",
+        "footer": "This is an automated transactional notification."
+      },
+      "submittedClient": {
+        "subject": "Questionnaire Received: {title}",
+        "greeting": "Hello {clientName},",
+        "intro": "Thank you! {studioName} has received your completed questionnaire.",
+        "questionnaireLabel": "Questionnaire",
+        "questionnaireTitle": "Questionnaire: {title}",
+        "projectLabel": "Project: {projectTitle}",
+        "submittedAt": "Submitted on: {date}",
+        "buttonText": "View Submitted Summary",
+        "linkText": "You can review your submitted questionnaire status here: {url}",
+        "portalLinkText": "You can contact {studioName} at {url} if you need to request any updates.",
+        "confirmationNotice": "Your responses have been saved securely. Please contact the studio if you need to make changes.",
+        "contactInfo": "If you have any questions, please contact {studioName}.",
+        "footer": "This is an automated transactional notification."
+      },
+      "submittedOwner": {
+        "subject": "Questionnaire Submitted: {title}",
+        "greeting": "Hello {studioName},",
+        "intro": "{clientName} has submitted the questionnaire \"{title}\".",
+        "questionnaireLabel": "Questionnaire",
+        "questionnaireTitle": "Questionnaire: {title}",
+        "projectLabel": "Project: {projectTitle}",
+        "clientLabel": "Client: {clientName}",
+        "submittedAt": "Submitted on: {date}",
+        "buttonText": "View Responses in Studio",
+        "linkText": "Review the submitted responses in your studio workspace: {url}",
+        "footer": "This is an automated transactional notification."
+      }
     }
   },
   "calendar": {

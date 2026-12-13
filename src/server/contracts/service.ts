@@ -1339,7 +1339,7 @@ export async function signContractByToken(
       await enqueueContractEmail({
         contractId: updated.id,
         kind: 'contract_signed_owner',
-        payload: null,
+        payload: { countersignaturePending: true },
         tx,
       });
 

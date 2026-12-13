@@ -59,6 +59,7 @@ import {
   voidContractAction,
 } from '@/server/contracts/actions';
 import { getContractByTokenHash } from '@/server/contracts/repo';
+import { signContractByToken } from '@/server/contracts/service';
 import { hashContractToken, resetEphemeralTestOutboxKeyForTests } from '@/server/contracts/token';
 import { readContractPdf } from '@/server/contracts/storage';
 import { processEmailOutboxBatch } from '@/server/email/outbox-processor';
@@ -1433,6 +1434,106 @@ describe('TASK-0068: Contracts Email Outbox, Templates, Delivery & Management Ac
         transporter: testTransporter,
       });
       expect(redactedRes.suppressedCount).toBe(1);
+    });
+
+    it('AC-2: explicit mode enqueues { countersignaturePending: true } with zero PII, dispatches countersign-required email while signed_by_client, and suppresses stale pending row once countersigned', async () => {
+      const draft = await saveContractDraftAction(
+        {
+          projectId: testProjectId,
+          templateId: testTemplateId,
+          title: 'Explicit Countersign Outbox Test',
+          locale: 'en',
+        },
+        dbClient,
+      );
+      if (!draft.success) throw new Error('Draft failed');
+
+      const sent = await sendContractAction(
+        { contractId: draft.data.id, validityDays: 14 },
+        dbClient,
+      );
+      if (!sent.success) throw new Error('Send failed');
+
+      // Drain initial contract_sent row
+      const sentMails: { to: { address: string }; subject: string; text: string; html?: string }[] =
+        [];
+      const testTransporter = nodemailer.createTransport({ streamTransport: true, buffer: true });
+      vi.spyOn(testTransporter, 'sendMail').mockImplementation((opts) => {
+        sentMails.push(opts as never);
+        return Promise.resolve({ messageId: 'msg-explicit-1' }) as never;
+      });
+      await processEmailOutboxBatch({ dbClient, transporter: testTransporter });
+      sentMails.length = 0;
+
+      // Client signs in explicit mode -> status = 'signed_by_client', enqueues contract_signed_owner with { countersignaturePending: true }
+      const signResult = await signContractByToken(
+        {
+          token: sent.data.token,
+          signerName: 'Sophia Loren',
+          signerEmail: 'sophia@example.com',
+          signatureType: 'typed',
+          signatureData: 'Sophia Loren',
+          consentConfirmed: true,
+        },
+        { clientIp: '198.51.100.42', userAgent: 'Vitest/1.0' },
+        dbClient,
+      );
+      expect(signResult.success).toBe(true);
+
+      const pendingOutboxRows = await dbClient
+        .select()
+        .from(emailOutbox)
+        .where(eq(emailOutbox.contractId, draft.data.id));
+      expect(pendingOutboxRows).toHaveLength(1);
+      expect(pendingOutboxRows[0]?.kind).toBe('contract_signed_owner');
+      expect(pendingOutboxRows[0]?.recipient).toBeNull();
+      expect(pendingOutboxRows[0]?.payload).toEqual({ countersignaturePending: true });
+
+      // Case A: worker runs while still signed_by_client -> dispatches countersignature-required email with deep link
+      const pendingBatch = await processEmailOutboxBatch({
+        dbClient,
+        transporter: testTransporter,
+      });
+      expect(pendingBatch.sentCount).toBe(1);
+      expect(pendingBatch.suppressedCount).toBe(0);
+      expect(sentMails).toHaveLength(1);
+      expect(sentMails[0]?.subject).toContain('Client Signed — Countersignature Required');
+      expect(sentMails[0]?.text).toContain(
+        `https://studio.example.org/projects/${testProjectId}/contracts/${draft.data.id}`,
+      );
+
+      // Case B: simulate race where another explicit pending item exists and owner countersigns before worker runs
+      sentMails.length = 0;
+      await dbClient.insert(emailOutbox).values({
+        id: generateUuidV7(),
+        kind: 'contract_signed_owner',
+        contractId: draft.data.id,
+        recipient: null,
+        payload: { countersignaturePending: true },
+      });
+
+      const countersigned = await countersignContractAction(
+        { contractId: draft.data.id },
+        dbClient,
+      );
+      expect(countersigned.success).toBe(true);
+
+      const raceBatch = await processEmailOutboxBatch({ dbClient, transporter: testTransporter });
+      // Stale countersignaturePending item is suppressed (1), while countersignContractAction's client + owner fully-executed emails are sent (2)
+      expect(raceBatch.suppressedCount).toBe(1);
+      expect(raceBatch.sentCount).toBe(2);
+
+      const ownerMails = sentMails.filter((m) => m.to.address === 'owner@example.org');
+      expect(ownerMails).toHaveLength(1);
+      expect(ownerMails[0]?.subject).toContain('Contract Fully Executed');
+      expect(ownerMails[0]?.subject).not.toContain('Countersignature Required');
+
+      // Outbox is completely drained (stale item deleted)
+      const remainingOutbox = await dbClient
+        .select()
+        .from(emailOutbox)
+        .where(eq(emailOutbox.contractId, draft.data.id));
+      expect(remainingOutbox).toHaveLength(0);
     });
   });
 });

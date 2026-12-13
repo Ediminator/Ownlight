@@ -120,6 +120,15 @@ test.describe.serial('TASK-0070: Public Cookieless Client Signing Page E2E', () 
       'Editorial Portrait Agreement',
     );
     await expect(
+      page.locator('[data-testid="contract-clauses-body"] strong', { hasText: 'Solstice Studio' }),
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-testid="contract-clauses-body"] strong', { hasText: 'Session' }),
+    ).toBeVisible();
+    await expect(page.locator('[data-testid="contract-clauses-body"]')).not.toContainText(
+      '**Solstice Studio**',
+    );
+    await expect(
       page.locator('[data-testid="contract-pricing-deliverables-section"]'),
     ).toContainText('Editorial Portrait Package');
     await expect(page.locator('[data-testid="contract-summary-total"]')).toContainText('1,500.00');

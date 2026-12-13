@@ -241,6 +241,40 @@ test.describe.serial('TASK-0069: Contract Composer Project Workspace UI E2E', ()
       expect(resetBox.width).toBeGreaterThanOrEqual(24);
     }
 
+    // AC-3: Safe **bold** spans render as <strong> in live preview & client preview without XSS
+    let alertTriggered = false;
+    page.on('dialog', (d) => {
+      alertTriggered = true;
+      void d.dismiss();
+    });
+    const clausesEditor = page.locator('[data-testid="contract-clauses-editor"]');
+    const originalClauses = await clausesEditor.inputValue();
+    await clausesEditor.fill(
+      '# **Wedding** Agreement\n\nBetween **Lumière Photo & Film Studio** and **{{client.name}}**.\n- **Project**: {{project.title}}\n<script>alert(1)</script>',
+    );
+    const livePreview = page.locator('[data-testid="live-agreement-preview"]');
+    await expect(
+      livePreview.locator('strong', { hasText: 'Lumière Photo & Film Studio' }),
+    ).toBeVisible();
+    await expect(livePreview.locator('strong', { hasText: 'Project' })).toBeVisible();
+    await expect(livePreview).not.toContainText('**Project**');
+    await expect(livePreview).toContainText('<script>alert(1)</script>');
+
+    await page.locator('[data-testid="preview-as-client-btn"]').click();
+    const boldPreviewModal = page.locator('[data-testid="client-preview-modal"]');
+    await waitForDialogReady(boldPreviewModal);
+    const clientPreviewBody = page.locator('[data-testid="client-preview-body"]');
+    await expect(
+      clientPreviewBody.locator('strong', { hasText: 'Lumière Photo & Film Studio' }),
+    ).toBeVisible();
+    await expect(clientPreviewBody).not.toContainText('**Project**');
+    await expect(clientPreviewBody).toContainText('<script>alert(1)</script>');
+    expect(alertTriggered).toBe(false);
+    await page.locator('[data-testid="close-client-preview-btn"]').click();
+    await expect(boldPreviewModal).not.toBeVisible();
+
+    await clausesEditor.fill(originalClauses);
+
     // AC-4: Save Draft -> redirects to /projects/[id]/contracts/[contractId] keeping Draft status
     await page.locator('[data-testid="save-draft-btn"]').click();
     await expect(page).toHaveURL(

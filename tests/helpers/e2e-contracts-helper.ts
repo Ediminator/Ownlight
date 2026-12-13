@@ -148,7 +148,7 @@ export async function seedAllE2eContracts(pglite: PGlite): Promise<void> {
         title: 'Editorial Portrait Contract',
         locale: 'en',
         status: 'sent',
-        body: '# Editorial Portrait Agreement\n\nThis agreement governs photography services between Solstice Studio and the Client.\n\n## Deliverables\n- 4 hours studio session\n- 60 retouched digital photographs\n\n## Terms\nAll terms apply per studio policy.',
+        body: '# Editorial Portrait Agreement\n\nThis agreement governs photography services between **Solstice Studio** and the Client.\n\n## Deliverables\n- **Session**: 4 hours studio session\n- 60 retouched digital photographs\n\n## Terms\nAll terms apply per studio policy.',
         snapshot: {
           'package.name': 'Editorial Portrait Package',
           'package.deliverables': '• 4 hours studio session\n• 60 retouched photographs',

@@ -250,6 +250,34 @@ describe('TASK-0068: Contract Email Templates & Reminder Rate-Limit Unit Tests (
         'href="https://app.example.org/projects/01920000-0000-7000-8000-000000000099"',
       );
 
+      const countersignEn = renderContractSignedOwnerEmail({
+        contract: {
+          id: '01920000-0000-7000-8000-000000000010',
+          projectId: '01920000-0000-7000-8000-000000000098',
+          contractNumber: 'CTR-2026-0010',
+          title: 'Wedding Contract\r\nBcc: evil@example.com',
+          status: 'signed_by_client',
+        },
+        countersignaturePending: true,
+        clientName: '<script>alert(1)</script>',
+        studioName: 'Lumiere Studio',
+        locale: 'en',
+        baseUrl: 'https://app.example.org',
+      });
+
+      expect(countersignEn.subject).toContain('Client Signed — Countersignature Required');
+      expect(countersignEn.subject).not.toContain('\r');
+      expect(countersignEn.subject).not.toContain('\n');
+      expect(countersignEn.text).toContain('Client Signed — Countersignature Required');
+      expect(countersignEn.text).toContain(
+        'https://app.example.org/projects/01920000-0000-7000-8000-000000000098/contracts/01920000-0000-7000-8000-000000000010',
+      );
+      expect(countersignEn.html).toContain(
+        'href="https://app.example.org/projects/01920000-0000-7000-8000-000000000098/contracts/01920000-0000-7000-8000-000000000010"',
+      );
+      expect(countersignEn.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+      expect(countersignEn.html).not.toContain('<script>');
+
       const countersignDe = renderContractSignedOwnerEmail({
         contract: {
           id: '01920000-0000-7000-8000-000000000010',
@@ -264,12 +292,60 @@ describe('TASK-0068: Contract Email Templates & Reminder Rate-Limit Unit Tests (
         baseUrl: 'https://app.example.de',
       });
 
-      expect(countersignDe.subject).toBe(
-        'Aktion erforderlich: Vertrag CTR-2026-0010 gegenzeichnen — Hochzeitsvertrag',
+      expect(countersignDe.subject).toContain(
+        'Von Kund:in unterzeichnet — Gegenzeichnung erforderlich',
       );
-      expect(countersignDe.text).toContain('Ihre Gegenzeichnung ist erforderlich');
-      expect(countersignDe.html).toContain('Projekt ansehen');
+      expect(countersignDe.text).toContain(
+        'Von Kund:in unterzeichnet — Gegenzeichnung erforderlich',
+      );
+      expect(countersignDe.text).toContain(
+        'https://app.example.de/projects/01920000-0000-7000-8000-000000000098/contracts/01920000-0000-7000-8000-000000000010',
+      );
+      expect(countersignDe.html).toContain(
+        'href="https://app.example.de/projects/01920000-0000-7000-8000-000000000098/contracts/01920000-0000-7000-8000-000000000010"',
+      );
+
+      // Explicit countersignaturePending: false keeps Contract Fully Executed wording in EN & DE
+      const signedDe = renderContractSignedOwnerEmail({
+        contract: {
+          id: '01920000-0000-7000-8000-000000000011',
+          projectId: '01920000-0000-7000-8000-000000000098',
+          contractNumber: 'CTR-2026-0011',
+          title: 'Hochzeitsvertrag',
+          status: 'signed',
+        },
+        countersignaturePending: false,
+        clientName: 'Anna Schmidt',
+        studioName: 'Lichtwerk',
+        locale: 'de',
+        baseUrl: 'https://app.example.de',
+      });
+      expect(signedDe.subject).toContain('Vertrag vollständig unterzeichnet');
+      expect(signedDe.text).toContain(
+        'https://app.example.de/projects/01920000-0000-7000-8000-000000000098',
+      );
+      expect(signedDe.text).not.toContain('/contracts/01920000-0000-7000-8000-000000000011');
     });
+  });
+
+  it('AC-1: renders distinct countersignaturePending vs signed wording and direct contract link in en and de', () => {
+    const pendingByFlag = renderContractSignedOwnerEmail({
+      contract: {
+        id: '01920000-0000-7000-8000-000000000012',
+        projectId: '01920000-0000-7000-8000-000000000097',
+        contractNumber: 'CTR-2026-0012',
+        title: 'Studio Session',
+      },
+      countersignaturePending: true,
+      clientName: 'Liam',
+      studioName: 'Lumiere',
+      locale: 'en',
+      baseUrl: 'https://app.example.org',
+    });
+    expect(pendingByFlag.subject).toContain('Client Signed — Countersignature Required');
+    expect(pendingByFlag.html).toContain(
+      'https://app.example.org/projects/01920000-0000-7000-8000-000000000097/contracts/01920000-0000-7000-8000-000000000012',
+    );
   });
 
   describe('AC-5: checkContractReminderRateLimit', () => {

@@ -97,6 +97,11 @@ const INITIAL_EVENT_TYPES: TimelineEventTypeDefinition[] = [
     messageKey: 'clients.timeline.events.proposal_declined',
   },
   {
+    type: 'proposal.revoked',
+    dataKeys: ['proposal_id'],
+    messageKey: 'clients.timeline.events.proposal_revoked',
+  },
+  {
     type: 'contract.sent',
     dataKeys: ['contract_id', 'contract_number'],
     messageKey: 'clients.timeline.events.contract_sent',

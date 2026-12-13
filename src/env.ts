@@ -176,6 +176,17 @@ export function parseEmbedOrigins(raw: string | undefined | null, isProduction =
 }
 
 /**
+ * Normalizes empty or whitespace-only optional env var strings (such as `KEY=` in `.env`)
+ * to `undefined` before optional Zod validation runs.
+ */
+function emptyStringToUndefined(val: unknown): unknown {
+  if (typeof val === 'string' && val.trim() === '') {
+    return undefined;
+  }
+  return val;
+}
+
+/**
  * Server-only environment schema.
  * All sensitive keys and server configurations live here.
  */
@@ -196,39 +207,48 @@ export const serverSchema = z.object({
       });
     }
   }),
-  SETUP_TOKEN: z
-    .string()
-    .optional()
-    .superRefine((val, ctx) => {
-      if (val !== undefined && val !== '') {
-        try {
-          validateSecretStrength(val, 'SETUP_TOKEN');
-        } catch (err) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: err instanceof Error ? err.message : 'Invalid SETUP_TOKEN',
-          });
+  SETUP_TOKEN: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .string()
+      .optional()
+      .superRefine((val, ctx) => {
+        if (val !== undefined) {
+          try {
+            validateSecretStrength(val, 'SETUP_TOKEN');
+          } catch (err) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: err instanceof Error ? err.message : 'Invalid SETUP_TOKEN',
+            });
+          }
         }
-      }
-    }),
+      }),
+  ),
 
   DATABASE_URL: z
     .string({ required_error: 'DATABASE_URL is required.' })
     .regex(/^postgres(ql)?:\/\/.+/, {
       message: 'DATABASE_URL must be a valid PostgreSQL connection URL.',
     }),
-  MIGRATION_DATABASE_URL: z
-    .string()
-    .regex(/^postgres(ql)?:\/\/.+/, {
-      message: 'MIGRATION_DATABASE_URL must be a valid PostgreSQL connection URL.',
-    })
-    .optional(),
-  DATABASE_MIGRATOR_URL: z
-    .string()
-    .regex(/^postgres(ql)?:\/\/.+/, {
-      message: 'DATABASE_MIGRATOR_URL must be a valid PostgreSQL connection URL.',
-    })
-    .optional(),
+  MIGRATION_DATABASE_URL: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .string()
+      .regex(/^postgres(ql)?:\/\/.+/, {
+        message: 'MIGRATION_DATABASE_URL must be a valid PostgreSQL connection URL.',
+      })
+      .optional(),
+  ),
+  DATABASE_MIGRATOR_URL: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .string()
+      .regex(/^postgres(ql)?:\/\/.+/, {
+        message: 'DATABASE_MIGRATOR_URL must be a valid PostgreSQL connection URL.',
+      })
+      .optional(),
+  ),
   DB_MAX_CONNECTIONS: z.coerce.number().int().positive().default(10),
   DB_STATEMENT_TIMEOUT: z.coerce.number().int().positive().default(30),
   DB_SSL: z
@@ -274,12 +294,15 @@ export const serverSchema = z.object({
       .min(1, { message: 'LEAD_RETENTION_MONTHS must be an integer in the allowed range 1-36' })
       .max(36, { message: 'LEAD_RETENTION_MONTHS must be an integer in the allowed range 1-36' }),
   ),
-  DATABASE_RETENTION_URL: z
-    .string()
-    .regex(/^postgres(ql)?:\/\/.+/, {
-      message: 'DATABASE_RETENTION_URL must be a valid PostgreSQL connection URL.',
-    })
-    .optional(),
+  DATABASE_RETENTION_URL: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .string()
+      .regex(/^postgres(ql)?:\/\/.+/, {
+        message: 'DATABASE_RETENTION_URL must be a valid PostgreSQL connection URL.',
+      })
+      .optional(),
+  ),
 
   // Public inquiry forms embed origins allowlist (ADR-0015, TASK-0028)
   PUBLIC_FORMS_EMBED_ORIGINS: z
@@ -303,18 +326,18 @@ export const serverSchema = z.object({
   // Local dev credentials & ports (Docker Compose)
   POSTGRES_DB: z.string().default('ownlight_dev'),
   POSTGRES_USER: z.string().default('postgres'),
-  POSTGRES_PASSWORD: z.string().optional(),
+  POSTGRES_PASSWORD: z.preprocess(emptyStringToUndefined, z.string().optional()),
   POSTGRES_APP_USER: z.string().default('ownlight_app'),
-  POSTGRES_APP_PASSWORD: z.string().optional(),
+  POSTGRES_APP_PASSWORD: z.preprocess(emptyStringToUndefined, z.string().optional()),
   POSTGRES_MIGRATOR_USER: z.string().default('ownlight_migrator'),
-  POSTGRES_MIGRATOR_PASSWORD: z.string().optional(),
+  POSTGRES_MIGRATOR_PASSWORD: z.preprocess(emptyStringToUndefined, z.string().optional()),
   POSTGRES_PORT: z.coerce.number().int().default(5432),
 
   // Mailpit / SMTP
   SMTP_HOST: z.string().min(1).default('127.0.0.1'),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
-  SMTP_USER: z.string().optional(),
-  SMTP_PASSWORD: z.string().optional(),
+  SMTP_USER: z.preprocess(emptyStringToUndefined, z.string().optional()),
+  SMTP_PASSWORD: z.preprocess(emptyStringToUndefined, z.string().optional()),
   SMTP_FROM: z
     .string()
     .email({ message: 'SMTP_FROM must be a valid email address.' })
@@ -331,6 +354,7 @@ export const serverSchema = z.object({
   STORAGE_REGION: z.string().min(1).default('us-east-1'),
   STORAGE_ACCESS_KEY: z
     .string({ required_error: 'STORAGE_ACCESS_KEY is required.' })
+    .trim()
     .min(1, { message: 'STORAGE_ACCESS_KEY cannot be empty.' }),
   STORAGE_SECRET_KEY: z
     .string({ required_error: 'STORAGE_SECRET_KEY is required.' })
@@ -354,43 +378,46 @@ export const serverSchema = z.object({
   MINIO_CONSOLE_PORT: z.coerce.number().int().default(9001),
 
   // Credential vault & external integrations (ADR-0014)
-  ENCRYPTION_KEY: z
-    .string()
-    .optional()
-    .superRefine((val, ctx) => {
-      if (val !== undefined && val !== '') {
-        try {
-          validateSecretStrength(val, 'ENCRYPTION_KEY');
-        } catch (err) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message: err instanceof Error ? err.message : 'Invalid ENCRYPTION_KEY',
-          });
-          return;
-        }
-
-        const isHex = /^[0-9a-fA-F]{64}$/.test(val);
-        const isBase64 = /^[A-Za-z0-9+/]{43}=$/.test(val) || /^[A-Za-z0-9+/]{44}$/.test(val);
-        let base64Bytes = 0;
-        if (isBase64) {
+  ENCRYPTION_KEY: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .string()
+      .optional()
+      .superRefine((val, ctx) => {
+        if (val !== undefined) {
           try {
-            base64Bytes = Buffer.from(val, 'base64').byteLength;
-          } catch {
-            base64Bytes = 0;
+            validateSecretStrength(val, 'ENCRYPTION_KEY');
+          } catch (err) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: err instanceof Error ? err.message : 'Invalid ENCRYPTION_KEY',
+            });
+            return;
+          }
+
+          const isHex = /^[0-9a-fA-F]{64}$/.test(val);
+          const isBase64 = /^[A-Za-z0-9+/]{43}=$/.test(val) || /^[A-Za-z0-9+/]{44}$/.test(val);
+          let base64Bytes = 0;
+          if (isBase64) {
+            try {
+              base64Bytes = Buffer.from(val, 'base64').byteLength;
+            } catch {
+              base64Bytes = 0;
+            }
+          }
+
+          if (!isHex && (!isBase64 || base64Bytes !== 32)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message:
+                'ENCRYPTION_KEY must be a 32-byte secret encoded as 64 hex characters or 44 base64 characters.',
+            });
           }
         }
-
-        if (!isHex && (!isBase64 || base64Bytes !== 32)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            message:
-              'ENCRYPTION_KEY must be a 32-byte secret encoded as 64 hex characters or 44 base64 characters.',
-          });
-        }
-      }
-    }),
-  GOOGLE_OAUTH_CLIENT_ID: z.string().min(1).optional(),
-  GOOGLE_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
+      }),
+  ),
+  GOOGLE_OAUTH_CLIENT_ID: z.preprocess(emptyStringToUndefined, z.string().min(1).optional()),
+  GOOGLE_OAUTH_CLIENT_SECRET: z.preprocess(emptyStringToUndefined, z.string().min(1).optional()),
 });
 
 export type ServerEnv = z.infer<typeof serverSchema>;

@@ -382,9 +382,15 @@ test.describe
       const ownerPdfBytes = await ownerPdfRes.body();
       expect(ownerPdfBytes.subarray(0, 5).toString('ascii')).toBe('%PDF-');
 
-      // 8. Verify client relationship timeline records contract events
+      // 8. Verify client relationship timeline records proposal & contract events (AC-4)
       await page.goto(`/en/clients/${createdClientId}`);
       await expect(page.locator('[data-testid="client-timeline-section"]')).toBeVisible();
+      await expect(page.locator('[data-event-type="proposal.sent"]').first()).toContainText(
+        'Proposal sent',
+      );
+      await expect(page.locator('[data-event-type="proposal.accepted"]').first()).toContainText(
+        'Proposal accepted',
+      );
       await expect(page.locator('[data-event-type="contract.sent"]').first()).toContainText(
         'Contract sent',
       );
@@ -623,9 +629,15 @@ test.describe
         page.locator(`[data-testid="contract-download-pdf-btn-${activeContractId}"]`),
       ).toBeVisible();
 
-      // 7. Verify German timeline events on /de/clients/[id]
+      // 7. Verify German timeline events on /de/clients/[id] (AC-4)
       await page.goto(`/de/clients/${createdClientId}`);
       await expect(page.locator('[data-testid="client-timeline-section"]')).toBeVisible();
+      await expect(page.locator('[data-event-type="proposal.sent"]').first()).toContainText(
+        'Angebot gesendet',
+      );
+      await expect(page.locator('[data-event-type="proposal.accepted"]').first()).toContainText(
+        'Angebot angenommen',
+      );
       await expect(page.locator('[data-event-type="contract.sent"]').first()).toContainText(
         'Vertrag gesendet',
       );

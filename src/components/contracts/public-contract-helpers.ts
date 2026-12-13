@@ -125,6 +125,70 @@ export function formatContractDate(
   }
 }
 
+export interface InlineBoldSegment {
+  text: string;
+  bold: boolean;
+}
+
+/**
+ * Parses single-line `**bold**` spans into safe text/bold segments without raw HTML parsing.
+ * Unclosed `**` markers, empty `****` spans, and multi-line `**...\n...**` spans stay literal.
+ */
+export function parseInlineBoldSegments(text: string): InlineBoldSegment[] {
+  if (!text) {
+    return [];
+  }
+
+  const segments: InlineBoldSegment[] = [];
+  const pushPlain = (chunk: string) => {
+    if (!chunk) return;
+    const prev = segments[segments.length - 1];
+    if (prev && !prev.bold) {
+      prev.text += chunk;
+    } else {
+      segments.push({ text: chunk, bold: false });
+    }
+  };
+
+  const lines = text.split('\n');
+  for (let lineIdx = 0; lineIdx < lines.length; lineIdx += 1) {
+    if (lineIdx > 0) {
+      pushPlain('\n');
+    }
+    const line = lines[lineIdx] ?? '';
+    let cursor = 0;
+
+    while (cursor < line.length) {
+      const openIdx = line.indexOf('**', cursor);
+      if (openIdx === -1) {
+        pushPlain(line.slice(cursor));
+        break;
+      }
+
+      const contentStart = openIdx + 2;
+      const closeIdx = line.indexOf('**', contentStart);
+      if (closeIdx === -1) {
+        pushPlain(line.slice(cursor));
+        break;
+      }
+
+      if (closeIdx === contentStart) {
+        pushPlain(line.slice(cursor, closeIdx + 2));
+        cursor = closeIdx + 2;
+        continue;
+      }
+
+      if (openIdx > cursor) {
+        pushPlain(line.slice(cursor, openIdx));
+      }
+      segments.push({ text: line.slice(contentStart, closeIdx), bold: true });
+      cursor = closeIdx + 2;
+    }
+  }
+
+  return segments;
+}
+
 /**
  * Parses snapshotted contract text into safe React-renderable blocks without raw HTML injection.
  */

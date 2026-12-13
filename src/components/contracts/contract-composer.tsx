@@ -57,6 +57,7 @@ import {
 } from './contract-composer-helpers';
 import { SendContractModal } from './send-contract-modal';
 import { StudioCountersignModal } from './studio-countersign-modal';
+import { ContractFormattedBody } from './contract-formatted-body';
 
 const PROJECT_TYPE_OPTIONS = [
   'wedding',
@@ -212,9 +213,9 @@ export function ClientPreviewDialog({
 
           <div
             data-testid="client-preview-body"
-            className="rounded-lg border border-border bg-background p-4 text-sm leading-relaxed text-foreground whitespace-pre-wrap"
+            className="rounded-lg border border-border bg-background p-4 text-sm leading-relaxed text-foreground"
           >
-            {renderedText}
+            <ContractFormattedBody text={renderedText} />
           </div>
 
           <div className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
@@ -845,9 +846,13 @@ export function ContractComposer({
 
               <div
                 data-testid="live-agreement-preview"
-                className="rounded-lg border border-border bg-muted/20 p-4 text-xs leading-relaxed text-foreground whitespace-pre-wrap max-h-[360px] overflow-y-auto font-sans"
+                className="rounded-lg border border-border bg-muted/20 p-4 text-xs leading-relaxed text-foreground max-h-[360px] overflow-y-auto font-sans"
               >
-                {livePreview.renderedText || t('clauseEditor.placeholder')}
+                {livePreview.renderedText ? (
+                  <ContractFormattedBody text={livePreview.renderedText} compact />
+                ) : (
+                  <p className="text-muted-foreground">{t('clauseEditor.placeholder')}</p>
+                )}
               </div>
             </div>
           </div>

@@ -20,6 +20,9 @@ import {
   ArrowRightCircle,
   CheckCircle2,
   FileSignature,
+  Send,
+  XCircle,
+  Ban,
 } from 'lucide-react';
 import type { ResolvedTimelineItem } from '@/server/timeline/repo';
 import { formatDateTime } from '@/lib/formatters';
@@ -359,8 +362,17 @@ export function ClientTimeline({
                       {event.type === 'project.stage_changed' && (
                         <ArrowRightCircle className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                       )}
+                      {event.type === 'proposal.sent' && (
+                        <Send className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                      )}
                       {event.type === 'proposal.accepted' && (
                         <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                      )}
+                      {event.type === 'proposal.declined' && (
+                        <XCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+                      )}
+                      {event.type === 'proposal.revoked' && (
+                        <Ban className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                       )}
                       {event.type === 'contract.sent' && (
                         <FileSignature className="h-4 w-4 text-blue-600 dark:text-blue-400" />
@@ -379,8 +391,15 @@ export function ClientTimeline({
 
                     <div className="space-y-1 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
+                        {event.type === 'proposal.sent' && <span>{t('events.proposal_sent')}</span>}
                         {event.type === 'proposal.accepted' && (
                           <span>{t('events.proposal_accepted')}</span>
+                        )}
+                        {event.type === 'proposal.declined' && (
+                          <span>{t('events.proposal_declined')}</span>
+                        )}
+                        {event.type === 'proposal.revoked' && (
+                          <span>{t('events.proposal_revoked')}</span>
                         )}
                         {event.type === 'contract.sent' && <span>{t('events.contract_sent')}</span>}
                         {event.type === 'contract.signed_by_client' && (

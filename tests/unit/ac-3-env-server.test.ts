@@ -291,4 +291,70 @@ describe('AC-3: Server environment validation and secret strength enforcement', 
     };
     expect(validateServerEnv(inputWithSslFalse).DB_SSL).toBe(false);
   });
+
+  it('AC-5: normalizes empty and whitespace-only optional env vars to undefined while rejecting empty/missing required secrets', () => {
+    const withEmptyOptionals = validateServerEnv({
+      ...validServerEnvInput,
+      GOOGLE_OAUTH_CLIENT_ID: '',
+      GOOGLE_OAUTH_CLIENT_SECRET: '   ',
+      ENCRYPTION_KEY: '',
+      SETUP_TOKEN: '  \t ',
+      MIGRATION_DATABASE_URL: '',
+      DATABASE_MIGRATOR_URL: '   ',
+      DATABASE_RETENTION_URL: '',
+      SMTP_USER: '',
+      SMTP_PASSWORD: '   ',
+      POSTGRES_PASSWORD: '',
+      POSTGRES_APP_PASSWORD: '  ',
+      POSTGRES_MIGRATOR_PASSWORD: '',
+    });
+
+    expect(withEmptyOptionals.GOOGLE_OAUTH_CLIENT_ID).toBeUndefined();
+    expect(withEmptyOptionals.GOOGLE_OAUTH_CLIENT_SECRET).toBeUndefined();
+    expect(withEmptyOptionals.ENCRYPTION_KEY).toBeUndefined();
+    expect(withEmptyOptionals.SETUP_TOKEN).toBeUndefined();
+    expect(withEmptyOptionals.MIGRATION_DATABASE_URL).toBeUndefined();
+    expect(withEmptyOptionals.DATABASE_MIGRATOR_URL).toBeUndefined();
+    expect(withEmptyOptionals.DATABASE_RETENTION_URL).toBeUndefined();
+    expect(withEmptyOptionals.SMTP_USER).toBeUndefined();
+    expect(withEmptyOptionals.SMTP_PASSWORD).toBeUndefined();
+    expect(withEmptyOptionals.POSTGRES_PASSWORD).toBeUndefined();
+    expect(withEmptyOptionals.POSTGRES_APP_PASSWORD).toBeUndefined();
+    expect(withEmptyOptionals.POSTGRES_MIGRATOR_PASSWORD).toBeUndefined();
+
+    // Required secrets and URLs remain strictly fail-closed on empty/whitespace/weak values
+    for (const requiredKey of [
+      'AUTH_SECRET',
+      'AUTH_URL',
+      'DATABASE_URL',
+      'STORAGE_ACCESS_KEY',
+      'STORAGE_SECRET_KEY',
+    ] as const) {
+      const secretCanary = 'canary_should_not_leak_in_error';
+      const emptyVariant = {
+        ...validServerEnvInput,
+        [requiredKey]: '',
+      };
+      expect(() => validateServerEnv(emptyVariant)).toThrow(EnvValidationError);
+
+      const whitespaceVariant = {
+        ...validServerEnvInput,
+        [requiredKey]: '   ',
+      };
+      expect(() => validateServerEnv(whitespaceVariant)).toThrow(EnvValidationError);
+
+      if (requiredKey === 'AUTH_SECRET' || requiredKey === 'STORAGE_SECRET_KEY') {
+        try {
+          validateServerEnv({
+            ...validServerEnvInput,
+            [requiredKey]: `changeme_${secretCanary}`,
+          });
+          expect.unreachable(`Expected weak ${requiredKey} to throw`);
+        } catch (err) {
+          expect(err).toBeInstanceOf(EnvValidationError);
+          expect((err as EnvValidationError).message).not.toContain(secretCanary);
+        }
+      }
+    }
+  });
 });

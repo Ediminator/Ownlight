@@ -101,6 +101,71 @@ export const updateQuestionnaireTemplateSchema = z
 export type UpdateQuestionnaireTemplateInput = z.input<typeof updateQuestionnaireTemplateSchema>;
 export type UpdateQuestionnaireTemplateOutput = z.output<typeof updateQuestionnaireTemplateSchema>;
 
+export const updateQuestionnaireTemplateActionSchema = z
+  .object({
+    id: z.string().uuid('Template ID must be a valid UUID'),
+    name: z.string().trim().min(1).max(150).optional(),
+    slug: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .refine(
+        isValidKebabSlug,
+        'Slug must consist of lowercase alphanumeric words separated by single hyphens',
+      )
+      .optional(),
+    projectTypeKey: questionnaireProjectTypeKeySchema.nullable().optional(),
+    titleEn: z.string().trim().min(1).max(200).optional(),
+    titleDe: z.string().trim().min(1).max(200).optional(),
+    descriptionEn: z.string().max(2000).nullable().optional(),
+    descriptionDe: z.string().max(2000).nullable().optional(),
+    schemaJson: questionnaireFormSchema.optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strict();
+
+export type UpdateQuestionnaireTemplateActionInput = z.input<
+  typeof updateQuestionnaireTemplateActionSchema
+>;
+
+export const duplicateQuestionnaireTemplateActionSchema = z
+  .object({
+    id: z.string().uuid('Template ID must be a valid UUID'),
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Template name is required')
+      .max(150, 'Template name must not exceed 150 characters')
+      .optional(),
+    slug: z
+      .string()
+      .trim()
+      .min(1, 'Slug is required')
+      .max(100, 'Slug must not exceed 100 characters')
+      .refine(
+        isValidKebabSlug,
+        'Slug must consist of lowercase alphanumeric words separated by single hyphens',
+      )
+      .optional(),
+  })
+  .strict();
+
+export type DuplicateQuestionnaireTemplateActionInput = z.input<
+  typeof duplicateQuestionnaireTemplateActionSchema
+>;
+
+export const archiveQuestionnaireTemplateActionSchema = z
+  .object({
+    id: z.string().uuid('Template ID must be a valid UUID'),
+    isActive: z.boolean().default(false),
+  })
+  .strict();
+
+export type ArchiveQuestionnaireTemplateActionInput = z.input<
+  typeof archiveQuestionnaireTemplateActionSchema
+>;
+
 export const createQuestionnaireDraftSchema = z
   .object({
     projectId: z.string().uuid('Project ID must be a valid UUID'),

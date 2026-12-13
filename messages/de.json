@@ -1301,6 +1301,9 @@
         "contract_signed_by_client": "Vertrag von Kund:in unterzeichnet",
         "contract_countersigned": "Vertrag gegengezeichnet",
         "contract_voided": "Vertrag storniert",
+        "questionnaire_sent": "Fragebogen gesendet",
+        "questionnaire_submitted": "Fragebogen eingereicht",
+        "questionnaire_reopened": "Fragebogen wieder geöffnet",
         "deleted_item": "Gelöschter Eintrag"
       },
       "note": {

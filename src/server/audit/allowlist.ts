@@ -270,6 +270,68 @@ export const ACTION_METADATA_ALLOWLIST = new Map<string, readonly string[]>([
     'studio_settings.contract_updated',
     ['changed_fields', 'contract_countersignature_mode', 'studio_country_code'],
   ],
+  [
+    'questionnaire_template.created',
+    ['template_id', 'slug', 'project_type_key', 'version', 'is_active'],
+  ],
+  [
+    'questionnaire_template.updated',
+    ['template_id', 'slug', 'version', 'is_active', 'changed_fields'],
+  ],
+  ['questionnaire_template.deleted', ['template_id', 'slug']],
+  [
+    'questionnaire.created',
+    [
+      'questionnaire_id',
+      'project_id',
+      'client_id',
+      'template_id',
+      'template_version',
+      'locale',
+      'status',
+    ],
+  ],
+  [
+    'questionnaire.updated',
+    ['questionnaire_id', 'project_id', 'client_id', 'locale', 'status', 'changed_fields'],
+  ],
+  [
+    'questionnaire.sent',
+    ['questionnaire_id', 'project_id', 'client_id', 'locale', 'due_at', 'valid_until'],
+  ],
+  ['questionnaire.reminded', ['questionnaire_id', 'project_id', 'client_id', 'reminder_count']],
+  ['questionnaire.revoked', ['questionnaire_id', 'project_id', 'client_id', 'reason']],
+  [
+    'questionnaire.autosaved',
+    ['questionnaire_id', 'project_id', 'client_id', 'draft_revision', 'answered_field_count'],
+  ],
+  [
+    'questionnaire.submitted',
+    ['questionnaire_id', 'project_id', 'client_id', 'submission_count', 'answered_field_count'],
+  ],
+  ['questionnaire.reopened', ['questionnaire_id', 'project_id', 'client_id', 'status']],
+  [
+    'questionnaire.timeline_synced',
+    ['questionnaire_id', 'project_id', 'client_id', 'shoot_id', 'synced_item_count', 'sync_mode'],
+  ],
+  ['questionnaire.archived', ['questionnaire_id', 'project_id', 'client_id', 'token_revoked']],
+  [
+    'questionnaire.file_uploaded',
+    [
+      'questionnaire_id',
+      'project_id',
+      'client_id',
+      'file_id',
+      'field_id',
+      'mime_type',
+      'byte_size',
+      'exif_stripped',
+    ],
+  ],
+  [
+    'questionnaire.file_deleted',
+    ['questionnaire_id', 'project_id', 'client_id', 'file_id', 'field_id'],
+  ],
 ]);
 
 /**

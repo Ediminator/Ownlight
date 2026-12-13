@@ -1301,6 +1301,9 @@
         "contract_signed_by_client": "Contract signed by client",
         "contract_countersigned": "Contract countersigned",
         "contract_voided": "Contract voided",
+        "questionnaire_sent": "Questionnaire sent",
+        "questionnaire_submitted": "Questionnaire submitted",
+        "questionnaire_reopened": "Questionnaire reopened",
         "deleted_item": "Deleted item"
       },
       "note": {

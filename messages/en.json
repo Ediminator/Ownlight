@@ -3362,6 +3362,7 @@
         "labelEnLabel": "Question Label (EN)",
         "labelDeLabel": "Question Label (DE)",
         "requiredLabel": "Required",
+        "allowOtherLabel": "Allow \"Other\" free-text option",
         "maxLengthLabel": "Max Length",
         "optionsTitle": "Choice Options",
         "addOptionButton": "Add Option",

@@ -271,13 +271,16 @@ export function QuestionnaireResponseViewer({
         aria-label={t('breadcrumbLabel')}
         className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
       >
-        <Link href="/projects" className="hover:text-foreground underline-offset-4 hover:underline">
+        <Link
+          href="/projects"
+          className="inline-flex items-center min-h-[24px] hover:text-foreground underline-offset-4 hover:underline"
+        >
           {t('projectsLabel')}
         </Link>
         <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <Link
           href={`/projects/${project.id}`}
-          className="hover:text-foreground underline-offset-4 hover:underline truncate max-w-[200px]"
+          className="inline-flex items-center min-h-[24px] hover:text-foreground underline-offset-4 hover:underline truncate max-w-[200px]"
         >
           {project.title}
         </Link>

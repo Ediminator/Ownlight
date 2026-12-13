@@ -326,7 +326,7 @@ function ComposerFieldCard({ field, idx, totalFields, errors, controller, t }: F
           </div>
 
           {(field.type === 'single_choice' || field.type === 'multi_choice') && (
-            <div className="space-y-2 rounded-md border border-border bg-muted/20 p-3">
+            <div className="space-y-2.5 rounded-md border border-border bg-muted/20 p-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-foreground">
                   {t('fields.optionsTitle')}
@@ -343,57 +343,152 @@ function ComposerFieldCard({ field, idx, totalFields, errors, controller, t }: F
                   <span>{t('fields.addOptionButton')}</span>
                 </Button>
               </div>
-              <div className="space-y-2">
-                {field.options.map((opt, optIdx) => (
-                  <div
-                    key={`${prefix}-opt-${String(optIdx)}`}
-                    className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-center"
-                  >
-                    <input
-                      type="text"
-                      aria-label={t('fields.optionValueLabel')}
-                      data-index={idx}
-                      data-opt-index={optIdx}
-                      data-prop="value"
-                      value={opt.value}
-                      onChange={controller.handleOptionTextChange}
-                      className="w-full rounded border border-input bg-background px-2 py-1 text-xs font-mono text-foreground min-h-[32px]"
-                    />
-                    <input
-                      type="text"
-                      aria-label={t('fields.optionLabelEn')}
-                      data-index={idx}
-                      data-opt-index={optIdx}
-                      data-prop="label_en"
-                      value={opt.label_en}
-                      onChange={controller.handleOptionTextChange}
-                      className="w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[32px]"
-                    />
-                    <input
-                      type="text"
-                      aria-label={t('fields.optionLabelDe')}
-                      data-index={idx}
-                      data-opt-index={optIdx}
-                      data-prop="label_de"
-                      value={opt.label_de}
-                      onChange={controller.handleOptionTextChange}
-                      className="w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[32px]"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t('fields.removeOptionAria')}
-                      data-index={idx}
-                      data-opt-index={optIdx}
-                      onClick={controller.handleRemoveOption}
-                      disabled={field.options.length <= 1}
-                      className="h-8 w-8 text-red-600 dark:text-red-400"
+              {getErr(errors, `${prefix}.options`) && (
+                <p
+                  id={`${prefix}-options-error`}
+                  role="alert"
+                  className="text-xs text-red-600 dark:text-red-400"
+                >
+                  {getErr(errors, `${prefix}.options`)}
+                </p>
+              )}
+              <div>
+                <label className="inline-flex items-center gap-2 min-h-[28px] text-xs text-foreground cursor-pointer">
+                  <input
+                    id={`${prefix}-allow-other`}
+                    type="checkbox"
+                    data-testid={`composer-field-allow-other-${String(idx)}`}
+                    data-index={idx}
+                    data-prop="allowOther"
+                    checked={field.allowOther}
+                    onChange={controller.handleFieldCheckboxChange}
+                    className="h-4 w-4 rounded border-input text-primary"
+                  />
+                  <span>{t('fields.allowOtherLabel')}</span>
+                </label>
+              </div>
+              <div className="space-y-2.5">
+                {field.options.map((opt, optIdx) => {
+                  const optValErr = getErr(errors, `${prefix}.opt.${String(optIdx)}.value`);
+                  const optEnErr = getErr(errors, `${prefix}.opt.${String(optIdx)}.label_en`);
+                  const optDeErr = getErr(errors, `${prefix}.opt.${String(optIdx)}.label_de`);
+                  return (
+                    <div
+                      key={`${prefix}-opt-${String(optIdx)}`}
+                      className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-start"
                     >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                  </div>
-                ))}
+                      <div className="min-w-0">
+                        <label
+                          htmlFor={`${prefix}-opt-${String(optIdx)}-val`}
+                          className="block text-[11px] text-muted-foreground mb-0.5"
+                        >
+                          {t('fields.optionValueLabel')}
+                        </label>
+                        <input
+                          id={`${prefix}-opt-${String(optIdx)}-val`}
+                          type="text"
+                          data-testid={`composer-opt-val-${String(idx)}-${String(optIdx)}`}
+                          data-index={idx}
+                          data-opt-index={optIdx}
+                          data-prop="value"
+                          value={opt.value}
+                          onChange={controller.handleOptionTextChange}
+                          aria-invalid={Boolean(optValErr)}
+                          aria-describedby={
+                            optValErr ? `${prefix}-opt-${String(optIdx)}-val-error` : undefined
+                          }
+                          className="w-full rounded border border-input bg-background px-2 py-1 text-xs font-mono text-foreground min-h-[32px]"
+                        />
+                        {optValErr && (
+                          <p
+                            id={`${prefix}-opt-${String(optIdx)}-val-error`}
+                            role="alert"
+                            className="text-xs text-red-600 dark:text-red-400 mt-1"
+                          >
+                            {optValErr}
+                          </p>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <label
+                          htmlFor={`${prefix}-opt-${String(optIdx)}-en`}
+                          className="block text-[11px] text-muted-foreground mb-0.5"
+                        >
+                          {t('fields.optionLabelEn')}
+                        </label>
+                        <input
+                          id={`${prefix}-opt-${String(optIdx)}-en`}
+                          type="text"
+                          data-testid={`composer-opt-en-${String(idx)}-${String(optIdx)}`}
+                          data-index={idx}
+                          data-opt-index={optIdx}
+                          data-prop="label_en"
+                          value={opt.label_en}
+                          onChange={controller.handleOptionTextChange}
+                          aria-invalid={Boolean(optEnErr)}
+                          aria-describedby={
+                            optEnErr ? `${prefix}-opt-${String(optIdx)}-en-error` : undefined
+                          }
+                          className="w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[32px]"
+                        />
+                        {optEnErr && (
+                          <p
+                            id={`${prefix}-opt-${String(optIdx)}-en-error`}
+                            role="alert"
+                            className="text-xs text-red-600 dark:text-red-400 mt-1"
+                          >
+                            {optEnErr}
+                          </p>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <label
+                          htmlFor={`${prefix}-opt-${String(optIdx)}-de`}
+                          className="block text-[11px] text-muted-foreground mb-0.5"
+                        >
+                          {t('fields.optionLabelDe')}
+                        </label>
+                        <input
+                          id={`${prefix}-opt-${String(optIdx)}-de`}
+                          type="text"
+                          data-testid={`composer-opt-de-${String(idx)}-${String(optIdx)}`}
+                          data-index={idx}
+                          data-opt-index={optIdx}
+                          data-prop="label_de"
+                          value={opt.label_de}
+                          onChange={controller.handleOptionTextChange}
+                          aria-invalid={Boolean(optDeErr)}
+                          aria-describedby={
+                            optDeErr ? `${prefix}-opt-${String(optIdx)}-de-error` : undefined
+                          }
+                          className="w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[32px]"
+                        />
+                        {optDeErr && (
+                          <p
+                            id={`${prefix}-opt-${String(optIdx)}-de-error`}
+                            role="alert"
+                            className="text-xs text-red-600 dark:text-red-400 mt-1"
+                          >
+                            {optDeErr}
+                          </p>
+                        )}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t('fields.removeOptionAria')}
+                        data-index={idx}
+                        data-opt-index={optIdx}
+                        onClick={controller.handleRemoveOption}
+                        disabled={field.options.length <= 1}
+                        className="h-8 w-8 sm:mt-4 text-red-600 dark:text-red-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -434,12 +529,26 @@ function ComposerFieldCard({ field, idx, totalFields, errors, controller, t }: F
                     type="number"
                     min={0}
                     max={5}
+                    data-testid={`composer-min-items-${String(idx)}`}
                     data-index={idx}
                     data-prop="minItems"
                     value={field.minItems}
                     onChange={controller.handleFieldNumberChange}
+                    aria-invalid={Boolean(getErr(errors, `${prefix}.minItems`))}
+                    aria-describedby={
+                      getErr(errors, `${prefix}.minItems`) ? `${prefix}-min-items-error` : undefined
+                    }
                     className="w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[34px]"
                   />
+                  {getErr(errors, `${prefix}.minItems`) && (
+                    <p
+                      id={`${prefix}-min-items-error`}
+                      role="alert"
+                      className="text-xs text-red-600 dark:text-red-400 mt-1"
+                    >
+                      {getErr(errors, `${prefix}.minItems`)}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label
@@ -453,6 +562,7 @@ function ComposerFieldCard({ field, idx, totalFields, errors, controller, t }: F
                     type="number"
                     min={1}
                     max={50}
+                    data-testid={`composer-max-items-${String(idx)}`}
                     data-index={idx}
                     data-prop="maxItems"
                     value={field.maxItems}
@@ -478,83 +588,188 @@ function ComposerFieldCard({ field, idx, totalFields, errors, controller, t }: F
                   <span>{t('fields.addSubFieldButton')}</span>
                 </Button>
               </div>
-              <div className="space-y-2">
-                {field.subFields.map((sub, subIdx) => (
-                  <div
-                    key={`${prefix}-sub-${String(subIdx)}`}
-                    className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-center"
-                  >
-                    <input
-                      type="text"
-                      aria-label={t('fields.fieldIdLabel')}
-                      data-index={idx}
-                      data-sub-index={subIdx}
-                      data-prop="id"
-                      value={sub.id}
-                      onChange={controller.handleSubFieldTextChange}
-                      className="w-full rounded border border-input bg-background px-2 py-1 text-xs font-mono text-foreground min-h-[32px]"
-                    />
-                    <input
-                      type="text"
-                      aria-label={t('fields.labelEnLabel')}
-                      data-index={idx}
-                      data-sub-index={subIdx}
-                      data-prop="label_en"
-                      value={sub.label_en}
-                      onChange={controller.handleSubFieldTextChange}
-                      className="w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[32px]"
-                    />
-                    <input
-                      type="text"
-                      aria-label={t('fields.labelDeLabel')}
-                      data-index={idx}
-                      data-sub-index={subIdx}
-                      data-prop="label_de"
-                      value={sub.label_de}
-                      onChange={controller.handleSubFieldTextChange}
-                      className="w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[32px]"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t('fields.removeSubFieldAria')}
-                      data-index={idx}
-                      data-sub-index={subIdx}
-                      onClick={controller.handleRemoveSubField}
-                      disabled={field.subFields.length <= 1}
-                      className="h-8 w-8 text-red-600 dark:text-red-400"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                  </div>
-                ))}
+              {getErr(errors, `${prefix}.subFields`) && (
+                <p
+                  id={`${prefix}-subfields-error`}
+                  role="alert"
+                  className="text-xs text-red-600 dark:text-red-400"
+                >
+                  {getErr(errors, `${prefix}.subFields`)}
+                </p>
+              )}
+              <div className="space-y-2.5">
+                {field.subFields.map((sub, subIdx) => {
+                  const subPrefix = `${prefix}.sub.${String(subIdx)}`;
+                  const subIdErr = getErr(errors, `${subPrefix}.id`);
+                  const subEnErr = getErr(errors, `${subPrefix}.label_en`);
+                  const subDeErr = getErr(errors, `${subPrefix}.label_de`);
+                  const subOptErr = getErr(errors, `${subPrefix}.options`);
+                  return (
+                    <div key={`${prefix}-sub-${String(subIdx)}`} className="space-y-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-start">
+                        <div className="min-w-0">
+                          <label
+                            htmlFor={`${prefix}-sub-${String(subIdx)}-id`}
+                            className="block text-[11px] text-muted-foreground mb-0.5"
+                          >
+                            {t('fields.fieldIdLabel')}
+                          </label>
+                          <input
+                            id={`${prefix}-sub-${String(subIdx)}-id`}
+                            type="text"
+                            data-testid={`composer-sub-id-${String(idx)}-${String(subIdx)}`}
+                            data-index={idx}
+                            data-sub-index={subIdx}
+                            data-prop="id"
+                            value={sub.id}
+                            onChange={controller.handleSubFieldTextChange}
+                            aria-invalid={Boolean(subIdErr)}
+                            aria-describedby={subIdErr ? `${subPrefix}-id-error` : undefined}
+                            className="w-full rounded border border-input bg-background px-2 py-1 text-xs font-mono text-foreground min-h-[32px]"
+                          />
+                          {subIdErr && (
+                            <p
+                              id={`${subPrefix}-id-error`}
+                              role="alert"
+                              className="text-xs text-red-600 dark:text-red-400 mt-1"
+                            >
+                              {subIdErr}
+                            </p>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <label
+                            htmlFor={`${prefix}-sub-${String(subIdx)}-en`}
+                            className="block text-[11px] text-muted-foreground mb-0.5"
+                          >
+                            {t('fields.labelEnLabel')}
+                          </label>
+                          <input
+                            id={`${prefix}-sub-${String(subIdx)}-en`}
+                            type="text"
+                            data-testid={`composer-sub-en-${String(idx)}-${String(subIdx)}`}
+                            data-index={idx}
+                            data-sub-index={subIdx}
+                            data-prop="label_en"
+                            value={sub.label_en}
+                            onChange={controller.handleSubFieldTextChange}
+                            aria-invalid={Boolean(subEnErr)}
+                            aria-describedby={subEnErr ? `${subPrefix}-en-error` : undefined}
+                            className="w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[32px]"
+                          />
+                          {subEnErr && (
+                            <p
+                              id={`${subPrefix}-en-error`}
+                              role="alert"
+                              className="text-xs text-red-600 dark:text-red-400 mt-1"
+                            >
+                              {subEnErr}
+                            </p>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <label
+                            htmlFor={`${prefix}-sub-${String(subIdx)}-de`}
+                            className="block text-[11px] text-muted-foreground mb-0.5"
+                          >
+                            {t('fields.labelDeLabel')}
+                          </label>
+                          <input
+                            id={`${prefix}-sub-${String(subIdx)}-de`}
+                            type="text"
+                            data-testid={`composer-sub-de-${String(idx)}-${String(subIdx)}`}
+                            data-index={idx}
+                            data-sub-index={subIdx}
+                            data-prop="label_de"
+                            value={sub.label_de}
+                            onChange={controller.handleSubFieldTextChange}
+                            aria-invalid={Boolean(subDeErr)}
+                            aria-describedby={subDeErr ? `${subPrefix}-de-error` : undefined}
+                            className="w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[32px]"
+                          />
+                          {subDeErr && (
+                            <p
+                              id={`${subPrefix}-de-error`}
+                              role="alert"
+                              className="text-xs text-red-600 dark:text-red-400 mt-1"
+                            >
+                              {subDeErr}
+                            </p>
+                          )}
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t('fields.removeSubFieldAria')}
+                          data-index={idx}
+                          data-sub-index={subIdx}
+                          onClick={controller.handleRemoveSubField}
+                          disabled={field.subFields.length <= 1}
+                          className="h-8 w-8 sm:mt-4 text-red-600 dark:text-red-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+                      {subOptErr && (
+                        <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+                          {subOptErr}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
 
           {field.type === 'file_upload' && (
             <div className="space-y-2.5 rounded-md border border-border bg-muted/20 p-3">
-              <span className="block text-xs font-semibold text-foreground">
-                {t('fields.allowedMimeTypesLabel')}
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {COMPOSER_MIME_TYPE_OPTIONS.map((opt) => (
-                  <label
-                    key={opt.mime}
-                    className="inline-flex items-center gap-1.5 rounded border border-input bg-background px-2 py-1 text-xs text-foreground cursor-pointer min-h-[32px]"
+              <div>
+                <span
+                  id={`${prefix}-mime-label`}
+                  className="block text-xs font-semibold text-foreground mb-1.5"
+                >
+                  {t('fields.allowedMimeTypesLabel')}
+                </span>
+                <div
+                  role="group"
+                  aria-labelledby={`${prefix}-mime-label`}
+                  aria-describedby={
+                    getErr(errors, `${prefix}.allowedMimeTypes`)
+                      ? `${prefix}-mime-error`
+                      : undefined
+                  }
+                  className="flex flex-wrap gap-2"
+                >
+                  {COMPOSER_MIME_TYPE_OPTIONS.map((opt) => (
+                    <label
+                      key={opt.mime}
+                      className="inline-flex items-center gap-1.5 rounded border border-input bg-background px-2 py-1 text-xs text-foreground cursor-pointer min-h-[32px]"
+                    >
+                      <input
+                        type="checkbox"
+                        data-testid={`composer-mime-${String(idx)}-${opt.shortLabel.toLowerCase()}`}
+                        data-index={idx}
+                        data-mime={opt.mime}
+                        checked={field.allowedMimeTypes.includes(opt.mime)}
+                        onChange={controller.handleMimeCheckboxChange}
+                        aria-invalid={Boolean(getErr(errors, `${prefix}.allowedMimeTypes`))}
+                        className="h-3.5 w-3.5 rounded border-input text-primary"
+                      />
+                      <span>{t(opt.labelKey)}</span>
+                    </label>
+                  ))}
+                </div>
+                {getErr(errors, `${prefix}.allowedMimeTypes`) && (
+                  <p
+                    id={`${prefix}-mime-error`}
+                    role="alert"
+                    className="text-xs text-red-600 dark:text-red-400 mt-1"
                   >
-                    <input
-                      type="checkbox"
-                      data-index={idx}
-                      data-mime={opt.mime}
-                      checked={field.allowedMimeTypes.includes(opt.mime)}
-                      onChange={controller.handleMimeCheckboxChange}
-                      className="h-3.5 w-3.5 rounded border-input text-primary"
-                    />
-                    <span>{t(opt.labelKey)}</span>
-                  </label>
-                ))}
+                    {getErr(errors, `${prefix}.allowedMimeTypes`)}
+                  </p>
+                )}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
@@ -569,12 +784,26 @@ function ComposerFieldCard({ field, idx, totalFields, errors, controller, t }: F
                     type="number"
                     min={1}
                     max={10}
+                    data-testid={`composer-max-files-${String(idx)}`}
                     data-index={idx}
                     data-prop="maxFiles"
                     value={field.maxFiles}
                     onChange={controller.handleFieldNumberChange}
+                    aria-invalid={Boolean(getErr(errors, `${prefix}.maxFiles`))}
+                    aria-describedby={
+                      getErr(errors, `${prefix}.maxFiles`) ? `${prefix}-max-files-error` : undefined
+                    }
                     className="w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[34px]"
                   />
+                  {getErr(errors, `${prefix}.maxFiles`) && (
+                    <p
+                      id={`${prefix}-max-files-error`}
+                      role="alert"
+                      className="text-xs text-red-600 dark:text-red-400 mt-1"
+                    >
+                      {getErr(errors, `${prefix}.maxFiles`)}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label
@@ -588,12 +817,28 @@ function ComposerFieldCard({ field, idx, totalFields, errors, controller, t }: F
                     type="number"
                     min={1}
                     max={10}
+                    data-testid={`composer-max-size-${String(idx)}`}
                     data-index={idx}
                     data-prop="maxFileSizeMb"
                     value={field.maxFileSizeMb}
                     onChange={controller.handleFieldNumberChange}
+                    aria-invalid={Boolean(getErr(errors, `${prefix}.maxFileSizeMb`))}
+                    aria-describedby={
+                      getErr(errors, `${prefix}.maxFileSizeMb`)
+                        ? `${prefix}-max-size-error`
+                        : undefined
+                    }
                     className="w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[34px]"
                   />
+                  {getErr(errors, `${prefix}.maxFileSizeMb`) && (
+                    <p
+                      id={`${prefix}-max-size-error`}
+                      role="alert"
+                      className="text-xs text-red-600 dark:text-red-400 mt-1"
+                    >
+                      {getErr(errors, `${prefix}.maxFileSizeMb`)}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -659,13 +904,16 @@ export function QuestionnaireComposer({
         aria-label={t('breadcrumbLabel')}
         className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
       >
-        <Link href="/projects" className="hover:text-foreground underline-offset-4 hover:underline">
+        <Link
+          href="/projects"
+          className="inline-flex items-center min-h-[24px] hover:text-foreground underline-offset-4 hover:underline"
+        >
           {t('projectsLabel')}
         </Link>
         <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <Link
           href={`/projects/${project.id}`}
-          className="hover:text-foreground underline-offset-4 hover:underline truncate max-w-[200px]"
+          className="inline-flex items-center min-h-[24px] hover:text-foreground underline-offset-4 hover:underline truncate max-w-[200px]"
         >
           {project.title}
         </Link>

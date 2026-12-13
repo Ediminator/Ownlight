@@ -87,17 +87,33 @@ test.describe.serial('TASK-0083: Questionnaire Composer & Response Viewer UI E2E
     await expect(page.locator('[data-testid="questionnaire-composer"]')).toBeVisible();
     await expect(page.locator('[data-testid="studio-only-notes-badge"]')).toBeVisible();
 
-    // Verify light & dark axe compliance on Composer
+    // Verify light & dark axe compliance on Composer & breadcrumb target height >= 24px (I1-U04)
+    const composerBreadcrumbHeight = await page
+      .locator('[data-testid="questionnaire-composer"] nav a')
+      .first()
+      .boundingBox();
+    expect(composerBreadcrumbHeight?.height ?? 0).toBeGreaterThanOrEqual(24);
     await page.emulateMedia({ colorScheme: 'light' });
     await expectZeroAxeViolations(page);
     await page.emulateMedia({ colorScheme: 'dark' });
     await expectZeroAxeViolations(page);
     await page.emulateMedia({ colorScheme: 'light' });
 
-    // Select Wedding Day Timeline template, customize metadata, and add a custom question
+    // Select Wedding Day Timeline template, customize metadata, verify inline sub-field error (I1-U01), and add a custom question
     await page
       .locator('[data-testid="questionnaire-template-select"]')
       .selectOption(E2E_QT_WEDDING_TIMELINE_ID);
+
+    // Regression I1-U01: blank repeatable sub-field triggers inline aria-invalid + aria-describedby + role="alert"
+    const subEnInput = page.locator('[data-testid="composer-sub-en-2-0"]');
+    const origSubEn = await subEnInput.inputValue();
+    await subEnInput.fill('');
+    await page.locator('[data-testid="save-questionnaire-draft-btn"]').click();
+    await expect(subEnInput).toHaveAttribute('aria-invalid', 'true');
+    const describedById = await subEnInput.getAttribute('aria-describedby');
+    expect(describedById).toBeTruthy();
+    await expect(page.locator(`[id="${describedById ?? ''}"]`)).toHaveAttribute('role', 'alert');
+    await subEnInput.fill(origSubEn);
     await page
       .locator('[data-testid="questionnaire-title-input"]')
       .fill('Emma & Liam — Custom Day-Of Timeline');
@@ -141,6 +157,13 @@ test.describe.serial('TASK-0083: Questionnaire Composer & Response Viewer UI E2E
     await page.locator('[data-testid="open-send-questionnaire-btn"]').click();
     const sendModal = page.locator('[data-testid="send-questionnaire-modal"]');
     await waitForDialogReady(sendModal);
+
+    // Regression I1-U03: verify Cancel button fits inside 375x812 mobile modal viewport without scrolling
+    const cancelSendBox = await page
+      .locator('[data-testid="cancel-send-questionnaire-btn"]')
+      .boundingBox();
+    expect(cancelSendBox).not.toBeNull();
+    expect((cancelSendBox?.y ?? 999) + (cancelSendBox?.height ?? 0)).toBeLessThanOrEqual(812);
 
     await page.emulateMedia({ colorScheme: 'light' });
     await expectZeroAxeViolations(page);
@@ -200,6 +223,11 @@ test.describe.serial('TASK-0083: Questionnaire Composer & Response Viewer UI E2E
     );
 
     await expect(page.locator('[data-testid="questionnaire-response-viewer"]')).toBeVisible();
+    const viewerBreadcrumbBox = await page
+      .locator('[data-testid="questionnaire-response-viewer"] nav a')
+      .first()
+      .boundingBox();
+    expect(viewerBreadcrumbBox?.height ?? 0).toBeGreaterThanOrEqual(24);
     await expect(page.locator('[data-testid="questionnaire-composer"]')).not.toBeVisible();
     await expect(page.locator('[data-testid="schema-locked-badge"]')).toBeVisible();
     await expect(page.locator('[data-testid="art15-redaction-notice"]')).toContainText(

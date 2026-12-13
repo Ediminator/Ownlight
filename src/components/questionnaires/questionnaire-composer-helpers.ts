@@ -280,6 +280,7 @@ export type QuestionnaireComposerAction =
       updater: (fields: QuestionnaireField[]) => QuestionnaireField[];
     }
   | { type: 'SET_SAVING'; isSaving: boolean }
+  | { type: 'SET_DRAFT_ID'; questionnaireId: string }
   | { type: 'SET_SAVE_SUCCESS'; questionnaireId: string }
   | { type: 'SET_SENDING'; isSending: boolean }
   | { type: 'SET_GENERAL_ERROR'; error: string | null }
@@ -354,6 +355,8 @@ export function composerReducer(
       };
     case 'SET_SAVING':
       return { ...state, isSaving: action.isSaving, generalError: null };
+    case 'SET_DRAFT_ID':
+      return { ...state, questionnaireId: action.questionnaireId };
     case 'SET_SAVE_SUCCESS':
       return {
         ...state,
@@ -740,6 +743,9 @@ export function createQuestionnaireComposerController(
         }),
     });
     clearErrorKey(`field.${String(idx)}.${prop}`);
+    if (prop === 'maxItems') {
+      clearErrorKey(`field.${String(idx)}.minItems`);
+    }
   };
 
   const handleFieldNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -768,6 +774,9 @@ export function createQuestionnaireComposerController(
         }),
     });
     clearErrorKey(`field.${String(idx)}.${prop}`);
+    if (prop === 'maxItems') {
+      clearErrorKey(`field.${String(idx)}.minItems`);
+    }
   };
 
   const handleFieldCheckboxChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1043,6 +1052,10 @@ export function createQuestionnaireComposerController(
     void (async () => {
       const savedId = await persistDraft();
       if (!savedId) return;
+
+      if (!state.questionnaireId) {
+        dispatch({ type: 'SET_DRAFT_ID', questionnaireId: savedId });
+      }
 
       const sendRes = await sendAction({
         questionnaireId: savedId,

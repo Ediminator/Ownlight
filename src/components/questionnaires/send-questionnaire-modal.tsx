@@ -68,7 +68,7 @@ export function SendQuestionnaireModal({
         data-testid="send-questionnaire-modal"
         closeAriaLabel={t('closeModalAriaLabel')}
         onCloseAutoFocus={controller.handleCloseAutoFocus}
-        className="w-[calc(100vw-1rem)] sm:w-full sm:max-w-lg max-h-[90vh] overflow-y-auto"
+        className="w-[calc(100vw-1rem)] sm:w-full sm:max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6"
       >
         {state.sentTokenUrl ? (
           <>
@@ -148,9 +148,9 @@ export function SendQuestionnaireModal({
               </DialogDescription>
             </DialogHeader>
 
-            <div className="space-y-4 py-2 min-w-0">
+            <div className="space-y-3 sm:space-y-4 py-1 sm:py-2 min-w-0">
               {/* Recipient Client Summary */}
-              <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-1">
+              <div className="rounded-lg border border-border bg-muted/30 p-2.5 sm:p-3 space-y-0.5 sm:space-y-1">
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
                   {t('sendModal.recipientTitle')}
                 </p>
@@ -179,7 +179,7 @@ export function SendQuestionnaireModal({
               </div>
 
               {/* Link Validity Controls */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                 <div className="space-y-1.5 min-w-0">
                   <label
                     htmlFor="send-questionnaire-validity-preset"
@@ -242,7 +242,7 @@ export function SendQuestionnaireModal({
 
               {/* Freeze & Privacy Summary */}
               <div
-                className="rounded-lg border border-border bg-card p-3 space-y-2 text-xs"
+                className="rounded-lg border border-border bg-card p-2.5 sm:p-3 space-y-1.5 sm:space-y-2 text-xs"
                 data-testid="send-modal-summary"
               >
                 <p className="font-semibold text-foreground">{t('sendModal.summaryTitle')}</p>
@@ -276,7 +276,7 @@ export function SendQuestionnaireModal({
               )}
             </div>
 
-            <DialogFooter className="gap-2 pt-3 border-t border-border flex-col-reverse sm:flex-row">
+            <DialogFooter className="gap-1.5 sm:gap-2 pt-2.5 sm:pt-3 border-t border-border flex-col-reverse sm:flex-row">
               <Button
                 type="button"
                 variant="outline"

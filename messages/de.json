@@ -3362,6 +3362,7 @@
         "labelEnLabel": "Fragetext (EN)",
         "labelDeLabel": "Fragetext (DE)",
         "requiredLabel": "Pflichtfeld",
+        "allowOtherLabel": "Freitext-Option „Sonstiges“ erlauben",
         "maxLengthLabel": "Max. Länge",
         "optionsTitle": "Auswahloptionen",
         "addOptionButton": "Option hinzufügen",

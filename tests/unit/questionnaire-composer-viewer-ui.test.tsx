@@ -208,6 +208,7 @@ import {
   computeValidUntilDateFromPreset,
   createQuestionnaireComposerController,
   createSendQuestionnaireModalController,
+  type QuestionnaireComposerState,
 } from '@/components/questionnaires/questionnaire-composer-helpers';
 import { QuestionnaireComposer } from '@/components/questionnaires/questionnaire-composer';
 import { SendQuestionnaireModal } from '@/components/questionnaires/send-questionnaire-modal';
@@ -1226,6 +1227,19 @@ describe('questionnaire composer & response viewer UI', () => {
           'field.0.label_de': 'Label DE err',
           'field.1.title_en': 'Sec EN err',
           'field.1.title_de': 'Sec DE err',
+          'field.2.options': 'Options err',
+          'field.2.opt.0.value': 'Opt val err',
+          'field.2.opt.0.label_en': 'Opt EN err',
+          'field.2.opt.0.label_de': 'Opt DE err',
+          'field.3.minItems': 'Min items err',
+          'field.3.subFields': 'Subfields err',
+          'field.3.sub.0.id': 'Sub ID err',
+          'field.3.sub.0.label_en': 'Sub EN err',
+          'field.3.sub.0.label_de': 'Sub DE err',
+          'field.3.sub.0.options': 'Sub opt err',
+          'field.4.allowedMimeTypes': 'Mime err',
+          'field.4.maxFiles': 'Max files err',
+          'field.4.maxFileSizeMb': 'Max size err',
         }}
         locale="en"
       />,
@@ -1233,6 +1247,23 @@ describe('questionnaire composer & response viewer UI', () => {
     expect(richComposerHtml).toContain('data-testid="composer-field-card-4"');
     expect(richComposerHtml).toContain('data-testid="composer-validation-summary"');
     expect(richComposerHtml).toContain('role="alert"');
+    // Regression checks for I1-U01, I1-V02, I1-U02, I1-U04
+    expect(richComposerHtml).toContain('id="field.2-options-error"');
+    expect(richComposerHtml).toContain('id="field.2-opt-0-val-error"');
+    expect(richComposerHtml).toContain('id="field.2-opt-0-en-error"');
+    expect(richComposerHtml).toContain('id="field.2-opt-0-de-error"');
+    expect(richComposerHtml).toContain('id="field.3-min-items-error"');
+    expect(richComposerHtml).toContain('id="field.3-subfields-error"');
+    expect(richComposerHtml).toContain('id="field.3.sub.0-id-error"');
+    expect(richComposerHtml).toContain('id="field.3.sub.0-en-error"');
+    expect(richComposerHtml).toContain('id="field.3.sub.0-de-error"');
+    expect(richComposerHtml).toContain('id="field.4-mime-error"');
+    expect(richComposerHtml).toContain('id="field.4-max-files-error"');
+    expect(richComposerHtml).toContain('id="field.4-max-size-error"');
+    expect(richComposerHtml).toContain('data-testid="composer-field-allow-other-2"');
+    expect(richComposerHtml).toContain('for="field.2-opt-0-val"');
+    expect(richComposerHtml).toContain('for="field.3-sub-0-id"');
+    expect(richComposerHtml).toContain('min-h-[24px]');
 
     const blankComposerHtml = renderToStaticMarkup(
       <QuestionnaireComposer
@@ -1499,7 +1530,13 @@ describe('questionnaire composer & response viewer UI', () => {
       error: '',
     });
     const failCreateCtrl = createQuestionnaireComposerController({
-      state: { ...ctrlState, questionnaireId: null, title: 'Valid Title' },
+      state: {
+        ...ctrlState,
+        questionnaireId: null,
+        title: 'Valid Title',
+        validUntil: '2027-09-01',
+        sendValidUntil: '2027-09-01',
+      },
       project: SAMPLE_PROJECT,
       client: SAMPLE_CLIENT,
       templates: SAMPLE_TEMPLATES,
@@ -1516,6 +1553,91 @@ describe('questionnaire composer & response viewer UI', () => {
     });
     failCreateCtrl.handleConfirmSend();
     await flush();
+
+    // Regression I1-V01: failed sendAction after createAction retains questionnaireId so retry uses updateAction
+    mockCreateQuestionnaireAction.mockClear();
+    mockUpdateQuestionnaireAction.mockClear();
+    mockSendQuestionnaireAction.mockClear();
+    let v01State: QuestionnaireComposerState = {
+      ...ctrlState,
+      questionnaireId: null,
+      title: 'V01 Regression',
+      validUntil: '2027-09-01',
+      sendValidUntil: '2027-09-01',
+    };
+    const v01Dispatch = vi.fn((action: Parameters<typeof composerReducer>[1]) => {
+      v01State = composerReducer(v01State, action);
+    });
+    mockCreateQuestionnaireAction.mockResolvedValueOnce({
+      success: true,
+      data: {
+        ...makeOwnerQuestionnaire({ status: 'draft' }),
+        id: '01920000-0000-7000-8000-000000000977',
+      },
+    });
+    mockSendQuestionnaireAction.mockResolvedValueOnce({
+      success: false,
+      code: 'INTERNAL_ERROR',
+      error: 'Transient SMTP outage',
+    });
+    const v01Ctrl = createQuestionnaireComposerController({
+      state: v01State,
+      project: SAMPLE_PROJECT,
+      client: SAMPLE_CLIENT,
+      templates: SAMPLE_TEMPLATES,
+      dispatch: v01Dispatch,
+      setErrors,
+      createAction:
+        mockCreateQuestionnaireAction as unknown as typeof import('@/server/questionnaires/actions').createQuestionnaireAction,
+      updateAction:
+        mockUpdateQuestionnaireAction as unknown as typeof import('@/server/questionnaires/actions').updateQuestionnaireAction,
+      sendAction:
+        mockSendQuestionnaireAction as unknown as typeof import('@/server/questionnaires/actions').sendQuestionnaireAction,
+      router: { push: mockPush, refresh: mockRefresh },
+      t,
+    });
+    v01Ctrl.handleConfirmSend();
+    await flush();
+    expect(v01State.questionnaireId).toBe('01920000-0000-7000-8000-000000000977');
+    expect(mockCreateQuestionnaireAction).toHaveBeenCalledTimes(1);
+
+    mockUpdateQuestionnaireAction.mockResolvedValueOnce({
+      success: true,
+      data: {
+        ...makeOwnerQuestionnaire({ status: 'draft' }),
+        id: '01920000-0000-7000-8000-000000000977',
+      },
+    });
+    mockSendQuestionnaireAction.mockResolvedValueOnce({
+      success: true,
+      data: {
+        questionnaireId: '01920000-0000-7000-8000-000000000977',
+        status: 'sent',
+        sentAt: new Date(),
+        token: 'tok-v01',
+        tokenUrl: '/q/tok-v01',
+      },
+    });
+    const v01RetryCtrl = createQuestionnaireComposerController({
+      state: v01State,
+      project: SAMPLE_PROJECT,
+      client: SAMPLE_CLIENT,
+      templates: SAMPLE_TEMPLATES,
+      dispatch: v01Dispatch,
+      setErrors,
+      createAction:
+        mockCreateQuestionnaireAction as unknown as typeof import('@/server/questionnaires/actions').createQuestionnaireAction,
+      updateAction:
+        mockUpdateQuestionnaireAction as unknown as typeof import('@/server/questionnaires/actions').updateQuestionnaireAction,
+      sendAction:
+        mockSendQuestionnaireAction as unknown as typeof import('@/server/questionnaires/actions').sendQuestionnaireAction,
+      router: { push: mockPush, refresh: mockRefresh },
+      t,
+    });
+    v01RetryCtrl.handleConfirmSend();
+    await flush();
+    expect(mockCreateQuestionnaireAction).toHaveBeenCalledTimes(1);
+    expect(mockUpdateQuestionnaireAction).toHaveBeenCalledTimes(1);
 
     const modalCtrl = createSendQuestionnaireModalController(
       vi.fn(),

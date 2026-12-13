@@ -95,6 +95,7 @@ import {
   formatContractDate,
   mapSigningServerErrorCode,
   parseContractBodyBlocks,
+  parseInlineBoldSegments,
   resolveContractLifecycleState,
   resolveFirstValidationErrorElementId,
   signingModalReducer,
@@ -912,6 +913,65 @@ describe('TASK-0070: Public Contract View, Signing Modal & Pure Helpers', () => 
       );
       expect(submittingModalHtml).toContain('h-[112px] sm:h-[140px]');
       expect(submittingModalHtml).toContain('motion-reduce:animate-none');
+    });
+
+    it('AC-3: parses single-line **bold** spans safely and renders <strong> in PublicContractView without raw HTML or XSS', () => {
+      expect(parseInlineBoldSegments('')).toEqual([]);
+      expect(parseInlineBoldSegments('**Lumière Photo & Film Studio**')).toEqual([
+        { text: 'Lumière Photo & Film Studio', bold: true },
+      ]);
+      expect(parseInlineBoldSegments('Hello **Project** and **Date**!')).toEqual([
+        { text: 'Hello ', bold: false },
+        { text: 'Project', bold: true },
+        { text: ' and ', bold: false },
+        { text: 'Date', bold: true },
+        { text: '!', bold: false },
+      ]);
+      expect(parseInlineBoldSegments('Unclosed **literal')).toEqual([
+        { text: 'Unclosed **literal', bold: false },
+      ]);
+      expect(parseInlineBoldSegments('Empty **** markers')).toEqual([
+        { text: 'Empty **** markers', bold: false },
+      ]);
+      expect(parseInlineBoldSegments('Line 1 **unclosed\nLine 2 closed**')).toEqual([
+        { text: 'Line 1 **unclosed\nLine 2 closed**', bold: false },
+      ]);
+
+      currentLocale = 'en';
+      const boldBody = [
+        '# **Agreement** Overview',
+        '',
+        '## **Deliverables** Summary',
+        '- **Project**: Golden Hour Portraits',
+        '- **Studio**: **Lumière Photo & Film Studio**',
+        '',
+        'Entered into between **Lumière Photo & Film Studio** and **Emma Watson**.',
+        'Unclosed **literal and <script>alert(1)</script> stay safe.',
+      ].join('\n');
+
+      const html = renderToStaticMarkup(
+        <PublicContractView
+          contract={{
+            ...activeContract,
+            renderedBody: boldBody,
+          }}
+          studioContact={sampleStudioContact}
+          pricingSummary={samplePricing}
+          token={SAMPLE_SIGNING_REF}
+          locale="en"
+        />,
+      );
+
+      expect(html).toContain('<strong>Agreement</strong>');
+      expect(html).toContain('<strong>Deliverables</strong>');
+      expect(html).toContain('<strong>Project</strong>');
+      expect(html).toContain('<strong>Lumière Photo &amp; Film Studio</strong>');
+      expect(html).toContain('<strong>Emma Watson</strong>');
+      expect(html).not.toContain('**Project**');
+      expect(html).not.toContain('**Lumière Photo &amp; Film Studio**');
+      expect(html).toContain('Unclosed **literal');
+      expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+      expect(html).not.toContain('<script>alert(1)</script>');
     });
   });
 });

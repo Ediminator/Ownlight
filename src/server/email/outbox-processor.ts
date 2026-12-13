@@ -554,7 +554,27 @@ export async function processEmailOutboxBatch(
           continue;
         }
 
-        const payload = item.payload as { encryptedToken?: unknown } | null | undefined;
+        const payload = item.payload as
+          { encryptedToken?: unknown; countersignaturePending?: unknown } | null | undefined;
+
+        if (
+          item.kind === 'contract_signed_owner' &&
+          payload?.countersignaturePending === true &&
+          contract.status !== 'signed_by_client'
+        ) {
+          logger.info(
+            {
+              outboxId: item.id,
+              contractId: contract.id,
+              status: contract.status,
+            },
+            'Suppressing stale countersignaturePending contract_signed_owner email',
+          );
+          await deleteEmailOutboxItem(item.id, dbClient);
+          suppressedCount += 1;
+          continue;
+        }
+
         let decryptedToken: string | null = null;
         if (typeof payload?.encryptedToken === 'string' && payload.encryptedToken.length > 0) {
           try {
@@ -694,6 +714,8 @@ export async function processEmailOutboxBatch(
             baseUrl,
           });
         } else {
+          const countersignaturePending =
+            contract.status === 'signed_by_client' || payload?.countersignaturePending === true;
           rendered = renderContractSignedOwnerEmail({
             contract: {
               id: contract.id,
@@ -702,6 +724,7 @@ export async function processEmailOutboxBatch(
               title: contract.title,
               status: contract.status,
             },
+            countersignaturePending,
             clientName,
             studioName,
             locale: effectiveLocale,

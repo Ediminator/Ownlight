@@ -28,9 +28,9 @@ import {
   createPrefixedTranslator,
   createPublicContractViewController,
   formatContractDate,
-  parseContractBodyBlocks,
   resolveContractLifecycleState,
 } from './public-contract-helpers';
+import { ContractFormattedBody } from './contract-formatted-body';
 import { SigningCeremonyModal } from './signing-ceremony-modal';
 
 export interface PublicContractViewProps {
@@ -133,11 +133,6 @@ export function PublicContractView({
     lifecycleState === 'active' ||
     lifecycleState === 'signed_by_client' ||
     lifecycleState === 'signed';
-
-  const bodyBlocks = React.useMemo(
-    () => (showDocumentContent ? parseContractBodyBlocks(contractState.renderedBody) : []),
-    [showDocumentContent, contractState.renderedBody],
-  );
 
   const pdfDownloadHref = `/c/${encodeURIComponent(token)}/pdf`;
 
@@ -509,55 +504,9 @@ export function PublicContractView({
           <div
             data-testid="contract-clauses-body"
             lang={locale}
-            className="space-y-4 text-sm leading-relaxed text-foreground min-w-0"
+            className="text-sm leading-relaxed text-foreground min-w-0"
           >
-            {bodyBlocks.map((block, idx) => {
-              if (block.kind === 'h1') {
-                return (
-                  <h3
-                    key={`blk-${String(idx)}`}
-                    className="text-lg font-bold text-foreground pt-2 break-words [overflow-wrap:anywhere] hyphens-auto"
-                  >
-                    {block.text}
-                  </h3>
-                );
-              }
-              if (block.kind === 'h2') {
-                return (
-                  <h4
-                    key={`blk-${String(idx)}`}
-                    className="text-base font-semibold text-foreground pt-1 break-words [overflow-wrap:anywhere] hyphens-auto"
-                  >
-                    {block.text}
-                  </h4>
-                );
-              }
-              if (block.kind === 'list') {
-                return (
-                  <ul
-                    key={`blk-${String(idx)}`}
-                    className="list-disc pl-5 space-y-1 text-foreground"
-                  >
-                    {block.items.map((item, itemIdx) => (
-                      <li
-                        key={`item-${String(itemIdx)}`}
-                        className="break-words [overflow-wrap:anywhere]"
-                      >
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                );
-              }
-              return (
-                <p
-                  key={`blk-${String(idx)}`}
-                  className="whitespace-pre-line text-foreground break-words [overflow-wrap:anywhere]"
-                >
-                  {block.text}
-                </p>
-              );
-            })}
+            <ContractFormattedBody text={contractState.renderedBody} />
           </div>
 
           {contractState.canonicalBodySha256 && (

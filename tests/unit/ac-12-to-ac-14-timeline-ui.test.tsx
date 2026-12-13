@@ -976,5 +976,96 @@ describe('AC-12, AC-13, AC-14, AC-9: Timeline UI rendering, i18n, a11y, and XSS 
       expect(htmlEn).toContain('Contract countersigned');
       expect(htmlEn).toContain('Contract voided');
     });
+
+    it('AC-4: renders icons and localized EN/DE labels for proposal.sent, proposal.accepted, proposal.declined, and proposal.revoked with zero blank rows', () => {
+      const proposalEvents: ResolvedTimelineItem[] = [
+        {
+          id: '018f0000-0000-7000-8000-000000000301',
+          clientId: '018f0000-0000-7000-8000-000000000001',
+          type: 'proposal.sent',
+          occurredAt: new Date('2026-06-15T09:00:00Z'),
+          actorType: 'owner',
+          actorId: null,
+          subjectType: 'proposal',
+          subjectId: '018f0000-0000-7000-8000-000000000401',
+          data: { proposal_id: '018f0000-0000-7000-8000-000000000401' },
+          createdAt: new Date('2026-06-15T09:00:00Z'),
+        },
+        {
+          id: '018f0000-0000-7000-8000-000000000302',
+          clientId: '018f0000-0000-7000-8000-000000000001',
+          type: 'proposal.accepted',
+          occurredAt: new Date('2026-06-15T10:00:00Z'),
+          actorType: 'client',
+          actorId: null,
+          subjectType: 'proposal',
+          subjectId: '018f0000-0000-7000-8000-000000000401',
+          data: { proposal_id: '018f0000-0000-7000-8000-000000000401' },
+          createdAt: new Date('2026-06-15T10:00:00Z'),
+        },
+        {
+          id: '018f0000-0000-7000-8000-000000000303',
+          clientId: '018f0000-0000-7000-8000-000000000001',
+          type: 'proposal.declined',
+          occurredAt: new Date('2026-06-15T11:00:00Z'),
+          actorType: 'client',
+          actorId: null,
+          subjectType: 'proposal',
+          subjectId: '018f0000-0000-7000-8000-000000000402',
+          data: { proposal_id: '018f0000-0000-7000-8000-000000000402' },
+          createdAt: new Date('2026-06-15T11:00:00Z'),
+        },
+        {
+          id: '018f0000-0000-7000-8000-000000000304',
+          clientId: '018f0000-0000-7000-8000-000000000001',
+          type: 'proposal.revoked',
+          occurredAt: new Date('2026-06-15T12:00:00Z'),
+          actorType: 'owner',
+          actorId: null,
+          subjectType: 'proposal',
+          subjectId: '018f0000-0000-7000-8000-000000000403',
+          data: { proposal_id: '018f0000-0000-7000-8000-000000000403' },
+          createdAt: new Date('2026-06-15T12:00:00Z'),
+        },
+      ];
+
+      currentLocale = 'en';
+      const htmlEn = renderToStaticMarkup(
+        <ClientTimeline
+          clientId="018f0000-0000-7000-8000-000000000001"
+          locale="en"
+          studioTimezone="UTC"
+          initialItems={proposalEvents}
+        />,
+      );
+      expect(htmlEn).toContain('Proposal sent');
+      expect(htmlEn).toContain('Proposal accepted');
+      expect(htmlEn).toContain('Proposal declined');
+      expect(htmlEn).toContain('Proposal revoked');
+      expect(htmlEn).not.toContain('[clients.timeline.events.');
+
+      // Every proposal event row renders an <svg> icon inside the aria-hidden="true" wrapper
+      for (const item of proposalEvents) {
+        const rowRegex = new RegExp(
+          `data-testid="timeline-event-${item.id}"[\\s\\S]*?aria-hidden="true"><svg`,
+        );
+        expect(htmlEn).toMatch(rowRegex);
+      }
+
+      currentLocale = 'de';
+      const htmlDe = renderToStaticMarkup(
+        <ClientTimeline
+          clientId="018f0000-0000-7000-8000-000000000001"
+          locale="de"
+          studioTimezone="Europe/Berlin"
+          initialItems={proposalEvents}
+        />,
+      );
+      expect(htmlDe).toContain('Angebot gesendet');
+      expect(htmlDe).toContain('Angebot angenommen');
+      expect(htmlDe).toContain('Angebot abgelehnt');
+      expect(htmlDe).toContain('Angebot widerrufen');
+      expect(htmlDe).not.toContain('[clients.timeline.events.');
+    });
   });
 });

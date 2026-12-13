@@ -560,4 +560,62 @@ describe('Contract Composer Component Static Rendering & Strict i18n Parity (TAS
       );
     }
   });
+
+  it('AC-3: renders **bold** spans as <strong> in live-agreement-preview and client-preview-body while keeping <script> escaped', () => {
+    currentLocale = 'en';
+    const richBody = [
+      '# **Wedding** Contract',
+      '',
+      'Between **Lumière Photo & Film Studio** and **{{client.name}}**.',
+      '- **Project**: {{project.title}}',
+      'Unclosed **literal <script>alert(1)</script>',
+    ].join('\n');
+
+    const composerHtml = renderToStaticMarkup(
+      <ContractComposer
+        project={mockProject}
+        client={mockClient}
+        templates={mockTemplates}
+        studioSettings={mockStudioSettings}
+        acceptedProposal={null}
+        initialContract={{
+          ...mockSignedByClientContract,
+          status: 'draft',
+          renderedBody: richBody,
+        }}
+        locale="en"
+      />,
+    );
+
+    const previewSection = composerHtml.split('data-testid="live-agreement-preview"')[1] ?? '';
+    expect(previewSection).toContain('<strong>Wedding</strong>');
+    expect(previewSection).toContain('<strong>Lumière Photo &amp; Film Studio</strong>');
+    expect(previewSection).toContain('<strong>Emma Watson</strong>');
+    expect(previewSection).toContain('<strong>Project</strong>');
+    expect(previewSection).not.toContain('**Project**');
+    expect(previewSection).toContain('Unclosed **literal');
+    expect(previewSection).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(previewSection).not.toContain('<script>alert(1)</script>');
+
+    const previewHtml = renderToStaticMarkup(
+      <ClientPreviewDialog
+        open={true}
+        studioName="Lumière Photo & Film Studio"
+        clientName="Emma Watson"
+        renderedText={richBody
+          .replace('{{client.name}}', 'Emma Watson')
+          .replace('{{project.title}}', 'Wedding')}
+        triggerRef={{ current: null }}
+        onClose={() => undefined}
+      />,
+    );
+
+    expect(previewHtml).toContain('data-testid="client-preview-body"');
+    expect(previewHtml).toContain('<strong>Lumière Photo &amp; Film Studio</strong>');
+    expect(previewHtml).toContain('<strong>Emma Watson</strong>');
+    expect(previewHtml).toContain('<strong>Project</strong>');
+    expect(previewHtml).not.toContain('**Project**');
+    expect(previewHtml).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(previewHtml).not.toContain('<script>alert(1)</script>');
+  });
 });

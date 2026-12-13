@@ -1296,6 +1296,7 @@
         "proposal_sent": "Proposal sent",
         "proposal_accepted": "Proposal accepted",
         "proposal_declined": "Proposal declined",
+        "proposal_revoked": "Proposal revoked",
         "contract_sent": "Contract sent",
         "contract_signed_by_client": "Contract signed by client",
         "contract_countersigned": "Contract countersigned",
@@ -2303,16 +2304,18 @@
       },
       "signedOwner": {
         "subjectSigned": "Contract Fully Executed: {title} ({contractNumber})",
-        "subjectCountersignNeeded": "Action Required: Countersign Contract {contractNumber} — {title}",
+        "subjectCountersignNeeded": "Client Signed — Countersignature Required: {title} ({contractNumber})",
         "greeting": "Hello {studioName},",
         "introSigned": "The contract \"{title}\" ({contractNumber}) with {clientName} has been fully executed and sealed.",
-        "introCountersignNeeded": "{clientName} has signed the contract \"{title}\" ({contractNumber}). Your studio countersignature is required to complete execution.",
+        "introCountersignNeeded": "Client Signed — Countersignature Required: {clientName} has signed the contract \"{title}\" ({contractNumber}). Your studio countersignature is required to complete execution.",
         "contractLabel": "Contract",
         "contractTitle": "Agreement: {title}",
         "contractNumber": "Contract Number: {contractNumber}",
         "clientLabel": "Client: {clientName}",
         "buttonText": "View Project",
+        "buttonTextCountersignNeeded": "Review & Countersign Contract",
         "linkText": "Open this project in your studio workspace: {url}",
+        "linkTextCountersignNeeded": "Review and countersign this contract in your studio workspace: {url}",
         "footer": "This is an automated transactional notification."
       }
     }

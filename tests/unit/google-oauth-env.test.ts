@@ -118,4 +118,25 @@ describe('AC-1: Google OAuth and vault environment configuration', () => {
       }),
     ).toThrow(EnvValidationError);
   });
+
+  it('AC-5: accepts empty and whitespace-only optional Google OAuth and ENCRYPTION_KEY env vars and keeps isGoogleOAuthConfigured false', () => {
+    const validated = validateServerEnv({
+      ...validBaseEnv,
+      ENCRYPTION_KEY: '',
+      GOOGLE_OAUTH_CLIENT_ID: '',
+      GOOGLE_OAUTH_CLIENT_SECRET: '   ',
+    });
+
+    expect(validated.ENCRYPTION_KEY).toBeUndefined();
+    expect(validated.GOOGLE_OAUTH_CLIENT_ID).toBeUndefined();
+    expect(validated.GOOGLE_OAUTH_CLIENT_SECRET).toBeUndefined();
+    expect(isGoogleOAuthConfigured(validated)).toBe(false);
+    expect(
+      isGoogleOAuthConfigured({
+        ENCRYPTION_KEY: '',
+        GOOGLE_OAUTH_CLIENT_ID: '   ',
+        GOOGLE_OAUTH_CLIENT_SECRET: '',
+      }),
+    ).toBe(false);
+  });
 });

@@ -485,6 +485,7 @@ export interface ContractSignedOwnerEmailPayload {
 
 export interface RenderContractSignedOwnerEmailParams {
   contract: ContractSignedOwnerEmailPayload;
+  countersignaturePending?: boolean;
   clientName?: string | null;
   studioName?: string | null;
   locale?: string | null;
@@ -496,6 +497,7 @@ export interface RenderContractSignedOwnerEmailParams {
  */
 export function renderContractSignedOwnerEmail({
   contract,
+  countersignaturePending,
   clientName,
   studioName,
   locale = 'en',
@@ -511,13 +513,18 @@ export function renderContractSignedOwnerEmail({
   const sanitizedTitle = sanitizeSingleLine(contract.title, isGerman ? 'Vertrag' : 'Contract');
   const sanitizedNumber = sanitizeSingleLine(contract.contractNumber, 'CTR');
   const sanitizedClient = sanitizeSingleLine(clientName, isGerman ? 'Kunde' : 'Client');
-  const needsCountersign = contract.status === 'signed_by_client';
+  const needsCountersign = countersignaturePending ?? contract.status === 'signed_by_client';
 
   const safeBaseUrl = resolveBaseUrl(baseUrl);
   const projectUrl = `${safeBaseUrl}/projects/${encodeURIComponent(contract.projectId)}`;
+  const targetUrl = needsCountersign
+    ? `${projectUrl}/contracts/${encodeURIComponent(contract.id)}`
+    : projectUrl;
 
   const subjectTemplate = needsCountersign ? dict.subjectCountersignNeeded : dict.subjectSigned;
   const introTemplate = needsCountersign ? dict.introCountersignNeeded : dict.introSigned;
+  const buttonText = needsCountersign ? dict.buttonTextCountersignNeeded : dict.buttonText;
+  const linkTextTemplate = needsCountersign ? dict.linkTextCountersignNeeded : dict.linkText;
 
   const subject = subjectTemplate
     .replace('{title}', sanitizedTitle)
@@ -539,7 +546,7 @@ export function renderContractSignedOwnerEmail({
     dict.contractNumber.replace('{contractNumber}', sanitizedNumber),
     dict.clientLabel.replace('{clientName}', sanitizedClient),
     '',
-    dict.linkText.replace('{url}', projectUrl),
+    linkTextTemplate.replace('{url}', targetUrl),
     '',
     dict.footer,
   ];
@@ -554,10 +561,10 @@ export function renderContractSignedOwnerEmail({
           <div style="font-size: 14px; color: #334155;">${escapeHtml(dict.clientLabel.replace('{clientName}', sanitizedClient))}</div>
         </div>
         <div style="text-align: center; margin: 32px 0;">
-          <a href="${escapeHtml(projectUrl)}" style="display: inline-block; padding: 12px 28px; background-color: #0f172a; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 500; font-size: 16px;">${escapeHtml(dict.buttonText)}</a>
+          <a href="${escapeHtml(targetUrl)}" style="display: inline-block; padding: 12px 28px; background-color: #0f172a; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 500; font-size: 16px;">${escapeHtml(buttonText)}</a>
         </div>
         <p style="font-size: 13px; line-height: 20px; color: #475569; word-break: break-all;">
-          ${escapeHtml(dict.linkText.replace('{url}', ''))} <a href="${escapeHtml(projectUrl)}" style="color: #1d4ed8;">${escapeHtml(projectUrl)}</a>
+          ${escapeHtml(linkTextTemplate.replace('{url}', ''))} <a href="${escapeHtml(targetUrl)}" style="color: #1d4ed8;">${escapeHtml(targetUrl)}</a>
         </p>`;
 
   return {

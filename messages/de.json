@@ -1296,6 +1296,7 @@
         "proposal_sent": "Angebot gesendet",
         "proposal_accepted": "Angebot angenommen",
         "proposal_declined": "Angebot abgelehnt",
+        "proposal_revoked": "Angebot widerrufen",
         "contract_sent": "Vertrag gesendet",
         "contract_signed_by_client": "Vertrag von Kund:in unterzeichnet",
         "contract_countersigned": "Vertrag gegengezeichnet",
@@ -2303,16 +2304,18 @@
       },
       "signedOwner": {
         "subjectSigned": "Vertrag vollständig unterzeichnet: {title} ({contractNumber})",
-        "subjectCountersignNeeded": "Aktion erforderlich: Vertrag {contractNumber} gegenzeichnen — {title}",
+        "subjectCountersignNeeded": "Von Kund:in unterzeichnet — Gegenzeichnung erforderlich: {title} ({contractNumber})",
         "greeting": "Hallo {studioName},",
         "introSigned": "Der Vertrag „{title}“ ({contractNumber}) mit {clientName} wurde vollständig unterzeichnet und versiegelt.",
-        "introCountersignNeeded": "{clientName} hat den Vertrag „{title}“ ({contractNumber}) unterzeichnet. Ihre Gegenzeichnung ist erforderlich, um den Vertrag abzuschließen.",
+        "introCountersignNeeded": "Von Kund:in unterzeichnet — Gegenzeichnung erforderlich: {clientName} hat den Vertrag „{title}“ ({contractNumber}) unterzeichnet. Ihre Gegenzeichnung ist erforderlich, um den Vertrag abzuschließen.",
         "contractLabel": "Vertrag",
         "contractTitle": "Vereinbarung: {title}",
         "contractNumber": "Vertragsnummer: {contractNumber}",
         "clientLabel": "Kunde: {clientName}",
         "buttonText": "Projekt ansehen",
+        "buttonTextCountersignNeeded": "Vertrag prüfen & gegenzeichnen",
         "linkText": "Projekt in Ihrem Studio-Arbeitsbereich öffnen: {url}",
+        "linkTextCountersignNeeded": "Vertrag im Studio-Arbeitsbereich prüfen und gegenzeichnen: {url}",
         "footer": "Dies ist eine automatisierte Benachrichtigung."
       }
     }

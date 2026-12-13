@@ -3313,5 +3313,230 @@
         "alreadySigned": "Dieser Vertrag wurde bereits unterzeichnet."
       }
     }
+  },
+  "questionnaires": {
+    "composer": {
+      "title": "Fragebogen erstellen",
+      "editDraftTitle": "Fragebogen-Entwurf bearbeiten",
+      "subtitle": "Wählen Sie eine Studio-Vorlage oder starten Sie leer, passen Sie Fragen für dieses Projekt an und versenden Sie einen cookiefreien Kundenlink.",
+      "breadcrumbLabel": "Brotkrumennavigation",
+      "projectsLabel": "Projekte",
+      "newQuestionnaire": "Neuer Fragebogen",
+      "draftStatusBadge": "Entwurf",
+      "closeModalAriaLabel": "Dialog schließen",
+      "templateSelector": {
+        "title": "Startvorlage",
+        "description": "Vorlagen passend zum Projekttyp werden zuerst angezeigt. Anpassungen betreffen nur diesen Projekt-Schnappschuss.",
+        "selectLabel": "Vorlage auswählen oder leer starten",
+        "blankOption": "Leerer Fragebogen (eigene Fragen)",
+        "recommendedTag": "Empfohlen"
+      },
+      "metadata": {
+        "title": "Fragebogen-Details",
+        "titleLabel": "Titel des Fragebogens",
+        "titlePlaceholder": "z. B. Hochzeit Emma & Liam — Tagesablauf",
+        "localeLabel": "Kundensprache",
+        "localeEn": "Englisch (EN)",
+        "localeDe": "Deutsch (DE)",
+        "descriptionLabel": "Einleitung / Hinweise für Kund:innen",
+        "descriptionPlaceholder": "Optionale Hinweise am Anfang des Kundenformulars...",
+        "dueAtLabel": "Gewünschtes Fälligkeitsdatum",
+        "validUntilLabel": "Link-Ablaufdatum",
+        "validUntilHelp": "Optionales Ablaufdatum für den Zugangslink.",
+        "internalNotesLabel": "Interne Studio-Notizen",
+        "studioOnlyBadge": "Nur für Studio",
+        "internalNotesPlaceholder": "Private Notizen zur Vorbereitung (für Kund:innen unsichtbar und nicht in Kundenexporten)...",
+        "internalNotesHelp": "Streng studio-intern. Wird weder im Kundenlink noch in DSAR-Exporten ausgegeben."
+      },
+      "fields": {
+        "title": "Fragen & Abschnitte",
+        "description": "Fügen Sie projektbezogene Fragen vor dem Versand hinzu, bearbeiten oder sortieren Sie diese. Nach dem Versand wird die Struktur gesperrt.",
+        "addFieldTypeLabel": "Fragetyp hinzufügen",
+        "addFieldButton": "Frage hinzufügen",
+        "fieldIdLabel": "Schlüssel",
+        "moveUpAria": "Frage nach oben verschieben",
+        "moveDownAria": "Frage nach unten verschieben",
+        "removeAria": "Frage entfernen",
+        "sectionTitleEnLabel": "Abschnittstitel (EN)",
+        "sectionTitleDeLabel": "Abschnittstitel (DE)",
+        "labelEnLabel": "Fragetext (EN)",
+        "labelDeLabel": "Fragetext (DE)",
+        "requiredLabel": "Pflichtfeld",
+        "maxLengthLabel": "Max. Länge",
+        "optionsTitle": "Auswahloptionen",
+        "addOptionButton": "Option hinzufügen",
+        "optionValueLabel": "Optionsschlüssel",
+        "optionLabelEn": "Optionstext (EN)",
+        "optionLabelDe": "Optionstext (DE)",
+        "removeOptionAria": "Option entfernen",
+        "presetKindLabel": "Gruppen-Vorlage",
+        "minItemsLabel": "Min. Zeilen",
+        "maxItemsLabel": "Max. Zeilen",
+        "subFieldsTitle": "Spalten der wiederholbaren Tabelle",
+        "addSubFieldButton": "Spalte hinzufügen",
+        "removeSubFieldAria": "Spalte entfernen",
+        "allowedMimeTypesLabel": "Erlaubte Dateiformate",
+        "maxFilesLabel": "Max. Dateien (1–10)",
+        "maxFileSizeMbLabel": "Max. Größe (MB, 1–10)"
+      },
+      "fieldTypes": {
+        "section": "Abschnittsüberschrift",
+        "short_text": "Kurztext",
+        "long_text": "Langtext",
+        "single_choice": "Einzelauswahl",
+        "multi_choice": "Mehrfachauswahl",
+        "date": "Datum",
+        "time": "Uhrzeit",
+        "repeatable_group": "Wiederholbare Gruppe (Zeitplan / Shot-List)",
+        "file_upload": "Datei-Upload"
+      },
+      "presets": {
+        "timeline": "Zeitplan (Tagesablauf)",
+        "shot_list": "Gruppenfoto-Liste",
+        "custom": "Eigene Tabelle"
+      },
+      "mimeTypes": {
+        "jpeg": "JPEG",
+        "png": "PNG",
+        "webp": "WebP",
+        "pdf": "PDF"
+      },
+      "actions": {
+        "saveDraft": "Als Entwurf speichern",
+        "saving": "Speichert...",
+        "saveSuccess": "Fragebogen-Entwurf gespeichert.",
+        "sendToClient": "An Kund:in senden"
+      },
+      "sendModal": {
+        "title": "Fragebogen an Kund:in senden",
+        "description": "Prüfen Sie Empfängerdaten und Link-Gültigkeit, bevor der cookiefreie Zugangslink erzeugt wird.",
+        "recipientTitle": "Empfänger:in",
+        "noEmailWarning": "Keine E-Mail-Adresse hinterlegt — Sie können den erzeugten Link dennoch kopieren und manuell teilen.",
+        "validityPresetLabel": "Link-Gültigkeit",
+        "validUntilLabel": "Gültig bis",
+        "validUntilHelp": "Der Kundenlink bleibt bis zu diesem Datum aktiv, sofern er nicht widerrufen wird.",
+        "presets": {
+          "14d": "14 Tage",
+          "30d": "30 Tage",
+          "60d": "60 Tage",
+          "custom": "Eigenes Datum"
+        },
+        "summaryTitle": "Zusammenfassung",
+        "questionnaireTitleLabel": "Titel",
+        "languageLabel": "Kundensprache",
+        "questionsCountLabel": "Elemente gesamt",
+        "freezeNotice": "Beim Senden wird die Fragenstruktur gesperrt und eine Einladungs-E-Mail ohne Antwortdaten in die Warteschlange gestellt.",
+        "cancelButton": "Abbrechen",
+        "confirmButton": "Bestätigen & Senden",
+        "sendingButton": "Wird gesendet...",
+        "sentTitle": "Fragebogen gesendet",
+        "sentDescription": "Der Fragebogen ist jetzt aktiv und die Benachrichtigung wurde in die E-Mail-Warteschlange eingestellt.",
+        "shareLinkLabel": "Kunden-Zugangslink (cookiefrei)",
+        "copyLinkButton": "Link kopieren",
+        "linkCopied": "Kopiert!",
+        "cookielessHint": "Teilen Sie diesen Link bei Bedarf direkt. Sie können ihn jederzeit in der Antwortansicht kopieren oder widerrufen.",
+        "doneButton": "Fragebogen ansehen"
+      },
+      "errors": {
+        "titleRequired": "Ein Titel für den Fragebogen ist erforderlich",
+        "titleTooLong": "Der Titel darf maximal 200 Zeichen umfassen",
+        "descriptionTooLong": "Die Einleitung darf maximal 2.000 Zeichen umfassen",
+        "dateInvalid": "Bitte geben Sie ein gültiges Datum im Format JJJJ-MM-TT ein",
+        "validUntilPast": "Das Ablaufdatum muss in der Zukunft liegen",
+        "internalNotesTooLong": "Interne Notizen dürfen maximal 5.000 Zeichen umfassen",
+        "fieldsRequired": "Mindestens eine Frage oder ein Abschnitt ist erforderlich",
+        "fieldIdInvalid": "Fragenschlüssel müssen mit Buchstaben, Ziffern oder Unterstrich beginnen",
+        "fieldIdDuplicate": "Fragenschlüssel müssen eindeutig sein",
+        "labelEnRequired": "Englische Beschriftung ist erforderlich",
+        "labelDeRequired": "Deutsche Beschriftung ist erforderlich",
+        "optionsRequired": "Mindestens eine Auswahloption ist erforderlich",
+        "optionValueInvalid": "Optionsschlüssel ist erforderlich und darf keine reservierten Wörter nutzen",
+        "optionValueDuplicate": "Optionsschlüssel müssen eindeutig sein",
+        "minExceedsMax": "Mindestzeilen dürfen Maximalzeilen nicht überschreiten",
+        "subFieldsRequired": "Eine wiederholbare Gruppe benötigt mindestens eine Spalte",
+        "mimeRequired": "Mindestens ein Dateiformat auswählen",
+        "fileLimitsInvalid": "Dateilimits müssen zwischen 1 und 10 liegen",
+        "validationSummary": "Bitte beheben Sie vor dem Fortfahren {count, plural, =1 {1 Validierungsfehler} other {# Validierungsfehler}}.",
+        "saveFailed": "Fragebogen-Entwurf konnte nicht gespeichert werden.",
+        "sendFailed": "Fragebogen konnte nicht gesendet werden."
+      }
+    },
+    "viewer": {
+      "breadcrumbLabel": "Brotkrumennavigation",
+      "projectsLabel": "Projekte",
+      "clientLocaleLabel": "Kundensprache",
+      "schemaLockedBadge": "Fragen gesperrt",
+      "internalNotesHeading": "Interne Studio-Notizen",
+      "studioOnlyBadge": "Nur für Studio",
+      "closeModalAriaLabel": "Dialog schließen",
+      "status": {
+        "draft": "Entwurf",
+        "sent": "Versendet",
+        "in_progress": "In Bearbeitung",
+        "completed": "Abgeschlossen",
+        "expired": "Abgelaufen",
+        "archived": "Archiviert"
+      },
+      "timestamps": {
+        "sentAt": "Versendet am",
+        "draftSavedAt": "Letzter Entwurf",
+        "submittedAt": "Eingereicht am",
+        "reopenedAt": "Wiedereröffnet am",
+        "dueAt": "Fälligkeitsdatum",
+        "validUntil": "Link gültig bis",
+        "timelineSyncedAt": "Zeitplan synchronisiert",
+        "reminderCount": "Gesendete Erinnerungen"
+      },
+      "art15Notice": {
+        "title": "DSGVO Art. 15 Abs. 4 Hinweis zu Drittdaten & besonderen Kategorien",
+        "body": "Antworten, Shot-Listen und hochgeladene Dateien können personenbezogene Daten Dritter (Angehörige, Trauzeug:innen, Dienstleister, Minderjährige) oder Ernährungs-/Barrierefreiheitshinweise enthalten. Schwärzen Sie Drittdaten vor einer externen Weitergabe."
+      },
+      "actions": {
+        "heading": "Aktionen & Shooting-Exporte",
+        "copyLink": "Kundenlink kopieren",
+        "linkCopied": "Link kopiert",
+        "linkReady": "Aktiver Kundenlink zum Teilen bereit.",
+        "sendReminder": "Erinnerung senden",
+        "reminderSentSuccess": "Erinnerungs-E-Mail wurde in die Warteschlange gestellt.",
+        "reminderCooldownNotice": "24-Stunden-Sperre aktiv. Nächste Erinnerung möglich in ca. {hours} Std.",
+        "reopen": "Zur Bearbeitung öffnen",
+        "reopenSuccess": "Fragebogen zur Bearbeitung wiedereröffnet. Die vorherige Einreichung bleibt erhalten.",
+        "revokeLink": "Link widerrufen",
+        "revokeSuccess": "Der Kunden-Zugangslink wurde widerrufen.",
+        "archive": "Archivieren",
+        "archiveSuccess": "Fragebogen archiviert und aktiver Link widerrufen.",
+        "exportPdf": "PDF exportieren",
+        "exportMd": "Markdown exportieren",
+        "exportJson": "JSON exportieren",
+        "activeShareLinkLabel": "Aktiver cookiefreier Kundenlink"
+      },
+      "answers": {
+        "reopenedDraftNotice": "Aktuelle Entwurfsänderungen seit Wiedereröffnung werden angezeigt (die vorherige Einreichung bleibt bis zur erneuten Abgabe erhalten).",
+        "submittedSnapshotNotice": "Gesperrte Kundeneinreichung wird angezeigt.",
+        "noRowsRecorded": "Noch keine Einträge erfasst.",
+        "noFilesUploaded": "Keine Dateien hochgeladen.",
+        "exifStrippedBadge": "EXIF entfernt",
+        "downloadFile": "Herunterladen",
+        "notAnswered": "Noch nicht beantwortet"
+      },
+      "dialogs": {
+        "reopenTitle": "Fragebogen zur Bearbeitung wiedereröffnen?",
+        "reopenDescription": "Kund:innen können ihre Antworten über den Link aktualisieren. Die bisher eingereichten Antworten bleiben bis zur erneuten Einreichung erhalten.",
+        "reopenConfirmButton": "Wiedereröffnen",
+        "revokeTitle": "Kunden-Zugangslink widerrufen?",
+        "revokeDescription": "Durch den Widerruf wird der aktuelle /q/-Link sofort ungültig.",
+        "revokeConfirmButton": "Link widerrufen",
+        "archiveTitle": "Fragebogen archivieren?",
+        "archiveDescription": "Beim Archivieren wird ein aktiver Kundenlink widerrufen und der Fragebogen als archiviert markiert.",
+        "archiveConfirmButton": "Fragebogen archivieren",
+        "cancelButton": "Abbrechen"
+      },
+      "errors": {
+        "reminderRateLimited": "Innerhalb der letzten 24 Stunden wurde bereits eine Erinnerung gesendet.",
+        "linkExpired": "Dieser Fragebogen-Link ist abgelaufen.",
+        "invalidTransition": "Diese Aktion ist im aktuellen Status nicht möglich.",
+        "generic": "Die angeforderte Aktion konnte nicht ausgeführt werden."
+      }
+    }
   }
 }

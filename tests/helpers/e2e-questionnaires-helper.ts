@@ -1,12 +1,19 @@
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { type PGlite } from '@electric-sql/pglite';
 import {
   questionnaireFormSchema,
   type QuestionnaireFormSchema,
 } from '../../src/lib/questionnaires/schema';
+import { E2E_PROJECT_BOOKED_ID } from './e2e-projects-helper';
 
 export const E2E_QT_WEDDING_TIMELINE_ID = '01920000-0000-7000-8000-000000000401';
 export const E2E_QT_FAMILY_SHOT_LIST_ID = '01920000-0000-7000-8000-000000000402';
 export const E2E_QT_PORTRAIT_PREFS_ID = '01920000-0000-7000-8000-000000000403';
+
+export const E2E_COMPLETED_QUESTIONNAIRE_ID = '01920000-0000-7000-8000-000000000451';
+export const E2E_COMPLETED_QUESTIONNAIRE_FILE_ID = '01920000-0000-7000-8000-000000000461';
 
 interface SeedTemplateRow {
   id: string;
@@ -220,4 +227,99 @@ export async function seedAllE2eQuestionnaireTemplates(pglite: PGlite): Promise<
       );
     }
   }
+}
+
+export async function seedCompletedE2eQuestionnaire(pglite: PGlite): Promise<void> {
+  const existing = await pglite.query<{ id: string }>(
+    'SELECT id FROM questionnaires WHERE id = $1 LIMIT 1',
+    [E2E_COMPLETED_QUESTIONNAIRE_ID],
+  );
+  if (existing.rows.length > 0) return;
+
+  const projectRes = await pglite.query<{ client_id: string }>(
+    'SELECT client_id FROM projects WHERE id = $1 LIMIT 1',
+    [E2E_PROJECT_BOOKED_ID],
+  );
+  const clientId = projectRes.rows[0]?.client_id;
+  if (!clientId) return;
+
+  const template = E2E_SEED_TEMPLATES[0];
+  if (!template) return;
+  const schemaSnapshot = template.schemaJson;
+  const schemaSha256 = createHash('sha256')
+    .update(JSON.stringify(schemaSnapshot), 'utf8')
+    .digest('hex');
+  const tokenHash = createHash('sha256')
+    .update('e2e-completed-questionnaire-token-0451', 'utf8')
+    .digest('hex');
+  const now = new Date().toISOString();
+
+  await pglite.query(
+    `INSERT INTO questionnaires (
+      id, project_id, client_id, template_id, template_version, title, description,
+      locale, status, schema_snapshot, schema_sha256, due_at, valid_until,
+      token_hash, sent_at, started_at, submitted_at, internal_notes, created_at, updated_at
+    ) VALUES (
+      $1, $2, $3, $4, 1, 'Corporate Campaign — Shoot Timeline',
+      'Submitted schedule and venue floorplan for shoot-day coordination.',
+      'en', 'completed', $5::jsonb, $6, '2027-07-20T12:00:00.000Z', '2099-01-01T23:59:59.000Z',
+      $7, $8, $8, $8, 'Studio note: bring backup flash triggers.', $8, $8
+    )`,
+    [
+      E2E_COMPLETED_QUESTIONNAIRE_ID,
+      E2E_PROJECT_BOOKED_ID,
+      clientId,
+      E2E_QT_WEDDING_TIMELINE_ID,
+      JSON.stringify(schemaSnapshot),
+      schemaSha256,
+      tokenHash,
+      now,
+    ],
+  );
+
+  const submittedAnswers = {
+    couple_names: 'Clara & Jonas Richter',
+    day_timeline: [
+      { time: '10:00', title: 'Venue Setup & Lighting Check', location: 'Main Courtyard' },
+      { time: '14:30', title: 'Outdoor Ceremony', location: 'Rose Garden' },
+    ],
+    venue_floorplan: [E2E_COMPLETED_QUESTIONNAIRE_FILE_ID],
+  };
+
+  await pglite.query(
+    `INSERT INTO questionnaire_responses (
+      id, questionnaire_id, draft_answers, draft_revision, draft_saved_at,
+      submitted_answers, submission_count, created_at, updated_at
+    ) VALUES (
+      '01920000-0000-7000-8000-000000000452', $1, $2::jsonb, 2, $3,
+      $2::jsonb, 1, $3, $3
+    )`,
+    [E2E_COMPLETED_QUESTIONNAIRE_ID, JSON.stringify(submittedAnswers), now],
+  );
+
+  const pdfBytes = Buffer.from('%PDF-1.4\n%E2E synthetic floorplan\n%%EOF\n', 'utf8');
+  const fileSha256 = createHash('sha256').update(pdfBytes).digest('hex');
+  const storageKey = `questionnaires/2026/${E2E_COMPLETED_QUESTIONNAIRE_ID}/${E2E_COMPLETED_QUESTIONNAIRE_FILE_ID}.pdf`;
+  const storageFullPath = path.resolve(process.cwd(), '.storage', storageKey);
+  fs.mkdirSync(path.dirname(storageFullPath), { recursive: true });
+  fs.writeFileSync(storageFullPath, pdfBytes);
+
+  await pglite.query(
+    `INSERT INTO questionnaire_files (
+      id, questionnaire_id, client_id, field_id, original_filename, mime_type,
+      byte_size, sha256, storage_key, exif_stripped, created_at
+    ) VALUES (
+      $1, $2, $3, 'venue_floorplan', 'courtyard-floorplan.pdf', 'application/pdf',
+      $4, $5, $6, false, $7
+    )`,
+    [
+      E2E_COMPLETED_QUESTIONNAIRE_FILE_ID,
+      E2E_COMPLETED_QUESTIONNAIRE_ID,
+      clientId,
+      pdfBytes.byteLength,
+      fileSha256,
+      storageKey,
+      now,
+    ],
+  );
 }

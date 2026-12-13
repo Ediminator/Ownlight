@@ -9,7 +9,10 @@ import { seedAllE2eProjects } from './e2e-projects-helper';
 import { seedAllE2eCalendar } from './e2e-calendar-helper';
 import { seedAllE2eProposals } from './e2e-proposals-helper';
 import { seedAllE2eContracts } from './e2e-contracts-helper';
-import { seedAllE2eQuestionnaireTemplates } from './e2e-questionnaires-helper';
+import {
+  seedAllE2eQuestionnaireTemplates,
+  seedCompletedE2eQuestionnaire,
+} from './e2e-questionnaires-helper';
 
 export const E2E_OWNER_EMAIL = 'owner@example.com';
 export const E2E_OWNER_PASSWORD = 'ValidOwnerPassword123!';
@@ -61,6 +64,7 @@ export default async function globalSetup() {
 
   // Seed built-in questionnaire templates for settings UI E2E tests (TASK-0082)
   await seedAllE2eQuestionnaireTemplates(pglite);
+  await seedCompletedE2eQuestionnaire(pglite);
 
   await pglite.close();
 }

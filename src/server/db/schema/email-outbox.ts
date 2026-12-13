@@ -15,6 +15,7 @@ import { leads } from './leads';
 import { appointments } from './calendar';
 import { proposals } from './proposals';
 import { contracts } from './contracts';
+import { questionnaires } from './questionnaires';
 
 export const EMAIL_OUTBOX_KINDS = [
   'lead_auto_reply',
@@ -27,6 +28,10 @@ export const EMAIL_OUTBOX_KINDS = [
   'contract_reminder',
   'contract_signed_client',
   'contract_signed_owner',
+  'questionnaire_sent',
+  'questionnaire_reminder',
+  'questionnaire_submitted_client',
+  'questionnaire_submitted_owner',
 ] as const;
 export type EmailOutboxKind = (typeof EMAIL_OUTBOX_KINDS)[number];
 
@@ -34,7 +39,7 @@ export const EMAIL_OUTBOX_STATUSES = ['PENDING', 'PROCESSING', 'FAILED'] as cons
 export type EmailOutboxStatus = (typeof EMAIL_OUTBOX_STATUSES)[number];
 
 /**
- * Transactional Email Outbox table (TASK-0030 / TASK-0041 / TASK-0060 / TASK-0068 / ADR-0015 §7 / ADR-0018 §5 / ADR-0019 §5.2).
+ * Transactional Email Outbox table (TASK-0030 / TASK-0041 / TASK-0060 / TASK-0068 / TASK-0080 / ADR-0015 §7 / ADR-0018 §5 / ADR-0019 §5.2 / ADR-0020 §7).
  * Ephemeral queue for transactional email dispatch with zero copied PII.
  */
 export const emailOutbox = pgTable(
@@ -43,7 +48,7 @@ export const emailOutbox = pgTable(
     id: uuid('id')
       .primaryKey()
       .$defaultFn(() => generateUuidV7()),
-    kind: varchar('kind', { length: 32 }).notNull().$type<EmailOutboxKind>(),
+    kind: varchar('kind', { length: 48 }).notNull().$type<EmailOutboxKind>(),
     leadId: uuid('lead_id').references((): AnyPgColumn => leads.id, { onDelete: 'cascade' }),
     appointmentId: uuid('appointment_id').references((): AnyPgColumn => appointments.id, {
       onDelete: 'cascade',
@@ -52,6 +57,9 @@ export const emailOutbox = pgTable(
       onDelete: 'cascade',
     }),
     contractId: uuid('contract_id').references((): AnyPgColumn => contracts.id, {
+      onDelete: 'cascade',
+    }),
+    questionnaireId: uuid('questionnaire_id').references((): AnyPgColumn => questionnaires.id, {
       onDelete: 'cascade',
     }),
     recipient: varchar('recipient', { length: 255 }),
@@ -71,13 +79,14 @@ export const emailOutbox = pgTable(
   (table) => [
     check(
       'email_outbox_kind_check',
-      sql`kind IN ('lead_auto_reply', 'appointment_confirmation', 'appointment_cancellation', 'proposal_sent', 'proposal_accepted_client', 'proposal_accepted_owner', 'contract_sent', 'contract_reminder', 'contract_signed_client', 'contract_signed_owner')`,
+      sql`kind IN ('lead_auto_reply', 'appointment_confirmation', 'appointment_cancellation', 'proposal_sent', 'proposal_accepted_client', 'proposal_accepted_owner', 'contract_sent', 'contract_reminder', 'contract_signed_client', 'contract_signed_owner', 'questionnaire_sent', 'questionnaire_reminder', 'questionnaire_submitted_client', 'questionnaire_submitted_owner')`,
     ),
     check('email_outbox_status_check', sql`status IN ('PENDING', 'PROCESSING', 'FAILED')`),
     index('email_outbox_status_next_attempt_idx').on(table.status, table.nextAttemptAt),
     index('email_outbox_appointment_id_idx').on(table.appointmentId),
     index('email_outbox_proposal_id_idx').on(table.proposalId),
     index('email_outbox_contract_id_idx').on(table.contractId),
+    index('email_outbox_questionnaire_id_idx').on(table.questionnaireId),
   ],
 );
 

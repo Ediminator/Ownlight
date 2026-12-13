@@ -49,3 +49,23 @@ export class QuestionnaireStateTransitionError extends Error {
     this.name = 'QuestionnaireStateTransitionError';
   }
 }
+
+export class QuestionnaireExpiredError extends Error {
+  public readonly code = 'EXPIRED';
+  public readonly statusCode = 400;
+
+  constructor(message = 'Questionnaire access link has expired') {
+    super(message);
+    this.name = 'QuestionnaireExpiredError';
+  }
+}
+
+export class QuestionnaireReminderRateLimitError extends Error {
+  public readonly code = 'RATE_LIMITED';
+  public readonly statusCode = 429;
+
+  constructor(message = 'A reminder has already been sent within the last 24 hours') {
+    super(message);
+    this.name = 'QuestionnaireReminderRateLimitError';
+  }
+}

@@ -27,6 +27,8 @@ import { clients, clientContacts } from '@/server/db/schema/clients';
 import { leads } from '@/server/db/schema/leads';
 import { proposals } from '@/server/db/schema/proposals';
 import { contracts } from '@/server/db/schema/contracts';
+import { projects } from '@/server/db/schema/projects';
+import { questionnaires } from '@/server/db/schema/questionnaires';
 import { user } from '@/server/db/schema/auth';
 import {
   renderAppointmentConfirmationEmail,
@@ -47,6 +49,14 @@ import {
   getContractEmailHeaders,
 } from '@/server/contracts/email-templates';
 import { decryptContractOutboxToken, hashContractToken } from '@/server/contracts/token';
+import {
+  renderQuestionnaireSentEmail,
+  renderQuestionnaireReminderEmail,
+  renderQuestionnaireSubmittedClientEmail,
+  renderQuestionnaireSubmittedOwnerEmail,
+  getQuestionnaireEmailHeaders,
+} from '@/server/questionnaires/email-templates';
+import { decryptQuestionnaireToken, hashQuestionnaireToken } from '@/server/questionnaires/token';
 import { getAcceptedProposalForProject } from '@/server/proposals/accepted-summary';
 
 export interface EmailOutboxBatchOptions {
@@ -790,7 +800,306 @@ export async function processEmailOutboxBatch(
         continue;
       }
 
-      // Branch D: Lead auto-reply
+      // Branch D: Questionnaire transactional emails (TASK-0080 / AC-2)
+      if (
+        item.kind === 'questionnaire_sent' ||
+        item.kind === 'questionnaire_reminder' ||
+        item.kind === 'questionnaire_submitted_client' ||
+        item.kind === 'questionnaire_submitted_owner'
+      ) {
+        if (!item.questionnaireId) {
+          await deleteEmailOutboxItem(item.id, dbClient);
+          suppressedCount += 1;
+          continue;
+        }
+
+        const [questionnaire] = await dbClient
+          .select({
+            id: questionnaires.id,
+            projectId: questionnaires.projectId,
+            clientId: questionnaires.clientId,
+            title: questionnaires.title,
+            locale: questionnaires.locale,
+            status: questionnaires.status,
+            dueAt: questionnaires.dueAt,
+            validUntil: questionnaires.validUntil,
+            submittedAt: questionnaires.submittedAt,
+            tokenHash: questionnaires.tokenHash,
+            tokenEncrypted: questionnaires.tokenEncrypted,
+            tokenRevokedAt: questionnaires.tokenRevokedAt,
+          })
+          .from(questionnaires)
+          .where(eq(questionnaires.id, item.questionnaireId))
+          .limit(1);
+
+        if (!questionnaire) {
+          await deleteEmailOutboxItem(item.id, dbClient);
+          suppressedCount += 1;
+          continue;
+        }
+
+        const nowMs = Date.now();
+        const isExpired =
+          questionnaire.status === 'expired' ||
+          (questionnaire.validUntil !== null && questionnaire.validUntil.getTime() <= nowMs);
+
+        // Suppress sent/reminder emails if revoked, expired, archived, draft, or already completed
+        if (
+          (item.kind === 'questionnaire_sent' || item.kind === 'questionnaire_reminder') &&
+          (questionnaire.tokenRevokedAt !== null ||
+            isExpired ||
+            (questionnaire.status !== 'sent' && questionnaire.status !== 'in_progress'))
+        ) {
+          logger.info(
+            {
+              outboxId: item.id,
+              questionnaireId: questionnaire.id,
+              status: questionnaire.status,
+              isRevoked: questionnaire.tokenRevokedAt !== null,
+              isExpired,
+            },
+            'Suppressing questionnaire email for revoked, expired, archived, or non-active questionnaire',
+          );
+          await deleteEmailOutboxItem(item.id, dbClient);
+          suppressedCount += 1;
+          continue;
+        }
+
+        // Suppress submission notifications if questionnaire is not in 'completed' status
+        if (
+          (item.kind === 'questionnaire_submitted_client' ||
+            item.kind === 'questionnaire_submitted_owner') &&
+          questionnaire.status !== 'completed'
+        ) {
+          logger.info(
+            {
+              outboxId: item.id,
+              questionnaireId: questionnaire.id,
+              status: questionnaire.status,
+            },
+            'Suppressing questionnaire submission email for non-completed questionnaire',
+          );
+          await deleteEmailOutboxItem(item.id, dbClient);
+          suppressedCount += 1;
+          continue;
+        }
+
+        let decryptedToken: string | null = null;
+        if (
+          questionnaire.tokenRevokedAt === null &&
+          typeof questionnaire.tokenEncrypted === 'string' &&
+          questionnaire.tokenEncrypted.length > 0
+        ) {
+          try {
+            const candidateToken = await decryptQuestionnaireToken(questionnaire.tokenEncrypted);
+            if (hashQuestionnaireToken(candidateToken) === questionnaire.tokenHash) {
+              decryptedToken = candidateToken;
+            }
+          } catch {
+            decryptedToken = null;
+          }
+        }
+
+        if (
+          (item.kind === 'questionnaire_sent' || item.kind === 'questionnaire_reminder') &&
+          decryptedToken === null
+        ) {
+          logger.warn(
+            {
+              outboxId: item.id,
+              questionnaireId: questionnaire.id,
+              kind: item.kind,
+            },
+            'Active questionnaire token unavailable or mismatched; suppressing delivery',
+          );
+          await deleteEmailOutboxItem(item.id, dbClient);
+          suppressedCount += 1;
+          continue;
+        }
+
+        const [clientRow] = await dbClient
+          .select({
+            id: clients.id,
+            displayName: clients.displayName,
+            preferredLocale: clients.preferredLocale,
+          })
+          .from(clients)
+          .where(eq(clients.id, questionnaire.clientId))
+          .limit(1);
+
+        const [projectRow] = await dbClient
+          .select({ title: projects.title })
+          .from(projects)
+          .where(eq(projects.id, questionnaire.projectId))
+          .limit(1);
+
+        let studioName = 'Photo Studio';
+        let defaultLocale = 'en';
+        try {
+          const settings = await getStudioSettings(dbClient);
+          studioName = settings.studio_name;
+          defaultLocale = settings.default_locale;
+        } catch {
+          studioName = 'Photo Studio';
+        }
+
+        const effectiveLocale =
+          item.kind === 'questionnaire_submitted_owner'
+            ? defaultLocale
+            : questionnaire.locale.trim()
+              ? questionnaire.locale
+              : (clientRow?.preferredLocale ?? defaultLocale);
+        const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
+
+        let recipientEmail: string | null | undefined = item.recipient;
+        if (!recipientEmail) {
+          if (item.kind === 'questionnaire_submitted_owner') {
+            const [ownerRow] = await dbClient
+              .select({ email: user.email })
+              .from(user)
+              .where(eq(user.role, 'owner'))
+              .limit(1);
+            recipientEmail = ownerRow?.email ?? process.env.SMTP_FROM ?? 'owner@example.org';
+          } else {
+            const [contact] = await dbClient
+              .select({ email: clientContacts.email })
+              .from(clientContacts)
+              .where(eq(clientContacts.clientId, questionnaire.clientId))
+              .orderBy(desc(clientContacts.isPrimary), asc(clientContacts.createdAt))
+              .limit(1);
+            recipientEmail = contact?.email;
+          }
+        }
+
+        if (!recipientEmail || recipientEmail.endsWith('@redacted.local')) {
+          await deleteEmailOutboxItem(item.id, dbClient);
+          suppressedCount += 1;
+          continue;
+        }
+
+        const clientName =
+          clientRow?.displayName ?? (effectiveLocale === 'de' ? 'Kunde' : 'Client');
+
+        let rendered;
+        if (item.kind === 'questionnaire_sent') {
+          rendered = renderQuestionnaireSentEmail({
+            questionnaire: {
+              id: questionnaire.id,
+              title: questionnaire.title,
+              projectTitle: projectRow?.title ?? null,
+              dueAt: questionnaire.dueAt,
+              validUntil: questionnaire.validUntil,
+              token: decryptedToken,
+            },
+            clientName,
+            studioName,
+            locale: effectiveLocale,
+            baseUrl,
+          });
+        } else if (item.kind === 'questionnaire_reminder') {
+          rendered = renderQuestionnaireReminderEmail({
+            questionnaire: {
+              id: questionnaire.id,
+              title: questionnaire.title,
+              projectTitle: projectRow?.title ?? null,
+              dueAt: questionnaire.dueAt,
+              validUntil: questionnaire.validUntil,
+              token: decryptedToken,
+            },
+            clientName,
+            studioName,
+            locale: effectiveLocale,
+            baseUrl,
+          });
+        } else if (item.kind === 'questionnaire_submitted_client') {
+          rendered = renderQuestionnaireSubmittedClientEmail({
+            questionnaire: {
+              id: questionnaire.id,
+              title: questionnaire.title,
+              projectTitle: projectRow?.title ?? null,
+              submittedAt: questionnaire.submittedAt,
+              token: decryptedToken,
+            },
+            clientName,
+            studioName,
+            locale: effectiveLocale,
+            baseUrl,
+          });
+        } else {
+          rendered = renderQuestionnaireSubmittedOwnerEmail({
+            questionnaire: {
+              id: questionnaire.id,
+              projectId: questionnaire.projectId,
+              title: questionnaire.title,
+              projectTitle: projectRow?.title ?? null,
+              submittedAt: questionnaire.submittedAt,
+            },
+            clientName,
+            studioName,
+            locale: effectiveLocale,
+            baseUrl,
+          });
+        }
+
+        const headers = getQuestionnaireEmailHeaders();
+
+        try {
+          await sendEmail({
+            to: { address: recipientEmail },
+            subject: rendered.subject,
+            text: rendered.text,
+            html: rendered.html,
+            headers,
+            transporter: options.transporter,
+          });
+
+          await deleteEmailOutboxItem(item.id, dbClient);
+
+          logger.info(
+            {
+              questionnaireId: questionnaire.id,
+              outboxId: item.id,
+              kind: item.kind,
+            },
+            'Questionnaire transactional email sent successfully',
+          );
+
+          sentCount += 1;
+        } catch (err) {
+          failedCount += 1;
+          const newAttempts = item.attempts + 1;
+          const isTerminal = isTerminalRetry(newAttempts);
+          const nextAttemptAt = calculateNextAttemptDate(newAttempts, options.backoffOptions);
+
+          const rawMsg = err instanceof Error ? err.message : String(err);
+          const errorClass = err instanceof Error ? err.constructor.name : 'Error';
+          const sanitizedError = sanitizeOutboxError(rawMsg, errorClass);
+
+          logger.warn(
+            {
+              outboxId: item.id,
+              questionnaireId: questionnaire.id,
+              attempts: newAttempts,
+              isTerminal,
+              errorClass,
+            },
+            'Questionnaire transactional email sending failed',
+          );
+
+          await updateEmailOutboxRetry(
+            item.id,
+            newAttempts,
+            nextAttemptAt,
+            sanitizedError,
+            isTerminal,
+            dbClient,
+          );
+        }
+
+        continue;
+      }
+
+      // Branch E: Lead auto-reply
       if (!item.leadId) {
         await deleteEmailOutboxItem(item.id, dbClient);
         suppressedCount += 1;

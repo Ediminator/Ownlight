@@ -180,3 +180,79 @@ export type CreateQuestionnaireFileRecordInput = z.input<
 export type CreateQuestionnaireFileRecordOutput = z.output<
   typeof createQuestionnaireFileRecordSchema
 >;
+
+export const createQuestionnaireActionSchema = z
+  .object({
+    projectId: z.string().uuid('Project ID must be a valid UUID'),
+    clientId: z.string().uuid('Client ID must be a valid UUID').optional(),
+    templateId: z.string().uuid('Template ID must be a valid UUID').nullable().optional(),
+    title: z
+      .string()
+      .trim()
+      .min(1, 'Questionnaire title is required')
+      .max(200, 'Questionnaire title must not exceed 200 characters')
+      .optional(),
+    description: z.string().max(2000, 'Description too long').nullable().optional(),
+    locale: questionnaireLocaleSchema.default('en'),
+    schemaSnapshot: questionnaireFormSchema.optional(),
+    dueAt: z.coerce.date().nullable().optional(),
+    dueDate: z.coerce.date().nullable().optional(),
+    validUntil: z.coerce.date().nullable().optional(),
+    internalNotes: z.string().max(5000, 'Internal notes too long').nullable().optional(),
+  })
+  .strict();
+
+export type CreateQuestionnaireActionInput = z.input<typeof createQuestionnaireActionSchema>;
+export type CreateQuestionnaireActionOutput = z.output<typeof createQuestionnaireActionSchema>;
+
+export const updateQuestionnaireActionSchema = z
+  .object({
+    questionnaireId: z.string().uuid('Questionnaire ID must be a valid UUID'),
+    title: z.string().trim().min(1).max(200).optional(),
+    description: z.string().max(2000).nullable().optional(),
+    locale: questionnaireLocaleSchema.optional(),
+    schemaSnapshot: questionnaireFormSchema.optional(),
+    dueAt: z.coerce.date().nullable().optional(),
+    dueDate: z.coerce.date().nullable().optional(),
+    validUntil: z.coerce.date().nullable().optional(),
+    internalNotes: z.string().max(5000).nullable().optional(),
+  })
+  .strict();
+
+export type UpdateQuestionnaireActionInput = z.input<typeof updateQuestionnaireActionSchema>;
+export type UpdateQuestionnaireActionOutput = z.output<typeof updateQuestionnaireActionSchema>;
+
+export const sendQuestionnaireSchema = z
+  .object({
+    questionnaireId: z.string().uuid('Questionnaire ID must be a valid UUID'),
+    dueAt: z.coerce.date().nullable().optional(),
+    dueDate: z.coerce.date().nullable().optional(),
+    validUntil: z.coerce.date().nullable().optional(),
+    validityDays: z.number().int().min(1).max(365).optional(),
+  })
+  .strict();
+
+export type SendQuestionnaireInput = z.input<typeof sendQuestionnaireSchema>;
+export type SendQuestionnaireOutput = z.output<typeof sendQuestionnaireSchema>;
+
+export const questionnaireIdActionSchema = z
+  .object({
+    questionnaireId: z.string().uuid('Questionnaire ID must be a valid UUID'),
+  })
+  .strict();
+
+export type QuestionnaireIdActionInput = z.input<typeof questionnaireIdActionSchema>;
+
+export const TIMELINE_SYNC_MODES = ['append', 'replace_all'] as const;
+export type TimelineSyncMode = (typeof TIMELINE_SYNC_MODES)[number];
+
+export const questionnaireTimelineSyncSchema = z
+  .object({
+    questionnaireId: z.string().uuid('Questionnaire ID must be a valid UUID'),
+    shootId: z.string().uuid('Shoot ID must be a valid UUID'),
+    mode: z.enum(TIMELINE_SYNC_MODES).default('append'),
+  })
+  .strict();
+
+export type QuestionnaireTimelineSyncInput = z.input<typeof questionnaireTimelineSyncSchema>;
+export type QuestionnaireTimelineSyncOutput = z.output<typeof questionnaireTimelineSyncSchema>;

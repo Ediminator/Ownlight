@@ -478,7 +478,7 @@ function PreviewBody({ template, initialPreviewLocale, onClose }: PreviewBodyPro
 
   return (
     <>
-      <DialogHeader>
+      <DialogHeader className="pr-10 text-left">
         <DialogTitle className="flex items-center gap-2 text-xl font-bold">
           <Eye className="h-5 w-5 text-primary shrink-0" aria-hidden="true" />
           <span>{t('preview.title')}</span>
@@ -604,7 +604,7 @@ export function QuestionnaireTemplatePreviewModal({
       <DialogContent
         data-testid="questionnaire-template-preview-modal"
         closeAriaLabel={t('closeDialogAriaLabel')}
-        className="max-w-3xl max-h-[92vh] overflow-y-auto p-4 sm:p-6"
+        className="w-[calc(100vw-1rem)] sm:w-full max-w-3xl max-h-[92vh] overflow-y-auto overflow-x-hidden min-w-0 p-4 sm:p-6"
         onCloseAutoFocus={dialogHandlers.onCloseAutoFocus}
       >
         {isOpen && template && (

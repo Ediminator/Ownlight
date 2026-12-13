@@ -1185,6 +1185,7 @@
       "manage": "Fragebogen-Vorlagen verwalten",
       "closeDialogAriaLabel": "Dialog schließen",
       "breadcrumbs": {
+        "ariaLabel": "Navigationspfad",
         "settings": "Studio-Einstellungen",
         "questionnaires": "Fragebogen-Vorlagen"
       },
@@ -1351,6 +1352,8 @@
           "subFieldsRequired": "Wiederholbare Gruppe benötigt mindestens eine Spalte",
           "mimeRequired": "Mindestens ein erlaubtes Dateiformat auswählen",
           "fileLimitsInvalid": "Dateilimits müssen zwischen 1 und 10 liegen",
+          "slugTaken": "Eine Vorlage mit diesem Slug existiert bereits",
+          "validationSummary": "Bitte beheben Sie {count, plural, =1 {1 Eingabefehler} other {# Eingabefehler}} oben vor dem Speichern.",
           "saveFailed": "Fragebogen-Vorlage konnte nicht gespeichert werden"
         }
       },

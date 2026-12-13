@@ -1185,6 +1185,7 @@
       "manage": "Manage Questionnaire Templates",
       "closeDialogAriaLabel": "Close dialog",
       "breadcrumbs": {
+        "ariaLabel": "Breadcrumb",
         "settings": "Studio Settings",
         "questionnaires": "Questionnaire Templates"
       },
@@ -1351,6 +1352,8 @@
           "subFieldsRequired": "Repeatable group requires at least one column",
           "mimeRequired": "Select at least one allowed file format",
           "fileLimitsInvalid": "File limits must be between 1 and 10",
+          "slugTaken": "A template with this slug already exists",
+          "validationSummary": "Please fix {count, plural, =1 {1 validation error} other {# validation errors}} above before saving.",
           "saveFailed": "Could not save questionnaire template"
         }
       },

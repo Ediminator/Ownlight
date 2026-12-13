@@ -149,7 +149,7 @@ export function QuestionnaireTemplatesList({
     >
       {/* Breadcrumbs */}
       <nav
-        aria-label="Breadcrumb"
+        aria-label={t('breadcrumbs.ariaLabel')}
         className="flex items-center gap-2 text-sm text-muted-foreground"
       >
         <Link
@@ -265,7 +265,7 @@ export function QuestionnaireTemplatesList({
                 <th scope="col" className="px-3 sm:px-4 py-3">
                   {t('list.table.name')}
                 </th>
-                <th scope="col" className="px-4 py-3 hidden md:table-cell">
+                <th scope="col" className="px-4 py-3 hidden lg:table-cell">
                   {t('list.table.slug')}
                 </th>
                 <th scope="col" className="px-4 py-3 hidden sm:table-cell">
@@ -322,7 +322,7 @@ export function QuestionnaireTemplatesList({
                     </div>
                   </td>
 
-                  <td className="px-4 py-3.5 hidden md:table-cell">
+                  <td className="px-4 py-3.5 hidden lg:table-cell">
                     <code
                       data-testid={`qt-slug-${item.slug}`}
                       className="text-xs font-mono text-muted-foreground bg-muted px-1.5 py-0.5 rounded"
@@ -373,8 +373,8 @@ export function QuestionnaireTemplatesList({
                     )}
                   </td>
 
-                  <td className="px-3 sm:px-4 py-3.5 text-right sm:whitespace-nowrap">
-                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-1">
+                  <td className="px-3 sm:px-4 py-3.5 text-right lg:whitespace-nowrap">
+                    <div className="flex flex-wrap lg:flex-nowrap items-center justify-end gap-1">
                       <Button
                         type="button"
                         variant="ghost"
@@ -384,8 +384,8 @@ export function QuestionnaireTemplatesList({
                         onClick={controller.handlePreviewRowClick}
                         className="min-h-[36px] min-w-[36px] px-2 text-foreground hover:bg-muted"
                       >
-                        <Eye className="h-3.5 w-3.5 md:mr-1" aria-hidden="true" />
-                        <span className="sr-only md:not-sr-only md:inline">
+                        <Eye className="h-3.5 w-3.5 lg:mr-1" aria-hidden="true" />
+                        <span className="sr-only lg:not-sr-only lg:inline">
                           {t('list.previewAction')}
                         </span>
                       </Button>
@@ -399,8 +399,8 @@ export function QuestionnaireTemplatesList({
                         onClick={controller.handleEditRowClick}
                         className="min-h-[36px] min-w-[36px] px-2 text-foreground hover:bg-muted"
                       >
-                        <Pencil className="h-3.5 w-3.5 md:mr-1" aria-hidden="true" />
-                        <span className="sr-only md:not-sr-only md:inline">
+                        <Pencil className="h-3.5 w-3.5 lg:mr-1" aria-hidden="true" />
+                        <span className="sr-only lg:not-sr-only lg:inline">
                           {t('list.editAction')}
                         </span>
                       </Button>
@@ -414,8 +414,8 @@ export function QuestionnaireTemplatesList({
                         onClick={controller.handleDuplicateRowClick}
                         className="min-h-[36px] min-w-[36px] px-2 text-foreground hover:bg-muted"
                       >
-                        <Copy className="h-3.5 w-3.5 md:mr-1" aria-hidden="true" />
-                        <span className="sr-only md:not-sr-only md:inline">
+                        <Copy className="h-3.5 w-3.5 lg:mr-1" aria-hidden="true" />
+                        <span className="sr-only lg:not-sr-only lg:inline">
                           {t('list.duplicateAction')}
                         </span>
                       </Button>
@@ -430,8 +430,8 @@ export function QuestionnaireTemplatesList({
                           onClick={controller.handleArchiveRowClick}
                           className="min-h-[36px] min-w-[36px] px-2 text-red-600 dark:text-red-400 hover:bg-destructive/10"
                         >
-                          <Archive className="h-3.5 w-3.5 md:mr-1" aria-hidden="true" />
-                          <span className="sr-only md:not-sr-only md:inline">
+                          <Archive className="h-3.5 w-3.5 lg:mr-1" aria-hidden="true" />
+                          <span className="sr-only lg:not-sr-only lg:inline">
                             {t('list.archiveAction')}
                           </span>
                         </Button>
@@ -445,8 +445,8 @@ export function QuestionnaireTemplatesList({
                           onClick={controller.handleRestoreRowClick}
                           className="min-h-[36px] min-w-[36px] px-2 text-primary hover:bg-primary/10"
                         >
-                          <RotateCcw className="h-3.5 w-3.5 md:mr-1" aria-hidden="true" />
-                          <span className="sr-only md:not-sr-only md:inline">
+                          <RotateCcw className="h-3.5 w-3.5 lg:mr-1" aria-hidden="true" />
+                          <span className="sr-only lg:not-sr-only lg:inline">
                             {t('list.restoreAction')}
                           </span>
                         </Button>

@@ -554,7 +554,12 @@ describe('TASK-0082: Questionnaire Template Server Actions Integration Tests', (
         dbClient,
       );
       expect(errRes.success).toBe(false);
-      if (!errRes.success) expect(errRes.code).toBe('INTERNAL_ERROR');
+      if (!errRes.success) {
+        expect(errRes.code).toBe('INTERNAL_ERROR');
+        // I1-S01: generic error message without raw internal exception details
+        expect(errRes.error).toBe('Failed to create questionnaire template');
+        expect(errRes.error).not.toContain('DB write failure');
+      }
       spy.mockRestore();
 
       const updateSpy = vi
@@ -565,7 +570,11 @@ describe('TASK-0082: Questionnaire Template Server Actions Integration Tests', (
         dbClient,
       );
       expect(updateErrRes.success).toBe(false);
-      if (!updateErrRes.success) expect(updateErrRes.code).toBe('INTERNAL_ERROR');
+      if (!updateErrRes.success) {
+        expect(updateErrRes.code).toBe('INTERNAL_ERROR');
+        expect(updateErrRes.error).toBe('Failed to update questionnaire template');
+        expect(updateErrRes.error).not.toContain('DB update error');
+      }
       updateSpy.mockRestore();
 
       const archiveErrRes = await archiveQuestionnaireTemplateAction(

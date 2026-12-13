@@ -148,33 +148,6 @@ export function deriveTemplateSlug(name: string): string {
 
 const FIELD_ID_PATTERN = /^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$/;
 
-/**
- * Derives a safe snake_case field identifier that rejects prototype-pollution keys.
- */
-export function deriveFieldId(label: string, fallbackPrefix = 'field'): string {
-  const trimmed = label.trim();
-  if (FORBIDDEN_QUESTIONNAIRE_KEY_SET.has(trimmed)) {
-    return fallbackPrefix;
-  }
-
-  const normalized = trimmed
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 64);
-
-  if (
-    !normalized ||
-    !FIELD_ID_PATTERN.test(normalized) ||
-    FORBIDDEN_QUESTIONNAIRE_KEY_SET.has(normalized)
-  ) {
-    return fallbackPrefix;
-  }
-  return normalized;
-}
-
 export function getPresetSubFields(presetKind: RepeatableGroupPresetKind): RepeatableSubField[] {
   if (presetKind === 'timeline') {
     return [
@@ -1165,7 +1138,7 @@ export function createQuestionnaireTemplatesListController(
 
   const handleSaveTemplate = async (
     payload: QuestionnaireTemplateFormData,
-  ): Promise<{ ok: boolean; error?: string; fields?: string[] }> => {
+  ): Promise<{ ok: boolean; code?: string; error?: string; fields?: string[] }> => {
     const cleanSchema = sanitizeSchemaForPersistence(payload.schemaJson);
     const projectType = payload.projectTypeKey
       ? (payload.projectTypeKey as QuestionnaireProjectTypeKey)
@@ -1188,7 +1161,7 @@ export function createQuestionnaireTemplatesListController(
         router.refresh();
         return { ok: true };
       }
-      return { ok: false, error: res.error, fields: res.fields };
+      return { ok: false, code: res.code, error: res.error, fields: res.fields };
     }
 
     const res = await createAction({
@@ -1208,7 +1181,7 @@ export function createQuestionnaireTemplatesListController(
       router.refresh();
       return { ok: true };
     }
-    return { ok: false, error: res.error, fields: res.fields };
+    return { ok: false, code: res.code, error: res.error, fields: res.fields };
   };
 
   return {
@@ -1245,7 +1218,7 @@ export interface QuestionnaireBuilderControllerParams {
   onClose: () => void;
   onSave: (
     payload: QuestionnaireTemplateFormData,
-  ) => Promise<{ ok: boolean; error?: string; fields?: string[] }>;
+  ) => Promise<{ ok: boolean; code?: string; error?: string; fields?: string[] }>;
   t: TranslationFunction;
 }
 
@@ -1411,6 +1384,7 @@ export function createQuestionnaireBuilderController(params: QuestionnaireBuilde
       }),
     );
     clearErrorKey(`field.${String(idx)}.${prop}`);
+    if (prop === 'maxDate') clearErrorKey(`field.${String(idx)}.minDate`);
   };
 
   const handleFieldNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1470,6 +1444,7 @@ export function createQuestionnaireBuilderController(params: QuestionnaireBuilde
       }),
     );
     clearErrorKey(`field.${String(idx)}.${prop}`);
+    if (prop === 'maxDate') clearErrorKey(`field.${String(idx)}.minDate`);
   };
 
   const handleFieldCheckboxChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1668,6 +1643,7 @@ export function createQuestionnaireBuilderController(params: QuestionnaireBuilde
         };
       }),
     );
+    clearErrorKey(`field.${String(idx)}.options`);
   };
 
   const handleRemoveOption = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -1710,9 +1686,27 @@ export function createQuestionnaireBuilderController(params: QuestionnaireBuilde
   const handleSubmit = (e: React.SyntheticEvent) => {
     e.preventDefault();
     setServerError(null);
+    const container =
+      (e.currentTarget as HTMLElement | null) ??
+      (typeof document !== 'undefined' ? document : null);
     const validationErrors = validateQuestionnaireTemplateForm(formData, t);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
+      if (container) {
+        setTimeout(() => {
+          const firstInvalid = container.querySelector<HTMLElement>(
+            '[aria-invalid="true"], [role="alert"]',
+          );
+          if (firstInvalid) {
+            if (typeof firstInvalid.focus === 'function') {
+              firstInvalid.focus();
+            }
+            if (typeof firstInvalid.scrollIntoView === 'function') {
+              firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+          }
+        }, 0);
+      }
       return;
     }
 
@@ -1724,9 +1718,13 @@ export function createQuestionnaireBuilderController(params: QuestionnaireBuilde
         if (result.ok) {
           onClose();
         } else {
-          setServerError(result.error ?? t('builder.errors.saveFailed'));
-          if (result.fields?.includes('slug')) {
-            setErrors({ slug: result.error ?? t('builder.errors.slugInvalid') });
+          const localizedMsg =
+            result.code === 'SLUG_TAKEN'
+              ? t('builder.errors.slugTaken')
+              : (result.error ?? t('builder.errors.saveFailed'));
+          setServerError(localizedMsg);
+          if (result.fields?.includes('slug') || result.code === 'SLUG_TAKEN') {
+            setErrors({ slug: localizedMsg });
           }
         }
       } finally {

@@ -372,6 +372,7 @@ describe('TASK-0082: Questionnaire Templates UI Static Render & Route Tests', ()
           initialTemplateToArchive={richTemplate}
         />,
       );
+      expect(htmlArchivedDe).toContain('aria-label="Navigationspfad"');
       expect(htmlArchivedDe).toContain('Archived Legacy Intake');
       expect(htmlArchivedDe).toContain('Archiviert');
       expect(htmlArchivedDe).toContain('Wiederherstellen');
@@ -396,12 +397,30 @@ describe('TASK-0082: Questionnaire Templates UI Static Render & Route Tests', ()
             slug: 'Slug error',
             titleEn: 'Title EN error',
             titleDe: 'Title DE error',
+            descriptionEn: 'Desc EN error',
+            descriptionDe: 'Desc DE error',
             fields: 'Fields error',
             'field.0.id': 'Bad ID',
             'field.0.title_en': 'Section EN required',
             'field.0.title_de': 'Section DE required',
             'field.1.label_en': 'Label EN required',
             'field.1.label_de': 'Label DE required',
+            'field.4.options': 'Options required',
+            'field.4.minSelections': 'Min > Max selections',
+            'field.4.opt.0.value': 'Option value error',
+            'field.4.opt.0.label_en': 'Option EN error',
+            'field.4.opt.0.label_de': 'Option DE error',
+            'field.5.minDate': 'Min > Max date',
+            'field.5.maxDate': 'Max date error',
+            'field.7.minItems': 'Min > Max items',
+            'field.7.subFields': 'Sub-fields required',
+            'field.7.sub.0.id': 'Sub ID error',
+            'field.7.sub.0.label_en': 'Sub EN error',
+            'field.7.sub.0.label_de': 'Sub DE error',
+            'field.7.sub.0.options': 'Sub options error',
+            'field.7.sub.0.opt.0.value': 'Sub opt val error',
+            'field.8.maxFiles': 'Max files error',
+            'field.8.maxFileSizeMb': 'Max file size error',
             'field.8.allowedMimeTypes': 'Select MIME',
           }}
           onClose={vi.fn()}
@@ -409,14 +428,35 @@ describe('TASK-0082: Questionnaire Templates UI Static Render & Route Tests', ()
         />,
       );
       expect(htmlEn).toContain('data-testid="questionnaire-template-builder-modal"');
+      expect(htmlEn).toContain('data-testid="builder-validation-summary"');
       expect(htmlEn).toContain('Template name error');
       expect(htmlEn).toContain('Slug error');
       expect(htmlEn).toContain('Title EN error');
       expect(htmlEn).toContain('Title DE error');
+      expect(htmlEn).toContain('Desc EN error');
+      expect(htmlEn).toContain('Desc DE error');
       expect(htmlEn).toContain('Fields error');
       expect(htmlEn).toContain('Bad ID');
       expect(htmlEn).toContain('Section EN required');
+      expect(htmlEn).toContain('Section DE required');
       expect(htmlEn).toContain('Label EN required');
+      expect(htmlEn).toContain('Label DE required');
+      expect(htmlEn).toContain('Options required');
+      expect(htmlEn).toContain('Min &gt; Max selections');
+      expect(htmlEn).toContain('Option value error');
+      expect(htmlEn).toContain('Option EN error');
+      expect(htmlEn).toContain('Option DE error');
+      expect(htmlEn).toContain('Min &gt; Max date');
+      expect(htmlEn).toContain('Max date error');
+      expect(htmlEn).toContain('Min &gt; Max items');
+      expect(htmlEn).toContain('Sub-fields required');
+      expect(htmlEn).toContain('Sub ID error');
+      expect(htmlEn).toContain('Sub EN error');
+      expect(htmlEn).toContain('Sub DE error');
+      expect(htmlEn).toContain('Sub options error');
+      expect(htmlEn).toContain('Sub opt val error');
+      expect(htmlEn).toContain('Max files error');
+      expect(htmlEn).toContain('Max file size error');
       expect(htmlEn).toContain('Select MIME');
       expect(htmlEn).toContain('data-testid="field-preset-7"');
       expect(htmlEn).toContain('data-testid="field-mime-8-jpeg"');

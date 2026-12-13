@@ -88,7 +88,7 @@ function mapTemplateActionError(
   return {
     success: false,
     code: 'INTERNAL_ERROR',
-    error: msg,
+    error: logContext,
   };
 }
 

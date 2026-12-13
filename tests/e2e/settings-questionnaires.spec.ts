@@ -282,6 +282,9 @@ test.describe('TASK-0082: Studio Settings Questionnaire Templates UI E2E', () =>
     const html = await page.content();
     expect(html).not.toMatch(/\[settings\.questionnaires\.[a-zA-Z0-9_.]+\]/);
 
+    // I1-U06: Localized German breadcrumb aria-label
+    await expect(page.locator('nav[aria-label="Navigationspfad"]')).toBeVisible();
+
     // Open builder in German and trigger inline validation error
     await page.locator('[data-testid="create-questionnaire-template-btn"]').click();
     const builderDialog = page.locator('[data-testid="questionnaire-template-builder-modal"]');
@@ -295,6 +298,30 @@ test.describe('TASK-0082: Studio Settings Questionnaire Templates UI E2E', () =>
       'aria-invalid',
       'true',
     );
+    await expect(page.locator('[data-testid="builder-validation-summary"]')).toBeVisible();
+
+    // I1-U06: Duplicate slug shows localized German server error
+    await page.locator('[data-testid="qt-name-input"]').fill('Duplikat Test');
+    await page.locator('[data-testid="qt-slug-input"]').fill('wedding-day-timeline');
+    await page.locator('[data-testid="qt-title-en-input"]').fill('Duplicate EN');
+    await page.locator('[data-testid="qt-title-de-input"]').fill('Duplikat DE');
+    await page.locator('[data-testid="save-questionnaire-template-btn"]').click();
+    await expect(page.locator('[data-testid="builder-server-error"]')).toContainText(
+      'Eine Vorlage mit diesem Slug existiert bereits',
+    );
+
+    // I1-V01 / I1-V02 / I1-U05: minItems > maxItems & maxFiles > 10 errors are rendered inline + in summary
+    await page.locator('[data-testid="add-field-type-select"]').selectOption('repeatable_group');
+    await page.locator('[data-testid="add-field-btn"]').click();
+    await page.locator('[data-testid="field-min-items-2"]').fill('8');
+    await page.locator('[data-testid="field-max-items-2"]').fill('2');
+    await page.locator('[data-testid="add-field-type-select"]').selectOption('file_upload');
+    await page.locator('[data-testid="add-field-btn"]').click();
+    await page.locator('[data-testid="field-max-files-3"]').fill('11');
+    await page.locator('[data-testid="save-questionnaire-template-btn"]').click();
+    await expect(page.locator('[id="field.2-min-items-error"]')).toBeVisible();
+    await expect(page.locator('[id="field.3-max-files-error"]')).toBeVisible();
+    await expect(page.locator('[data-testid="builder-validation-summary"]')).toBeVisible();
   });
 
   test('AC-7: WCAG 2.2 AA Axe scans in Light/Dark, Desktop 1280px & Mobile 375px, and >=24px target sizes', async ({
@@ -407,5 +434,154 @@ test.describe('TASK-0082: Studio Settings Questionnaire Templates UI E2E', () =>
     await page.screenshot({
       path: path.join(UX_RUN_DIR, 'questionnaires-list-375px-light.png'),
     });
+  });
+
+  test('I1-U01, I1-U02, I1-U03, I1-U04: Tablet 768px & Mobile 375px dialogs have zero clipping, zero title/close overlap, and >=24px checkbox targets in EN & DE', async ({
+    page,
+  }) => {
+    test.setTimeout(90000);
+
+    for (const locale of ['en', 'de'] as const) {
+      // 1. Tablet 768x1024: verify row action buttons do not clip past the right viewport edge (I1-U01)
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await page.goto(`/${locale}/settings/questionnaires`);
+      await expect(
+        page.locator('[data-testid="questionnaire-templates-settings-view"]'),
+      ).toBeVisible();
+
+      const tabletIssues = await page.evaluate(() => {
+        const issues: string[] = [];
+        const docOverflow = document.documentElement.scrollWidth > window.innerWidth;
+        if (docOverflow) {
+          issues.push(
+            `docOverflow:${String(document.documentElement.scrollWidth)}>${String(window.innerWidth)}`,
+          );
+        }
+        const actionIds = [
+          'preview-qt-wedding-day-timeline',
+          'edit-qt-wedding-day-timeline',
+          'duplicate-qt-wedding-day-timeline',
+          'archive-qt-wedding-day-timeline',
+        ];
+        for (const id of actionIds) {
+          const btn = document.querySelector(`[data-testid="${id}"]`);
+          if (!btn) {
+            issues.push(`missing:${id}`);
+            continue;
+          }
+          const rect = btn.getBoundingClientRect();
+          if (rect.right > window.innerWidth + 1) {
+            issues.push(`clipped:${id}:${String(rect.right)}>${String(window.innerWidth)}`);
+          }
+        }
+        return issues;
+      });
+      expect(tabletIssues).toEqual([]);
+
+      // 2. Mobile 375x812: Builder modal zero horizontal overflow, zero title/close overlap, >=24px checkbox labels
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.locator('[data-testid="edit-qt-wedding-day-timeline"]').click();
+      const builderDialog = page.locator('[data-testid="questionnaire-template-builder-modal"]');
+      await waitForDialogReady(builderDialog);
+
+      const builderMobileMetrics = await page.evaluate(() => {
+        const dialog = document.querySelector(
+          '[data-testid="questionnaire-template-builder-modal"]',
+        );
+        if (!dialog) {
+          return {
+            missing: true,
+            scrollWidth: 0,
+            clientWidth: 0,
+            overlapsClose: false,
+            checkboxLabelHeight: 0,
+          };
+        }
+        const title = dialog.querySelector('h2');
+        const closeBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
+          b.querySelector('svg.lucide-x'),
+        );
+        const titleRect = title?.getBoundingClientRect();
+        const closeRect = closeBtn?.getBoundingClientRect();
+        const overlapsClose =
+          titleRect !== undefined &&
+          closeRect !== undefined &&
+          !(
+            titleRect.right <= closeRect.left ||
+            closeRect.right <= titleRect.left ||
+            titleRect.bottom <= closeRect.top ||
+            closeRect.bottom <= titleRect.top
+          );
+        const requiredCheckboxLabel = dialog
+          .querySelector('input[type="checkbox"]')
+          ?.closest('label');
+        const checkboxLabelRect = requiredCheckboxLabel?.getBoundingClientRect();
+        return {
+          missing: false,
+          scrollWidth: dialog.scrollWidth,
+          clientWidth: dialog.clientWidth,
+          overlapsClose,
+          checkboxLabelHeight: checkboxLabelRect?.height ?? 0,
+        };
+      });
+      expect(builderMobileMetrics.missing).toBe(false);
+      expect(builderMobileMetrics.scrollWidth).toBeLessThanOrEqual(
+        builderMobileMetrics.clientWidth,
+      );
+      expect(builderMobileMetrics.overlapsClose).toBe(false);
+      expect(builderMobileMetrics.checkboxLabelHeight).toBeGreaterThanOrEqual(24);
+
+      if (locale === 'de') {
+        await page.screenshot({
+          path: path.join(UX_RUN_DIR, 'questionnaires-builder-375px-de.png'),
+        });
+      }
+
+      await page.locator('[data-testid="builder-cancel-btn"]').click();
+      await expect(builderDialog).not.toBeVisible();
+
+      // 3. Mobile 375x812: Preview modal zero horizontal overflow & zero title/close overlap
+      await page.locator('[data-testid="preview-qt-wedding-day-timeline"]').click();
+      const previewDialog = page.locator('[data-testid="questionnaire-template-preview-modal"]');
+      await waitForDialogReady(previewDialog);
+
+      const previewMobileMetrics = await page.evaluate(() => {
+        const dialog = document.querySelector(
+          '[data-testid="questionnaire-template-preview-modal"]',
+        );
+        if (!dialog) {
+          return { missing: true, scrollWidth: 0, clientWidth: 0, overlapsClose: false };
+        }
+        const title = dialog.querySelector('h2');
+        const closeBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>
+          b.querySelector('svg.lucide-x'),
+        );
+        const titleRect = title?.getBoundingClientRect();
+        const closeRect = closeBtn?.getBoundingClientRect();
+        const overlapsClose =
+          titleRect !== undefined &&
+          closeRect !== undefined &&
+          !(
+            titleRect.right <= closeRect.left ||
+            closeRect.right <= titleRect.left ||
+            titleRect.bottom <= closeRect.top ||
+            closeRect.bottom <= titleRect.top
+          );
+        return {
+          missing: false,
+          scrollWidth: dialog.scrollWidth,
+          clientWidth: dialog.clientWidth,
+          overlapsClose,
+        };
+      });
+      expect(previewMobileMetrics.missing).toBe(false);
+      expect(previewMobileMetrics.scrollWidth).toBeLessThanOrEqual(
+        previewMobileMetrics.clientWidth,
+      );
+      expect(previewMobileMetrics.overlapsClose).toBe(false);
+
+      await page.locator('[data-testid="close-preview-btn"]').click();
+      await expect(previewDialog).not.toBeVisible();
+    }
   });
 });

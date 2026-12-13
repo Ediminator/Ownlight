@@ -268,22 +268,19 @@ function renderFieldSpecificEditor(
       </div>
 
       {/* Required Checkbox */}
-      <div className="flex items-center gap-2 min-h-[32px]">
-        <input
-          id={`${prefix}-required`}
-          type="checkbox"
-          data-testid={`field-required-${String(idx)}`}
-          data-index={idx}
-          data-prop="required"
-          checked={field.required}
-          onChange={controller.handleFieldCheckboxChange}
-          className="h-4 w-4 rounded border-input text-primary focus-visible:ring-2 focus-visible:ring-ring"
-        />
-        <label
-          htmlFor={`${prefix}-required`}
-          className="text-xs font-medium text-foreground cursor-pointer"
-        >
-          {t('builder.requiredLabel')}
+      <div>
+        <label className="inline-flex items-center gap-2 min-h-[28px] text-xs font-medium text-foreground cursor-pointer">
+          <input
+            id={`${prefix}-required`}
+            type="checkbox"
+            data-testid={`field-required-${String(idx)}`}
+            data-index={idx}
+            data-prop="required"
+            checked={field.required}
+            onChange={controller.handleFieldCheckboxChange}
+            className="h-4 w-4 rounded border-input text-primary focus-visible:ring-2 focus-visible:ring-ring"
+          />
+          <span>{t('builder.requiredLabel')}</span>
         </label>
       </div>
 
@@ -348,7 +345,7 @@ function renderFieldSpecificEditor(
 
       {/* Choice Options Config */}
       {(field.type === 'single_choice' || field.type === 'multi_choice') && (
-        <div className="space-y-2.5 rounded-md border border-border bg-muted/20 p-3">
+        <div className="space-y-2.5 rounded-md border border-border bg-muted/20 p-3 min-w-0">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <span className="text-xs font-semibold text-foreground">
               {t('builder.optionsTitle')}
@@ -367,27 +364,34 @@ function renderFieldSpecificEditor(
             </Button>
           </div>
 
-          <div className="flex items-center gap-2 min-h-[30px]">
-            <input
-              id={`${prefix}-allow-other`}
-              type="checkbox"
-              data-index={idx}
-              data-prop="allowOther"
-              checked={field.allowOther}
-              onChange={controller.handleFieldCheckboxChange}
-              className="h-4 w-4 rounded border-input text-primary"
-            />
-            <label
-              htmlFor={`${prefix}-allow-other`}
-              className="text-xs text-foreground cursor-pointer"
+          {getError(errors, `${prefix}.options`) && (
+            <p
+              id={`${prefix}-options-error`}
+              role="alert"
+              className="text-xs text-red-600 dark:text-red-400"
             >
-              {t('builder.allowOtherLabel')}
+              {getError(errors, `${prefix}.options`)}
+            </p>
+          )}
+
+          <div>
+            <label className="inline-flex items-center gap-2 min-h-[28px] text-xs text-foreground cursor-pointer">
+              <input
+                id={`${prefix}-allow-other`}
+                type="checkbox"
+                data-index={idx}
+                data-prop="allowOther"
+                checked={field.allowOther}
+                onChange={controller.handleFieldCheckboxChange}
+                className="h-4 w-4 rounded border-input text-primary"
+              />
+              <span>{t('builder.allowOtherLabel')}</span>
             </label>
           </div>
 
           {field.type === 'multi_choice' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
+              <div className="min-w-0">
                 <label
                   htmlFor={`${prefix}-min-sel`}
                   className="block text-xs font-medium text-foreground mb-1"
@@ -399,14 +403,30 @@ function renderFieldSpecificEditor(
                   type="number"
                   min={0}
                   max={50}
+                  data-testid={`field-min-sel-${String(idx)}`}
                   data-index={idx}
                   data-prop="minSelections"
                   value={field.minSelections ?? ''}
                   onChange={controller.handleFieldNumberChange}
+                  aria-invalid={Boolean(getError(errors, `${prefix}.minSelections`))}
+                  aria-describedby={
+                    getError(errors, `${prefix}.minSelections`)
+                      ? `${prefix}-min-sel-error`
+                      : undefined
+                  }
                   className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground min-h-[34px]"
                 />
+                {getError(errors, `${prefix}.minSelections`) && (
+                  <p
+                    id={`${prefix}-min-sel-error`}
+                    role="alert"
+                    className="text-xs text-red-600 dark:text-red-400 mt-1"
+                  >
+                    {getError(errors, `${prefix}.minSelections`)}
+                  </p>
+                )}
               </div>
-              <div>
+              <div className="min-w-0">
                 <label
                   htmlFor={`${prefix}-max-sel`}
                   className="block text-xs font-medium text-foreground mb-1"
@@ -418,6 +438,7 @@ function renderFieldSpecificEditor(
                   type="number"
                   min={1}
                   max={50}
+                  data-testid={`field-max-sel-${String(idx)}`}
                   data-index={idx}
                   data-prop="maxSelections"
                   value={field.maxSelections ?? ''}
@@ -429,80 +450,127 @@ function renderFieldSpecificEditor(
           )}
 
           <div className="space-y-2">
-            {field.options.map((opt, optIdx) => (
-              <div
-                key={`${prefix}-opt-${String(optIdx)}`}
-                className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end"
-              >
-                <div>
-                  <label
-                    htmlFor={`${prefix}-opt-${String(optIdx)}-val`}
-                    className="block text-[11px] text-muted-foreground mb-0.5"
-                  >
-                    {t('builder.optionValueLabel')}
-                  </label>
-                  <input
-                    id={`${prefix}-opt-${String(optIdx)}-val`}
-                    type="text"
-                    data-index={idx}
-                    data-opt-index={optIdx}
-                    data-prop="value"
-                    value={opt.value}
-                    onChange={controller.handleOptionTextChange}
-                    className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs font-mono text-foreground min-h-[34px]"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor={`${prefix}-opt-${String(optIdx)}-en`}
-                    className="block text-[11px] text-muted-foreground mb-0.5"
-                  >
-                    {t('builder.optionLabelEn')}
-                  </label>
-                  <input
-                    id={`${prefix}-opt-${String(optIdx)}-en`}
-                    type="text"
-                    data-index={idx}
-                    data-opt-index={optIdx}
-                    data-prop="label_en"
-                    value={opt.label_en}
-                    onChange={controller.handleOptionTextChange}
-                    className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[34px]"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor={`${prefix}-opt-${String(optIdx)}-de`}
-                    className="block text-[11px] text-muted-foreground mb-0.5"
-                  >
-                    {t('builder.optionLabelDe')}
-                  </label>
-                  <input
-                    id={`${prefix}-opt-${String(optIdx)}-de`}
-                    type="text"
-                    data-index={idx}
-                    data-opt-index={optIdx}
-                    data-prop="label_de"
-                    value={opt.label_de}
-                    onChange={controller.handleOptionTextChange}
-                    className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[34px]"
-                  />
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t('builder.removeOptionAria')}
-                  data-index={idx}
-                  data-opt-index={optIdx}
-                  onClick={controller.handleRemoveOption}
-                  disabled={field.options.length <= 1}
-                  className="h-9 w-9 text-red-600 dark:text-red-400"
+            {field.options.map((opt, optIdx) => {
+              const optValErr = getError(errors, `${prefix}.opt.${String(optIdx)}.value`);
+              const optEnErr = getError(errors, `${prefix}.opt.${String(optIdx)}.label_en`);
+              const optDeErr = getError(errors, `${prefix}.opt.${String(optIdx)}.label_de`);
+              return (
+                <div
+                  key={`${prefix}-opt-${String(optIdx)}`}
+                  className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-start"
                 >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              </div>
-            ))}
+                  <div className="min-w-0">
+                    <label
+                      htmlFor={`${prefix}-opt-${String(optIdx)}-val`}
+                      className="block text-[11px] text-muted-foreground mb-0.5"
+                    >
+                      {t('builder.optionValueLabel')}
+                    </label>
+                    <input
+                      id={`${prefix}-opt-${String(optIdx)}-val`}
+                      type="text"
+                      data-testid={`field-opt-val-${String(idx)}-${String(optIdx)}`}
+                      data-index={idx}
+                      data-opt-index={optIdx}
+                      data-prop="value"
+                      value={opt.value}
+                      onChange={controller.handleOptionTextChange}
+                      aria-invalid={Boolean(optValErr)}
+                      aria-describedby={
+                        optValErr ? `${prefix}-opt-${String(optIdx)}-val-error` : undefined
+                      }
+                      className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs font-mono text-foreground min-h-[34px]"
+                    />
+                    {optValErr && (
+                      <p
+                        id={`${prefix}-opt-${String(optIdx)}-val-error`}
+                        role="alert"
+                        className="text-xs text-red-600 dark:text-red-400 mt-1"
+                      >
+                        {optValErr}
+                      </p>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <label
+                      htmlFor={`${prefix}-opt-${String(optIdx)}-en`}
+                      className="block text-[11px] text-muted-foreground mb-0.5"
+                    >
+                      {t('builder.optionLabelEn')}
+                    </label>
+                    <input
+                      id={`${prefix}-opt-${String(optIdx)}-en`}
+                      type="text"
+                      data-testid={`field-opt-en-${String(idx)}-${String(optIdx)}`}
+                      data-index={idx}
+                      data-opt-index={optIdx}
+                      data-prop="label_en"
+                      value={opt.label_en}
+                      onChange={controller.handleOptionTextChange}
+                      aria-invalid={Boolean(optEnErr)}
+                      aria-describedby={
+                        optEnErr ? `${prefix}-opt-${String(optIdx)}-en-error` : undefined
+                      }
+                      className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[34px]"
+                    />
+                    {optEnErr && (
+                      <p
+                        id={`${prefix}-opt-${String(optIdx)}-en-error`}
+                        role="alert"
+                        className="text-xs text-red-600 dark:text-red-400 mt-1"
+                      >
+                        {optEnErr}
+                      </p>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <label
+                      htmlFor={`${prefix}-opt-${String(optIdx)}-de`}
+                      className="block text-[11px] text-muted-foreground mb-0.5"
+                    >
+                      {t('builder.optionLabelDe')}
+                    </label>
+                    <input
+                      id={`${prefix}-opt-${String(optIdx)}-de`}
+                      type="text"
+                      data-testid={`field-opt-de-${String(idx)}-${String(optIdx)}`}
+                      data-index={idx}
+                      data-opt-index={optIdx}
+                      data-prop="label_de"
+                      value={opt.label_de}
+                      onChange={controller.handleOptionTextChange}
+                      aria-invalid={Boolean(optDeErr)}
+                      aria-describedby={
+                        optDeErr ? `${prefix}-opt-${String(optIdx)}-de-error` : undefined
+                      }
+                      className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[34px]"
+                    />
+                    {optDeErr && (
+                      <p
+                        id={`${prefix}-opt-${String(optIdx)}-de-error`}
+                        role="alert"
+                        className="text-xs text-red-600 dark:text-red-400 mt-1"
+                      >
+                        {optDeErr}
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t('builder.removeOptionAria')}
+                    data-index={idx}
+                    data-opt-index={optIdx}
+                    onClick={controller.handleRemoveOption}
+                    disabled={field.options.length <= 1}
+                    className="h-9 w-9 sm:mt-4 text-red-600 dark:text-red-400"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -510,7 +578,7 @@ function renderFieldSpecificEditor(
       {/* Date Config */}
       {field.type === 'date' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor={`${prefix}-mindate`}
               className="block text-xs font-medium text-foreground mb-1"
@@ -521,14 +589,28 @@ function renderFieldSpecificEditor(
               id={`${prefix}-mindate`}
               type="text"
               placeholder="YYYY-MM-DD"
+              data-testid={`field-mindate-${String(idx)}`}
               data-index={idx}
               data-prop="minDate"
               value={field.minDate ?? ''}
               onChange={controller.handleFieldTextChange}
+              aria-invalid={Boolean(getError(errors, `${prefix}.minDate`))}
+              aria-describedby={
+                getError(errors, `${prefix}.minDate`) ? `${prefix}-mindate-error` : undefined
+              }
               className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground min-h-[36px]"
             />
+            {getError(errors, `${prefix}.minDate`) && (
+              <p
+                id={`${prefix}-mindate-error`}
+                role="alert"
+                className="text-xs text-red-600 dark:text-red-400 mt-1"
+              >
+                {getError(errors, `${prefix}.minDate`)}
+              </p>
+            )}
           </div>
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor={`${prefix}-maxdate`}
               className="block text-xs font-medium text-foreground mb-1"
@@ -539,12 +621,26 @@ function renderFieldSpecificEditor(
               id={`${prefix}-maxdate`}
               type="text"
               placeholder="YYYY-MM-DD"
+              data-testid={`field-maxdate-${String(idx)}`}
               data-index={idx}
               data-prop="maxDate"
               value={field.maxDate ?? ''}
               onChange={controller.handleFieldTextChange}
+              aria-invalid={Boolean(getError(errors, `${prefix}.maxDate`))}
+              aria-describedby={
+                getError(errors, `${prefix}.maxDate`) ? `${prefix}-maxdate-error` : undefined
+              }
               className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground min-h-[36px]"
             />
+            {getError(errors, `${prefix}.maxDate`) && (
+              <p
+                id={`${prefix}-maxdate-error`}
+                role="alert"
+                className="text-xs text-red-600 dark:text-red-400 mt-1"
+              >
+                {getError(errors, `${prefix}.maxDate`)}
+              </p>
+            )}
           </div>
         </div>
       )}
@@ -574,9 +670,9 @@ function renderFieldSpecificEditor(
 
       {/* Repeatable Group Config */}
       {field.type === 'repeatable_group' && (
-        <div className="space-y-3 rounded-md border border-border bg-muted/20 p-3">
+        <div className="space-y-3 rounded-md border border-border bg-muted/20 p-3 min-w-0">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor={`${prefix}-preset`}
                 className="block text-xs font-medium text-foreground mb-1"
@@ -598,7 +694,7 @@ function renderFieldSpecificEditor(
                 ))}
               </select>
             </div>
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor={`${prefix}-min-items`}
                 className="block text-xs font-medium text-foreground mb-1"
@@ -615,10 +711,23 @@ function renderFieldSpecificEditor(
                 data-prop="minItems"
                 value={field.minItems}
                 onChange={controller.handleFieldNumberChange}
+                aria-invalid={Boolean(getError(errors, `${prefix}.minItems`))}
+                aria-describedby={
+                  getError(errors, `${prefix}.minItems`) ? `${prefix}-min-items-error` : undefined
+                }
                 className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground min-h-[36px]"
               />
+              {getError(errors, `${prefix}.minItems`) && (
+                <p
+                  id={`${prefix}-min-items-error`}
+                  role="alert"
+                  className="text-xs text-red-600 dark:text-red-400 mt-1"
+                >
+                  {getError(errors, `${prefix}.minItems`)}
+                </p>
+              )}
             </div>
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor={`${prefix}-max-items`}
                 className="block text-xs font-medium text-foreground mb-1"
@@ -659,153 +768,222 @@ function renderFieldSpecificEditor(
             </Button>
           </div>
 
+          {getError(errors, `${prefix}.subFields`) && (
+            <p
+              id={`${prefix}-subfields-error`}
+              role="alert"
+              className="text-xs text-red-600 dark:text-red-400"
+            >
+              {getError(errors, `${prefix}.subFields`)}
+            </p>
+          )}
+
           <div className="space-y-2">
-            {field.subFields.map((sub, subIdx) => (
-              <div
-                key={`${prefix}-sub-${String(subIdx)}`}
-                className="rounded border border-border bg-background p-2.5 space-y-2"
-              >
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                  <div>
-                    <label
-                      htmlFor={`${prefix}-sub-${String(subIdx)}-id`}
-                      className="block text-[11px] text-muted-foreground mb-0.5"
-                    >
-                      {t('builder.fieldIdLabel')}
-                    </label>
-                    <input
-                      id={`${prefix}-sub-${String(subIdx)}-id`}
-                      type="text"
-                      data-index={idx}
-                      data-sub-index={subIdx}
-                      data-prop="id"
-                      value={sub.id}
-                      onChange={controller.handleSubFieldTextChange}
-                      className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs font-mono text-foreground min-h-[34px]"
-                    />
+            {field.subFields.map((sub, subIdx) => {
+              const subPrefix = `${prefix}.sub.${String(subIdx)}`;
+              const subIdErr = getError(errors, `${subPrefix}.id`);
+              const subEnErr = getError(errors, `${subPrefix}.label_en`);
+              const subDeErr = getError(errors, `${subPrefix}.label_de`);
+              const subOptErr = getError(errors, `${subPrefix}.options`);
+              return (
+                <div
+                  key={`${prefix}-sub-${String(subIdx)}`}
+                  className="rounded border border-border bg-background p-2.5 space-y-2 min-w-0"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                    <div className="min-w-0">
+                      <label
+                        htmlFor={`${prefix}-sub-${String(subIdx)}-id`}
+                        className="block text-[11px] text-muted-foreground mb-0.5"
+                      >
+                        {t('builder.fieldIdLabel')}
+                      </label>
+                      <input
+                        id={`${prefix}-sub-${String(subIdx)}-id`}
+                        type="text"
+                        data-testid={`subfield-id-${String(idx)}-${String(subIdx)}`}
+                        data-index={idx}
+                        data-sub-index={subIdx}
+                        data-prop="id"
+                        value={sub.id}
+                        onChange={controller.handleSubFieldTextChange}
+                        aria-invalid={Boolean(subIdErr)}
+                        aria-describedby={subIdErr ? `${subPrefix}-id-error` : undefined}
+                        className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs font-mono text-foreground min-h-[34px]"
+                      />
+                      {subIdErr && (
+                        <p
+                          id={`${subPrefix}-id-error`}
+                          role="alert"
+                          className="text-xs text-red-600 dark:text-red-400 mt-1"
+                        >
+                          {subIdErr}
+                        </p>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <label
+                        htmlFor={`${prefix}-sub-${String(subIdx)}-type`}
+                        className="block text-[11px] text-muted-foreground mb-0.5"
+                      >
+                        {t('builder.subFieldTypeLabel')}
+                      </label>
+                      <select
+                        id={`${prefix}-sub-${String(subIdx)}-type`}
+                        data-index={idx}
+                        data-sub-index={subIdx}
+                        value={sub.type}
+                        onChange={controller.handleSubFieldTypeChange}
+                        className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[34px]"
+                      >
+                        {REPEATABLE_SUBFIELD_TYPES.map((st) => (
+                          <option key={st} value={st}>
+                            {t(getFieldTypeLabelKey(st))}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="min-w-0">
+                      <label
+                        htmlFor={`${prefix}-sub-${String(subIdx)}-en`}
+                        className="block text-[11px] text-muted-foreground mb-0.5"
+                      >
+                        {t('builder.labelEnLabel')}
+                      </label>
+                      <input
+                        id={`${prefix}-sub-${String(subIdx)}-en`}
+                        type="text"
+                        data-testid={`subfield-en-${String(idx)}-${String(subIdx)}`}
+                        data-index={idx}
+                        data-sub-index={subIdx}
+                        data-prop="label_en"
+                        value={sub.label_en}
+                        onChange={controller.handleSubFieldTextChange}
+                        aria-invalid={Boolean(subEnErr)}
+                        aria-describedby={subEnErr ? `${subPrefix}-en-error` : undefined}
+                        className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[34px]"
+                      />
+                      {subEnErr && (
+                        <p
+                          id={`${subPrefix}-en-error`}
+                          role="alert"
+                          className="text-xs text-red-600 dark:text-red-400 mt-1"
+                        >
+                          {subEnErr}
+                        </p>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <label
+                        htmlFor={`${prefix}-sub-${String(subIdx)}-de`}
+                        className="block text-[11px] text-muted-foreground mb-0.5"
+                      >
+                        {t('builder.labelDeLabel')}
+                      </label>
+                      <input
+                        id={`${prefix}-sub-${String(subIdx)}-de`}
+                        type="text"
+                        data-testid={`subfield-de-${String(idx)}-${String(subIdx)}`}
+                        data-index={idx}
+                        data-sub-index={subIdx}
+                        data-prop="label_de"
+                        value={sub.label_de}
+                        onChange={controller.handleSubFieldTextChange}
+                        aria-invalid={Boolean(subDeErr)}
+                        aria-describedby={subDeErr ? `${subPrefix}-de-error` : undefined}
+                        className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[34px]"
+                      />
+                      {subDeErr && (
+                        <p
+                          id={`${subPrefix}-de-error`}
+                          role="alert"
+                          className="text-xs text-red-600 dark:text-red-400 mt-1"
+                        >
+                          {subDeErr}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <label
-                      htmlFor={`${prefix}-sub-${String(subIdx)}-type`}
-                      className="block text-[11px] text-muted-foreground mb-0.5"
-                    >
-                      {t('builder.subFieldTypeLabel')}
+                  {subOptErr && (
+                    <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+                      {subOptErr}
+                    </p>
+                  )}
+                  {Object.entries(errors)
+                    .filter(([errKey]) => errKey.startsWith(`${subPrefix}.opt.`))
+                    .map(([errKey, errMsg]) => (
+                      <p
+                        key={errKey}
+                        role="alert"
+                        className="text-xs text-red-600 dark:text-red-400"
+                      >
+                        {errMsg}
+                      </p>
+                    ))}
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-2 text-xs text-foreground cursor-pointer min-h-[28px]">
+                      <input
+                        type="checkbox"
+                        data-index={idx}
+                        data-sub-index={subIdx}
+                        checked={sub.required}
+                        onChange={controller.handleSubFieldRequiredChange}
+                        className="h-4 w-4 rounded border-input text-primary"
+                      />
+                      <span>{t('builder.requiredLabel')}</span>
                     </label>
-                    <select
-                      id={`${prefix}-sub-${String(subIdx)}-type`}
-                      data-index={idx}
-                      data-sub-index={subIdx}
-                      value={sub.type}
-                      onChange={controller.handleSubFieldTypeChange}
-                      className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[34px]"
-                    >
-                      {REPEATABLE_SUBFIELD_TYPES.map((st) => (
-                        <option key={st} value={st}>
-                          {t(getFieldTypeLabelKey(st))}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor={`${prefix}-sub-${String(subIdx)}-en`}
-                      className="block text-[11px] text-muted-foreground mb-0.5"
-                    >
-                      {t('builder.labelEnLabel')}
-                    </label>
-                    <input
-                      id={`${prefix}-sub-${String(subIdx)}-en`}
-                      type="text"
-                      data-index={idx}
-                      data-sub-index={subIdx}
-                      data-prop="label_en"
-                      value={sub.label_en}
-                      onChange={controller.handleSubFieldTextChange}
-                      className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[34px]"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor={`${prefix}-sub-${String(subIdx)}-de`}
-                      className="block text-[11px] text-muted-foreground mb-0.5"
-                    >
-                      {t('builder.labelDeLabel')}
-                    </label>
-                    <input
-                      id={`${prefix}-sub-${String(subIdx)}-de`}
-                      type="text"
-                      data-index={idx}
-                      data-sub-index={subIdx}
-                      data-prop="label_de"
-                      value={sub.label_de}
-                      onChange={controller.handleSubFieldTextChange}
-                      className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground min-h-[34px]"
-                    />
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t('builder.moveSubFieldUpAria')}
+                        data-index={idx}
+                        data-sub-index={subIdx}
+                        onClick={controller.handleMoveSubFieldUp}
+                        disabled={subIdx === 0}
+                        className="h-8 w-8"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t('builder.moveSubFieldDownAria')}
+                        data-index={idx}
+                        data-sub-index={subIdx}
+                        onClick={controller.handleMoveSubFieldDown}
+                        disabled={subIdx === field.subFields.length - 1}
+                        className="h-8 w-8"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t('builder.removeSubFieldAria')}
+                        data-index={idx}
+                        data-sub-index={subIdx}
+                        onClick={controller.handleRemoveSubField}
+                        disabled={field.subFields.length <= 1}
+                        className="h-8 w-8 text-red-600 dark:text-red-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                    </div>
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer min-h-[28px]">
-                    <input
-                      type="checkbox"
-                      data-index={idx}
-                      data-sub-index={subIdx}
-                      checked={sub.required}
-                      onChange={controller.handleSubFieldRequiredChange}
-                      className="h-4 w-4 rounded border-input text-primary"
-                    />
-                    <span>{t('builder.requiredLabel')}</span>
-                  </label>
-                  <div className="flex items-center gap-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t('builder.moveSubFieldUpAria')}
-                      data-index={idx}
-                      data-sub-index={subIdx}
-                      onClick={controller.handleMoveSubFieldUp}
-                      disabled={subIdx === 0}
-                      className="h-8 w-8"
-                    >
-                      <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t('builder.moveSubFieldDownAria')}
-                      data-index={idx}
-                      data-sub-index={subIdx}
-                      onClick={controller.handleMoveSubFieldDown}
-                      disabled={subIdx === field.subFields.length - 1}
-                      className="h-8 w-8"
-                    >
-                      <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t('builder.removeSubFieldAria')}
-                      data-index={idx}
-                      data-sub-index={subIdx}
-                      onClick={controller.handleRemoveSubField}
-                      disabled={field.subFields.length <= 1}
-                      className="h-8 w-8 text-red-600 dark:text-red-400"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
 
       {/* File Upload Config */}
       {field.type === 'file_upload' && (
-        <div className="space-y-3 rounded-md border border-border bg-muted/20 p-3">
+        <div className="space-y-3 rounded-md border border-border bg-muted/20 p-3 min-w-0">
           <div>
             <span className="block text-xs font-semibold text-foreground mb-2">
               {t('builder.allowedMimeTypesLabel')}
@@ -833,13 +1011,17 @@ function renderFieldSpecificEditor(
               })}
             </div>
             {getError(errors, `${prefix}.allowedMimeTypes`) && (
-              <p role="alert" className="text-xs text-red-600 dark:text-red-400 mt-1">
+              <p
+                id={`${prefix}-mime-error`}
+                role="alert"
+                className="text-xs text-red-600 dark:text-red-400 mt-1"
+              >
                 {getError(errors, `${prefix}.allowedMimeTypes`)}
               </p>
             )}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor={`${prefix}-max-files`}
                 className="block text-xs font-medium text-foreground mb-1"
@@ -856,10 +1038,23 @@ function renderFieldSpecificEditor(
                 data-prop="maxFiles"
                 value={field.maxFiles}
                 onChange={controller.handleFieldNumberChange}
+                aria-invalid={Boolean(getError(errors, `${prefix}.maxFiles`))}
+                aria-describedby={
+                  getError(errors, `${prefix}.maxFiles`) ? `${prefix}-max-files-error` : undefined
+                }
                 className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground min-h-[36px]"
               />
+              {getError(errors, `${prefix}.maxFiles`) && (
+                <p
+                  id={`${prefix}-max-files-error`}
+                  role="alert"
+                  className="text-xs text-red-600 dark:text-red-400 mt-1"
+                >
+                  {getError(errors, `${prefix}.maxFiles`)}
+                </p>
+              )}
             </div>
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor={`${prefix}-max-size`}
                 className="block text-xs font-medium text-foreground mb-1"
@@ -876,8 +1071,23 @@ function renderFieldSpecificEditor(
                 data-prop="maxFileSizeMb"
                 value={field.maxFileSizeMb}
                 onChange={controller.handleFieldNumberChange}
+                aria-invalid={Boolean(getError(errors, `${prefix}.maxFileSizeMb`))}
+                aria-describedby={
+                  getError(errors, `${prefix}.maxFileSizeMb`)
+                    ? `${prefix}-max-size-error`
+                    : undefined
+                }
                 className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground min-h-[36px]"
               />
+              {getError(errors, `${prefix}.maxFileSizeMb`) && (
+                <p
+                  id={`${prefix}-max-size-error`}
+                  role="alert"
+                  className="text-xs text-red-600 dark:text-red-400 mt-1"
+                >
+                  {getError(errors, `${prefix}.maxFileSizeMb`)}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -915,11 +1125,14 @@ function BuilderForm({ template, initialErrors, onClose, onSave }: BuilderFormPr
   const slugError = getError(errors, 'slug');
   const titleEnError = getError(errors, 'titleEn');
   const titleDeError = getError(errors, 'titleDe');
+  const descriptionEnError = getError(errors, 'descriptionEn');
+  const descriptionDeError = getError(errors, 'descriptionDe');
   const fieldsError = getError(errors, 'fields');
+  const errorCount = Object.keys(errors).length;
 
   return (
     <>
-      <DialogHeader>
+      <DialogHeader className="pr-10 text-left">
         <DialogTitle className="text-xl font-bold">
           {template ? t('builder.editTitle') : t('builder.createTitle')}
         </DialogTitle>
@@ -947,10 +1160,10 @@ function BuilderForm({ template, initialErrors, onClose, onSave }: BuilderFormPr
         </div>
       )}
 
-      <form onSubmit={controller.handleSubmit} noValidate className="space-y-6 mt-2">
+      <form onSubmit={controller.handleSubmit} noValidate className="space-y-6 mt-2 min-w-0">
         {/* Internal Name, Slug & Project Type */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 min-w-0">
+          <div className="min-w-0">
             <label
               htmlFor="qt-name-input"
               className="block text-sm font-medium text-foreground mb-1"
@@ -1095,7 +1308,7 @@ function BuilderForm({ template, initialErrors, onClose, onSave }: BuilderFormPr
             )}
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor="qt-desc-en-input"
               className="block text-sm font-medium text-foreground mb-1"
@@ -1109,11 +1322,22 @@ function BuilderForm({ template, initialErrors, onClose, onSave }: BuilderFormPr
               value={formData.descriptionEn}
               onChange={controller.handleDescriptionEnChange}
               placeholder={t('builder.descriptionEnPlaceholder')}
+              aria-invalid={Boolean(descriptionEnError)}
+              aria-describedby={descriptionEnError ? 'qt-desc-en-error' : undefined}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
             />
+            {descriptionEnError && (
+              <p
+                id="qt-desc-en-error"
+                role="alert"
+                className="text-xs text-red-600 dark:text-red-400 mt-1"
+              >
+                {descriptionEnError}
+              </p>
+            )}
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor="qt-desc-de-input"
               className="block text-sm font-medium text-foreground mb-1"
@@ -1127,8 +1351,19 @@ function BuilderForm({ template, initialErrors, onClose, onSave }: BuilderFormPr
               value={formData.descriptionDe}
               onChange={controller.handleDescriptionDeChange}
               placeholder={t('builder.descriptionDePlaceholder')}
+              aria-invalid={Boolean(descriptionDeError)}
+              aria-describedby={descriptionDeError ? 'qt-desc-de-error' : undefined}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
             />
+            {descriptionDeError && (
+              <p
+                id="qt-desc-de-error"
+                role="alert"
+                className="text-xs text-red-600 dark:text-red-400 mt-1"
+              >
+                {descriptionDeError}
+              </p>
+            )}
           </div>
         </div>
 
@@ -1187,17 +1422,17 @@ function BuilderForm({ template, initialErrors, onClose, onSave }: BuilderFormPr
                 <div
                   key={`builder-field-${String(idx)}-${field.type}`}
                   data-testid={`builder-field-card-${String(idx)}`}
-                  className="rounded-lg border border-border bg-card p-3 sm:p-4 space-y-3"
+                  className="rounded-lg border border-border bg-card p-3 sm:p-4 space-y-3 min-w-0"
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-border">
-                    <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-border min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap min-w-0 w-full sm:w-auto">
                       <span className="inline-flex items-center rounded bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground">
                         {t(getFieldTypeLabelKey(field.type))}
                       </span>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-1.5 min-w-0 w-full sm:w-auto">
                         <label
                           htmlFor={`field-id-${String(idx)}`}
-                          className="text-xs text-muted-foreground"
+                          className="text-xs text-muted-foreground shrink-0"
                         >
                           {t('builder.fieldIdLabel')}:
                         </label>
@@ -1211,7 +1446,7 @@ function BuilderForm({ template, initialErrors, onClose, onSave }: BuilderFormPr
                           onChange={controller.handleFieldTextChange}
                           aria-invalid={Boolean(idErr)}
                           aria-describedby={idErr ? `field-${String(idx)}-id-error` : undefined}
-                          className="w-40 rounded border border-input bg-background px-2 py-1 text-xs font-mono text-foreground min-h-[32px]"
+                          className="w-full sm:w-40 flex-1 min-w-0 rounded border border-input bg-background px-2 py-1 text-xs font-mono text-foreground min-h-[32px]"
                         />
                       </div>
                     </div>
@@ -1276,6 +1511,16 @@ function BuilderForm({ template, initialErrors, onClose, onSave }: BuilderFormPr
           </div>
         </div>
 
+        {errorCount > 0 && (
+          <div
+            role="alert"
+            data-testid="builder-validation-summary"
+            className="rounded-md border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 p-3 text-xs font-medium text-red-600 dark:text-red-400"
+          >
+            {t('builder.errors.validationSummary', { count: errorCount })}
+          </div>
+        )}
+
         <DialogFooter className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-4 border-t">
           <Button
             type="button"
@@ -1317,7 +1562,7 @@ export function QuestionnaireTemplateBuilderModal({
       <DialogContent
         data-testid="questionnaire-template-builder-modal"
         closeAriaLabel={t('closeDialogAriaLabel')}
-        className="max-w-4xl max-h-[92vh] overflow-y-auto p-4 sm:p-6"
+        className="w-[calc(100vw-1rem)] sm:w-full max-w-4xl max-h-[92vh] overflow-y-auto overflow-x-hidden min-w-0 p-4 sm:p-6"
         onCloseAutoFocus={dialogHandlers.onCloseAutoFocus}
       >
         {isOpen && (

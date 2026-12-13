@@ -3,7 +3,6 @@ import type * as React from 'react';
 import type { QuestionnaireTemplate } from '@/server/db/schema/questionnaires';
 import {
   deriveTemplateSlug,
-  deriveFieldId,
   filterQuestionnaireTemplates,
   getPresetSubFields,
   createDefaultField,
@@ -115,14 +114,9 @@ function makeChangeEvent<T extends HTMLInputElement | HTMLTextAreaElement | HTML
 }
 
 describe('TASK-0082: Questionnaire Templates Helpers Unit Tests', () => {
-  it('AC-2: derives normalized kebab-case slugs and safe snake_case field IDs', () => {
+  it('AC-2 (I1-V03): derives normalized kebab-case slugs without unused field ID helper', () => {
     expect(deriveTemplateSlug('Bräutigam & Braut Ablauf!')).toBe('brautigam-braut-ablauf');
     expect(deriveTemplateSlug('  ---Hello   World--- ')).toBe('hello-world');
-
-    expect(deriveFieldId('Ceremony Start Time!')).toBe('ceremony_start_time');
-    expect(deriveFieldId('__proto__', 'field_1')).toBe('field_1');
-    expect(deriveFieldId('constructor', 'field_2')).toBe('field_2');
-    expect(deriveFieldId('', 'field_3')).toBe('field_3');
   });
 
   it('AC-1, AC-3: filters templates by active/archived status, project_type_key, and search query', () => {
@@ -975,9 +969,20 @@ describe('TASK-0082: Questionnaire Templates Helpers Unit Tests', () => {
       expect(setServerError).toHaveBeenCalledWith('Generic fail');
     });
 
-    // Validation fail branch on handleSubmit
-    ctrl.handleSubmit({ preventDefault: vi.fn() } as unknown as React.SyntheticEvent);
+    // Validation fail branch on handleSubmit (I1-U05: focuses & scrolls first invalid element)
+    const focusMock = vi.fn();
+    const scrollIntoViewMock = vi.fn();
+    ctrl.handleSubmit({
+      preventDefault: vi.fn(),
+      currentTarget: {
+        querySelector: () => ({ focus: focusMock, scrollIntoView: scrollIntoViewMock }),
+      },
+    } as unknown as React.SyntheticEvent<HTMLFormElement>);
     expect(setErrors).toHaveBeenCalled();
+    await vi.waitFor(() => {
+      expect(focusMock).toHaveBeenCalled();
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
+    });
 
     // Submit with valid controller state
     const validCtrl = createQuestionnaireBuilderController({
@@ -998,11 +1003,16 @@ describe('TASK-0082: Questionnaire Templates Helpers Unit Tests', () => {
       expect(onClose).toHaveBeenCalled();
     });
 
-    // Submit with server slug failure
-    onSave.mockResolvedValueOnce({ ok: false, error: 'Slug exists', fields: ['slug'] });
+    // Submit with server SLUG_TAKEN failure (I1-U06: localized slugTaken message)
+    onSave.mockResolvedValueOnce({
+      ok: false,
+      code: 'SLUG_TAKEN',
+      error: 'A template with this slug already exists',
+      fields: ['slug'],
+    });
     validCtrl.handleSubmit({ preventDefault: vi.fn() } as unknown as React.SyntheticEvent);
     await vi.waitFor(() => {
-      expect(setServerError).toHaveBeenCalledWith('Slug exists');
+      expect(setServerError).toHaveBeenCalledWith('builder.errors.slugTaken');
     });
   });
 

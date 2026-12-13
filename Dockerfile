@@ -76,6 +76,10 @@ COPY --from=builder --chown=nodejs:nodejs /app/dist/retention ./dist/retention
 COPY --chown=nodejs:nodejs docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod +x ./docker-entrypoint.sh
 
+# Pre-create private storage mountpoint owned by unprivileged nodejs user (UID 1001, GID 1001)
+# so Docker named volumes (storage_data:/app/.storage) initialize with writable permissions.
+RUN mkdir -p /app/.storage && chown nodejs:nodejs /app/.storage && chmod 0700 /app/.storage
+
 # Switch to unprivileged execution
 USER nodejs:nodejs
 

@@ -27,6 +27,7 @@ services:
       ENCRYPTION_KEY: '${ENCRYPTION_KEY:?Error: ENCRYPTION_KEY must be set in .env.synology}'
       STORAGE_ACCESS_KEY: '${STORAGE_ACCESS_KEY:?STORAGE_ACCESS_KEY is required}'
       STORAGE_SECRET_KEY: '${STORAGE_SECRET_KEY:?STORAGE_SECRET_KEY is required}'
+      STORAGE_LOCAL_DIR: '${STORAGE_LOCAL_DIR:-/app/.storage}'
       AUTO_MIGRATE: '${AUTO_MIGRATE:-true}'
       # Optional SMTP configuration
       SMTP_HOST: '${SMTP_HOST:-127.0.0.1}'
@@ -36,6 +37,8 @@ services:
       SMTP_SECURE: '${SMTP_SECURE:-false}'
       SMTP_FROM: '${SMTP_FROM:-${EMAIL_FROM:-noreply@example.com}}'
       EMAIL_FROM: '${EMAIL_FROM:-}'
+    volumes:
+      - storage_data:/app/.storage
     depends_on:
       db:
         condition: service_healthy
@@ -57,6 +60,7 @@ services:
       AUTH_SECRET: '${AUTH_SECRET:?AUTH_SECRET is required}'
       STORAGE_ACCESS_KEY: '${STORAGE_ACCESS_KEY:?STORAGE_ACCESS_KEY is required}'
       STORAGE_SECRET_KEY: '${STORAGE_SECRET_KEY:?STORAGE_SECRET_KEY is required}'
+      STORAGE_LOCAL_DIR: '${STORAGE_LOCAL_DIR:-/app/.storage}'
       ENCRYPTION_KEY: '${ENCRYPTION_KEY:?Error: ENCRYPTION_KEY must be set in .env.synology}'
       SETUP_TOKEN: '${SETUP_TOKEN:-}'
       AUTO_MIGRATE: 'false'
@@ -68,6 +72,8 @@ services:
       SMTP_SECURE: '${SMTP_SECURE:-false}'
       SMTP_FROM: '${SMTP_FROM:-${EMAIL_FROM:-noreply@example.com}}'
       EMAIL_FROM: '${EMAIL_FROM:-}'
+    volumes:
+      - storage_data:/app/.storage
     depends_on:
       db:
         condition: service_healthy
@@ -123,5 +129,7 @@ services:
 volumes:
   postgres_data:
     name: ownlight_postgres_data
+  storage_data:
+    name: ownlight_storage_data
   mailpit_data:
     name: ownlight_mailpit_data

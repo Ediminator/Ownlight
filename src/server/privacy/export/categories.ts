@@ -555,6 +555,39 @@ export const INITIAL_CATEGORIES: readonly CategoryDefinition[] = [
       de: 'Erstellt aus Studio-Vorlagen und Auftragsdaten sowie durch elektronische Kundensignatur unterzeichnet.',
     },
   },
+  {
+    id: 'questionnaires',
+    titleKey: 'privacy.export.categories.questionnaires.title',
+    purposeKey: 'privacy.export.categories.questionnaires.purpose',
+    lawfulBasisKey: 'privacy.export.categories.questionnaires.lawful_basis',
+    retentionKey: 'privacy.export.categories.questionnaires.retention',
+    recipientsKey: 'privacy.export.categories.questionnaires.recipients',
+    sourceKey: 'privacy.export.categories.questionnaires.source',
+    title: {
+      en: 'Questionnaires & Shoot-Planning Responses',
+      de: 'Fragebögen & Shooting-Planung',
+    },
+    purpose: {
+      en: 'Collection of shoot-planning preferences, day-of schedules, shot lists, and reference uploads. Pursuant to Art. 15(4) GDPR, responses mentioning third parties (e.g. family members or vendors) may require redaction before external sharing.',
+      de: 'Erfassung von Shooting-Wünschen, Tagesabläufen, Motivlisten und Referenzdateien. Hinweis gemäß Art. 15 Abs. 4 DSGVO: Angaben zu Dritten (z. B. Angehörige oder Dienstleister) sind vor einer Weitergabe ggf. zu schwärzen.',
+    },
+    lawfulBasis: {
+      en: 'Art. 6(1)(b) GDPR (Performance of a contract / shoot planning); incidental special-category details entered solely at client discretion.',
+      de: 'Art. 6 Abs. 1 lit. b DSGVO (Vertragserfüllung / Shooting-Planung); etwaige besondere Kategorien nur nach eigener Angabe.',
+    },
+    retention: {
+      en: 'Unsubmitted questionnaires (draft, sent, in_progress, expired) are purged after 12 months on inquiry or archived projects; completed questionnaires follow active project holds and 36-month inactivity retention (no 10-year § 147 AO tax hold).',
+      de: 'Nicht eingereichte Fragebögen (Entwurf, versendet, in Bearbeitung, abgelaufen) werden bei Anfrage- oder archivierten Projekten nach 12 Monaten gelöscht; ausgefüllte Fragebögen folgen der Projektlaufzeit und der 36-monatigen Inaktivitätsfrist (keine 10-jährige Aufbewahrung nach § 147 AO).',
+    },
+    recipients: {
+      en: 'None (stored locally on the self-hosted studio instance).',
+      de: 'Keine (ausschließlich lokale Speicherung auf der selbst gehosteten Studio-Instanz).',
+    },
+    source: {
+      en: 'Provided directly by the data subject via questionnaire form.',
+      de: 'Direkt von der betroffenen Person über das Fragebogen-Formular bereitgestellt.',
+    },
+  },
 ];
 
 const categoryRegistry = new Map<string, CategoryDefinition>();

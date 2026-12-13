@@ -4,8 +4,10 @@ import { db as defaultDb, type DbClient } from '@/server/db/client';
 import { clients } from '@/server/db/schema/clients';
 import { proposals, type ProposalStatus } from '@/server/db/schema/proposals';
 import { contracts, type ContractStatus } from '@/server/db/schema/contracts';
+import { questionnaires, questionnaireFiles } from '@/server/db/schema/questionnaires';
 import { emailOutbox } from '@/server/db/schema/email-outbox';
 import { decryptContractOutboxToken, hashContractToken } from '@/server/contracts/token';
+import { createQuestionnaireErasureStorageDeleter } from '@/server/questionnaires/storage';
 import { getClientById } from '@/server/clients/repo';
 import {
   type Project,
@@ -335,6 +337,20 @@ export async function deleteProject(
       error: 'Project not found',
       fields: ['projectId'],
     };
+  }
+
+  // Purge private questionnaire storage objects before SQL cascade deletes questionnaire_files
+  const projectQuestionnaireFiles = await tx
+    .select({ storageKey: questionnaireFiles.storageKey })
+    .from(questionnaireFiles)
+    .innerJoin(questionnaires, eq(questionnaireFiles.questionnaireId, questionnaires.id))
+    .where(eq(questionnaires.projectId, projectId));
+
+  if (projectQuestionnaireFiles.length > 0) {
+    const deleteStorageAsset = createQuestionnaireErasureStorageDeleter();
+    for (const file of projectQuestionnaireFiles) {
+      await deleteStorageAsset(file.storageKey);
+    }
   }
 
   const deleted = await repo.deleteProjectRecord(projectId, tx);

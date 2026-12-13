@@ -6,6 +6,7 @@ import { clientContacts } from '@/server/db/schema/clients';
 import { projectsActivityProvider } from '@/server/projects/privacy/activity-provider';
 import { proposalsActivityProvider } from '@/server/proposals/privacy/activity-provider';
 import { contractsActivityProvider } from '@/server/contracts/privacy/activity-provider';
+import { questionnairesActivityProvider } from '@/server/questionnaires/privacy/activity-provider';
 
 export interface ActivityProvider {
   id: string;
@@ -78,6 +79,7 @@ const DEFAULT_ACTIVITY_PROVIDERS: readonly ActivityProvider[] = [
   projectsActivityProvider,
   proposalsActivityProvider,
   contractsActivityProvider,
+  questionnairesActivityProvider,
 ];
 
 function initDefaultProviders(): void {

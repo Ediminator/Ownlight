@@ -9,6 +9,12 @@ import { leads } from '@/server/db/schema/leads';
 import { inquiryPowReplays } from '@/server/db/schema/inquiry-forms';
 import { emailOutbox } from '@/server/db/schema/email-outbox';
 import { proposals, proposalLineItems } from '@/server/db/schema/proposals';
+import {
+  questionnaires,
+  questionnaireResponses,
+  questionnaireFiles,
+} from '@/server/db/schema/questionnaires';
+import { createQuestionnaireErasureStorageDeleter } from '@/server/questionnaires/storage';
 import { findActiveClientIds } from '@/server/clients/activity';
 import { env } from '@/env';
 
@@ -625,6 +631,68 @@ export function createDefaultPolicies(): RetentionPolicy[] {
     },
   });
 
+  // 11. Stale unsubmitted/expired questionnaires older than 12 months on inquiry/archived projects (ADR-0020 §8.3, TASK-0079 AC-7)
+  const staleQuestionnairesPolicy = defineRetentionPolicy<{ id: string }>({
+    id: 'stale-questionnaires',
+    entity: 'questionnaires',
+    description:
+      'Purges unsubmitted or expired questionnaires older than 12 months on inquiry or archived projects along with private storage files',
+    after: { months: 12 },
+    action: 'delete',
+    batchSize: 500,
+    getCandidates: async (client, cutoff, limit, excludedIds) => {
+      const stageAndActivityCondition = sql`EXISTS (
+        SELECT 1 FROM projects p
+        INNER JOIN pipeline_stages ps ON p.stage_id = ps.id
+        WHERE p.id = ${questionnaires.projectId}
+          AND ps.category IN ('inquiry', 'archived')
+      ) AND NOT EXISTS (
+        SELECT 1 FROM questionnaire_responses qr
+        WHERE qr.questionnaire_id = ${questionnaires.id}
+          AND qr.draft_saved_at >= ${cutoff.toISOString()}::timestamptz
+      )`;
+
+      const basePredicate = and(
+        inArray(questionnaires.status, ['draft', 'sent', 'in_progress', 'expired']),
+        lt(questionnaires.updatedAt, cutoff),
+        stageAndActivityCondition,
+        excludedIds.length > 0 ? notInArray(questionnaires.id, excludedIds) : undefined,
+      );
+
+      return await client
+        .select({
+          id: questionnaires.id,
+        })
+        .from(questionnaires)
+        .where(basePredicate)
+        .orderBy(asc(questionnaires.updatedAt), asc(questionnaires.id))
+        .limit(limit);
+    },
+    deleteBatch: async (client, ids) => {
+      if (ids.length === 0) return;
+
+      const files = await client
+        .select({ storageKey: questionnaireFiles.storageKey })
+        .from(questionnaireFiles)
+        .where(inArray(questionnaireFiles.questionnaireId, ids));
+
+      if (files.length > 0) {
+        const deleteStorageAsset = createQuestionnaireErasureStorageDeleter();
+        for (const file of files) {
+          await deleteStorageAsset(file.storageKey);
+        }
+      }
+
+      await client
+        .delete(questionnaireFiles)
+        .where(inArray(questionnaireFiles.questionnaireId, ids));
+      await client
+        .delete(questionnaireResponses)
+        .where(inArray(questionnaireResponses.questionnaireId, ids));
+      await client.delete(questionnaires).where(inArray(questionnaires.id, ids));
+    },
+  });
+
   return [
     auditEventsPolicy as unknown as RetentionPolicy,
     expiredSessionsPolicy as unknown as RetentionPolicy,
@@ -636,6 +704,7 @@ export function createDefaultPolicies(): RetentionPolicy[] {
     expiredPowReplaysPolicy,
     failedEmailOutboxPolicy,
     unacceptedProposalsPolicy,
+    staleQuestionnairesPolicy,
   ];
 }
 

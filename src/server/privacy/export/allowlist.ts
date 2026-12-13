@@ -21,14 +21,4 @@ export const EXPORT_COVERAGE_ALLOWLIST: readonly ExportCoverageExemption[] = [
     reason:
       'Commercial proposals and snapshot records. DSAR export provider implementation is scheduled in TASK-0059 as part of Epic E5.',
   },
-  {
-    tableName: 'questionnaires',
-    reason:
-      'Client questionnaires, schema snapshots, and tokens. Full DSAR export provider (questionnairesExportProvider) is scheduled in TASK-0079 as part of Epic E7.',
-  },
-  {
-    tableName: 'questionnaire_files',
-    reason:
-      'Client-uploaded questionnaire attachments. Full DSAR export provider (questionnairesExportProvider) is scheduled in TASK-0079 as part of Epic E7.',
-  },
 ];

@@ -84,6 +84,20 @@ const GERMAN_COLUMN_HEADERS: Record<string, string> = {
   pdf_sha256: 'PDF-Prüfsumme (SHA-256)',
   created_at: 'Erstellt am',
   project_id: 'Projekt-ID',
+  description: 'Beschreibung',
+  due_at: 'Fällig am',
+  started_at: 'Begonnen am',
+  draft_saved_at: 'Entwurf gespeichert am',
+  submitted_at: 'Eingereicht am',
+  reopened_at: 'Wiedereröffnet am',
+  submission_count: 'Anzahl Einreichungen',
+  question_answers: 'Fragen & Antworten',
+  files: 'Hochgeladene Dateien',
+  original_filename: 'Dateiname',
+  mime_type: 'Dateityp',
+  byte_size: 'Dateigröße (Bytes)',
+  sha256: 'Prüfsumme (SHA-256)',
+  exif_stripped: 'EXIF/GPS entfernt',
 };
 
 /**

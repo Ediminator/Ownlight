@@ -18,6 +18,7 @@ export interface CliExecutionResult extends SweepSummary {
   unconvertedLeads?: { scanned: number; deleted: number; held: number };
   spamLeads?: { scanned: number; deleted: number; held: number };
   unacceptedProposals?: { scanned: number; deleted: number; held: number };
+  staleQuestionnaires?: { scanned: number; deleted: number; held: number };
 }
 
 /**
@@ -79,6 +80,9 @@ export async function executeRetentionSweep(options: CliOptions = {}): Promise<C
     const unacceptedProposalsPolicy = summary.policies.find(
       (p) => p.policyId === 'unaccepted-proposals' || p.entity === 'proposals',
     );
+    const staleQuestionnairesPolicy = summary.policies.find(
+      (p) => p.policyId === 'stale-questionnaires' || p.entity === 'questionnaires',
+    );
 
     return {
       ...summary,
@@ -116,6 +120,11 @@ export async function executeRetentionSweep(options: CliOptions = {}): Promise<C
         scanned: unacceptedProposalsPolicy?.scannedCount ?? 0,
         deleted: unacceptedProposalsPolicy?.deletedCount ?? 0,
         held: unacceptedProposalsPolicy?.heldCount ?? 0,
+      },
+      staleQuestionnaires: {
+        scanned: staleQuestionnairesPolicy?.scannedCount ?? 0,
+        deleted: staleQuestionnairesPolicy?.deletedCount ?? 0,
+        held: staleQuestionnairesPolicy?.heldCount ?? 0,
       },
     };
   } finally {

@@ -98,6 +98,22 @@ describe('TASK-0016: Erasure schema coverage (AC-8)', () => {
     expect(contractExemptions).toHaveLength(0);
   });
 
+  it('AC-6: questionnaires, questionnaire_responses, and questionnaire_files pass full erasure verification with zero exemptions', () => {
+    const providers = getErasureProviders();
+    const coveredTables = new Set(providers.flatMap((p) => p.coveredTables));
+    expect(coveredTables.has('questionnaires')).toBe(true);
+    expect(coveredTables.has('questionnaire_responses')).toBe(true);
+    expect(coveredTables.has('questionnaire_files')).toBe(true);
+
+    const questionnaireExemptions = ERASURE_COVERAGE_ALLOWLIST.filter(
+      (e) =>
+        e.tableName === 'questionnaires' ||
+        e.tableName === 'questionnaire_responses' ||
+        e.tableName === 'questionnaire_files',
+    );
+    expect(questionnaireExemptions).toHaveLength(0);
+  });
+
   it('AC-8: fails naming the unmapped table when a fixture table with client_id is not covered', () => {
     // Define a test-only fixture table with a client_id column
     const fixtureUnmappedTable = pgTable('fixture_unmapped_erasure_client', {

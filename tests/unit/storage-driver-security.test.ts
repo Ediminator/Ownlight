@@ -6,6 +6,7 @@ import path from 'node:path';
 
 vi.mock('server-only', () => ({}));
 
+import { EnvValidationError, validateSecretStrength, validateServerEnv } from '@/env';
 import {
   InvalidStorageKeyError,
   StorageObjectNotFoundError,
@@ -34,6 +35,103 @@ function extractStaticSpecifiers(source: string): string[] {
     if (spec) specifiers.push(spec);
   }
   return specifiers;
+}
+
+function extractServiceSection(composeContent: string, serviceName: 'web' | 'worker'): string {
+  const lines = composeContent.split(/\r?\n/);
+  const startHeader = `  ${serviceName}:`;
+  const startIdx = lines.findIndex((line) => line === startHeader);
+  if (startIdx < 0) return '';
+
+  const collected: string[] = [];
+  for (let i = startIdx + 1; i < lines.length; i++) {
+    const line = lines.at(i) ?? '';
+    if (/^[a-z0-9_-]+:\s*$/i.test(line) || /^  [a-z0-9_-]+:\s*$/i.test(line)) {
+      break;
+    }
+    collected.push(line);
+  }
+  return collected.join('\n');
+}
+
+function parseComposeServiceEnv(serviceSection: string): Map<string, string> {
+  const envMap = new Map<string, string>();
+  const lines = serviceSection.split(/\r?\n/);
+  let inEnv = false;
+
+  for (const line of lines) {
+    if (/^\s{4}environment:\s*$/.test(line)) {
+      inEnv = true;
+      continue;
+    }
+    if (inEnv && /^\s{4}[a-z0-9_-]+:/i.test(line)) {
+      break;
+    }
+    if (!inEnv) continue;
+
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const colonIdx = trimmed.indexOf(':');
+    if (colonIdx <= 0) continue;
+
+    const key = trimmed.slice(0, colonIdx).trim();
+    let rawVal = trimmed.slice(colonIdx + 1).trim();
+    if (
+      (rawVal.startsWith("'") && rawVal.endsWith("'")) ||
+      (rawVal.startsWith('"') && rawVal.endsWith('"'))
+    ) {
+      rawVal = rawVal.slice(1, -1);
+    }
+    envMap.set(key, rawVal);
+  }
+
+  return envMap;
+}
+
+function resolveComposeExpression(expr: string, runtimeVars: ReadonlyMap<string, string>): string {
+  let current = expr;
+  for (let pass = 0; pass < 5; pass++) {
+    const startIdx = current.lastIndexOf('${');
+    if (startIdx < 0) break;
+    const endIdx = current.indexOf('}', startIdx + 2);
+    if (endIdx < 0) break;
+
+    const inner = current.slice(startIdx + 2, endIdx);
+    const defaultSep = inner.indexOf(':-');
+    const requiredSep = inner.indexOf(':?');
+
+    let replacement = '';
+    if (defaultSep >= 0 && (requiredSep < 0 || defaultSep < requiredSep)) {
+      const varName = inner.slice(0, defaultSep);
+      const fallback = inner.slice(defaultSep + 2);
+      const provided = runtimeVars.get(varName);
+      replacement = provided && provided.length > 0 ? provided : fallback;
+    } else if (requiredSep >= 0) {
+      const varName = inner.slice(0, requiredSep);
+      const errMsg = inner.slice(requiredSep + 2);
+      const provided = runtimeVars.get(varName);
+      if (!provided || provided.length === 0) {
+        throw new Error(`Missing required compose variable ${varName}: ${errMsg}`);
+      }
+      replacement = provided;
+    } else {
+      replacement = runtimeVars.get(inner) ?? '';
+    }
+
+    current = current.slice(0, startIdx) + replacement + current.slice(endIdx + 1);
+  }
+  return current;
+}
+
+function resolveComposeServiceEnv(
+  rawEnv: ReadonlyMap<string, string>,
+  runtimeVars: ReadonlyMap<string, string>,
+): Record<string, string> {
+  const resolvedEntries: [string, string][] = [];
+  for (const [key, expr] of rawEnv.entries()) {
+    resolvedEntries.push([key, resolveComposeExpression(expr, runtimeVars)]);
+  }
+  return Object.fromEntries(resolvedEntries);
 }
 
 describe('TASK-0078: Shared Storage Driver Security, Retention Bundle & Synology Parity (AC-4, AC-6, AC-7)', () => {
@@ -173,6 +271,30 @@ describe('TASK-0078: Shared Storage Driver Security, Retention Bundle & Synology
     await expect(driver.putObject(validKey, Buffer.alloc(10 * 1024 * 1024 + 1))).rejects.toThrow(
       StorageValidationError,
     );
+  });
+
+  it('I1-V04: putObject unconditionally rejects intermediate symlinked parent directory via realpath before fs.open', async () => {
+    const driver = createLocalStorageDriver({
+      ...QUESTIONNAIRE_STORAGE_POLICY,
+      storageDir: tmpStorageDir,
+      maxByteSize: 10 * 1024 * 1024,
+    });
+
+    const targetKey = 'questionnaires/2026/q-002/f-002.jpg';
+    const outsideDir = path.resolve(os.tmpdir(), 'outside-symlink-parent');
+    const realpathSpy = vi
+      .spyOn(fs, 'realpath')
+      .mockResolvedValueOnce(await fs.realpath(tmpStorageDir))
+      .mockResolvedValueOnce(outsideDir);
+    const openSpy = vi.spyOn(fs, 'open');
+
+    await expect(driver.putObject(targetKey, Buffer.from([0xff, 0xd8, 0xff]))).rejects.toThrow(
+      InvalidStorageKeyError,
+    );
+    expect(openSpy).not.toHaveBeenCalled();
+
+    realpathSpy.mockRestore();
+    openSpy.mockRestore();
   });
 
   it('AC-4: S3 shared driver validates config, signs requests with extension MIME type, and enforces maxByteSize', async () => {
@@ -339,26 +461,86 @@ describe('TASK-0078: Shared Storage Driver Security, Retention Bundle & Synology
     expect(workerBundle).not.toContain('next/headers');
   });
 
-  it('AC-7: compose.synology.yml mounts shared storage_data:/app/.storage across both web and worker with STORAGE_LOCAL_DIR', async () => {
+  it('AC-7 / I1-V01 / I1-V02 / I1-V03: compose.synology.yml, Dockerfile, and docker-publish.yml enforce /app/.storage shared volume parity and pass validateServerEnv/validateSecretStrength', async () => {
     const rootDir = path.resolve(import.meta.dirname, '../..');
     const composeContent = await fs.readFile(path.resolve(rootDir, 'compose.synology.yml'), 'utf8');
-
-    const webSection =
-      composeContent.split(/web:\s*\n/)[1]?.split(/\n\s{2}[a-z0-9_-]+:\s*\n/)[0] ?? '';
-    const workerSection =
-      composeContent.split(/worker:\s*\n/)[1]?.split(/\n\s{2}[a-z0-9_-]+:\s*\n/)[0] ?? '';
-
-    expect(webSection).toMatch(
-      /STORAGE_LOCAL_DIR:\s*['"]\$\{STORAGE_LOCAL_DIR:-\/app\/\.storage\}['"]/,
+    const dockerfileContent = await fs.readFile(path.resolve(rootDir, 'Dockerfile'), 'utf8');
+    const dockerPublishContent = await fs.readFile(
+      path.resolve(rootDir, '.github/workflows/docker-publish.yml'),
+      'utf8',
     );
-    expect(workerSection).toMatch(
-      /STORAGE_LOCAL_DIR:\s*['"]\$\{STORAGE_LOCAL_DIR:-\/app\/\.storage\}['"]/,
-    );
+
+    const webSection = extractServiceSection(composeContent, 'web');
+    const workerSection = extractServiceSection(composeContent, 'worker');
+
     expect(webSection).toMatch(/-\s*storage_data:\/app\/\.storage/);
     expect(workerSection).toMatch(/-\s*storage_data:\/app\/\.storage/);
-
     expect(composeContent).toMatch(
       /volumes:\s*[\s\S]*storage_data:\s*\n\s*name:\s*ownlight_storage_data/,
     );
+
+    // I1-V02: Dockerfile must pre-create /app/.storage owned by nodejs:nodejs (0700) before USER nodejs:nodejs
+    const userDirectiveIdx = dockerfileContent.indexOf('USER nodejs:nodejs');
+    const storageMkdirIdx = dockerfileContent.indexOf(
+      'RUN mkdir -p /app/.storage && chown nodejs:nodejs /app/.storage && chmod 0700 /app/.storage',
+    );
+    expect(userDirectiveIdx).toBeGreaterThan(0);
+    expect(storageMkdirIdx).toBeGreaterThan(0);
+    expect(storageMkdirIdx).toBeLessThan(userDirectiveIdx);
+
+    // I1-V02 / I1-V03: docker-publish.yml mounts shared storage volume at /app/.storage in web and worker smoke tests
+    expect(dockerPublishContent).toContain('-v "${STORAGE_VOL}:/app/.storage"');
+    expect(dockerPublishContent).toContain('-e STORAGE_LOCAL_DIR=/app/.storage');
+    expect(dockerPublishContent).toContain('/app/.storage/questionnaires/2026/smoke/probe.txt');
+
+    // I1-V01 / I1-V03: Parse web & worker environments from compose.synology.yml and validate with validateServerEnv() & validateSecretStrength()
+    const strongHexA = 'a1b2c3d4'.repeat(8);
+    const strongHexB = 'b2c3d4e5'.repeat(8);
+    const strongHexC = 'c3d4e5f6'.repeat(8);
+    const runtimeVars = new Map<string, string>([
+      ['POSTGRES_APP_PASSWORD', 'AppDbCred987654321!'],
+      ['POSTGRES_MIGRATOR_PASSWORD', 'MigDbCred987654321!'],
+      ['AUTH_SECRET', strongHexA],
+      ['AUTH_URL', 'https://studio.ownlight.test:3030'],
+      ['ENCRYPTION_KEY', strongHexB],
+      ['STORAGE_ACCESS_KEY', 'synology-storage-key'],
+      ['STORAGE_SECRET_KEY', strongHexC],
+    ]);
+
+    const webRawEnv = parseComposeServiceEnv(webSection);
+    const workerRawEnv = parseComposeServiceEnv(workerSection);
+
+    const resolvedWebEnv = resolveComposeServiceEnv(webRawEnv, runtimeVars);
+    const resolvedWorkerEnv = resolveComposeServiceEnv(workerRawEnv, runtimeVars);
+
+    expect(resolvedWebEnv.STORAGE_LOCAL_DIR).toBe('/app/.storage');
+    expect(resolvedWorkerEnv.STORAGE_LOCAL_DIR).toBe('/app/.storage');
+
+    const validatedWeb = validateServerEnv(resolvedWebEnv);
+    const validatedWorker = validateServerEnv(resolvedWorkerEnv);
+
+    expect(validatedWeb.NODE_ENV).toBe('production');
+    expect(validatedWorker.NODE_ENV).toBe('production');
+    expect(() => {
+      validateSecretStrength(validatedWeb.AUTH_SECRET, 'AUTH_SECRET');
+    }).not.toThrow();
+    expect(() => {
+      validateSecretStrength(validatedWeb.ENCRYPTION_KEY, 'ENCRYPTION_KEY');
+    }).not.toThrow();
+    expect(() => {
+      validateSecretStrength(validatedWeb.STORAGE_SECRET_KEY, 'STORAGE_SECRET_KEY');
+    }).not.toThrow();
+
+    // Fail-closed: missing or weak secret rejects both compose resolution and validateServerEnv()
+    const missingAuthVars = new Map(runtimeVars);
+    missingAuthVars.delete('AUTH_SECRET');
+    expect(() => resolveComposeServiceEnv(webRawEnv, missingAuthVars)).toThrow(
+      /Missing required compose variable AUTH_SECRET/,
+    );
+
+    const weakSecretWebEnv = { ...resolvedWebEnv, AUTH_SECRET: 'weak-short-val' };
+    expect(() => validateServerEnv(weakSecretWebEnv)).toThrow(EnvValidationError);
+    const weakStorageWorkerEnv = { ...resolvedWorkerEnv, STORAGE_SECRET_KEY: 'too-short' };
+    expect(() => validateServerEnv(weakStorageWorkerEnv)).toThrow(EnvValidationError);
   });
 });

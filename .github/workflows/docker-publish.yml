@@ -123,8 +123,13 @@ jobs:
           DATABASE_URL="postgresql://${DB_USER}:${DB_PASS}@127.0.0.1:5432/${DB_NAME}"
           echo "::add-mask::$DATABASE_URL"
 
-          echo "Starting web container with AUTO_MIGRATE=true..."
+          STORAGE_VOL="ownlight-smoke-storage-${GITHUB_RUN_ID:-0}-${GITHUB_RUN_ATTEMPT:-0}"
+          docker volume create "$STORAGE_VOL" >/dev/null
+          echo "STORAGE_VOL=${STORAGE_VOL}" >> "$GITHUB_ENV"
+
+          echo "Starting web container with AUTO_MIGRATE=true and shared /app/.storage volume..."
           WEB_CONTAINER_ID=$(docker run -d --network host \
+            -v "${STORAGE_VOL}:/app/.storage" \
             -e NODE_ENV=production \
             -e PORT=3000 \
             -e HOSTNAME=0.0.0.0 \
@@ -134,6 +139,7 @@ jobs:
             -e MIGRATION_DATABASE_URL="$DATABASE_URL" \
             -e STORAGE_ACCESS_KEY="$STORAGE_ACCESS_KEY" \
             -e STORAGE_SECRET_KEY="$STORAGE_SECRET_KEY" \
+            -e STORAGE_LOCAL_DIR=/app/.storage \
             -e ENCRYPTION_KEY="$ENCRYPTION_KEY" \
             -e AUTO_MIGRATE=true \
             ownlight:smoke)
@@ -154,6 +160,23 @@ jobs:
             echo "❌ Health check timed out after 90s. Web container logs:"
             docker logs "$WEB_CONTAINER_ID"
             docker rm -f "$WEB_CONTAINER_ID" 2>/dev/null || true
+            docker volume rm -f "$STORAGE_VOL" 2>/dev/null || true
+            exit 1
+          fi
+
+          echo "Verifying non-root /app/.storage write parity inside web container..."
+          if ! docker exec "$WEB_CONTAINER_ID" node -e "
+            const fs = require('node:fs');
+            if (process.getuid && process.getuid() !== 1001) {
+              throw new Error('Expected non-root UID 1001, got ' + process.getuid());
+            }
+            fs.mkdirSync('/app/.storage/questionnaires/2026/smoke', { recursive: true, mode: 0o700 });
+            fs.writeFileSync('/app/.storage/questionnaires/2026/smoke/probe.txt', 'smoke-ok', { mode: 0o600 });
+          "; then
+            echo "❌ Web container failed non-root /app/.storage write check."
+            docker logs "$WEB_CONTAINER_ID"
+            docker rm -f "$WEB_CONTAINER_ID" 2>/dev/null || true
+            docker volume rm -f "$STORAGE_VOL" 2>/dev/null || true
             exit 1
           fi
 
@@ -181,15 +204,36 @@ jobs:
           DATABASE_URL="postgresql://${DB_USER}:${DB_PASS}@127.0.0.1:5432/${DB_NAME}"
           echo "::add-mask::$DATABASE_URL"
 
+          echo "Verifying shared /app/.storage read & delete parity from worker container..."
+          if ! docker run --rm \
+            -v "${STORAGE_VOL}:/app/.storage" \
+            -e STORAGE_LOCAL_DIR=/app/.storage \
+            -e AUTO_MIGRATE=false \
+            ownlight:smoke node -e "
+              const fs = require('node:fs');
+              if (process.getuid && process.getuid() !== 1001) {
+                throw new Error('Expected non-root UID 1001, got ' + process.getuid());
+              }
+              const val = fs.readFileSync('/app/.storage/questionnaires/2026/smoke/probe.txt', 'utf8');
+              if (val !== 'smoke-ok') throw new Error('Unexpected shared storage probe content');
+              fs.unlinkSync('/app/.storage/questionnaires/2026/smoke/probe.txt');
+            "; then
+            echo "❌ Worker container failed shared /app/.storage parity check."
+            docker volume rm -f "$STORAGE_VOL" 2>/dev/null || true
+            exit 1
+          fi
+
           echo "Starting worker smoke test under timeout 20..."
           WORKER_CONTAINER_ID="smoke-worker-$RANDOM"
           set +e
           timeout 20 docker run --name "$WORKER_CONTAINER_ID" --network host \
+            -v "${STORAGE_VOL}:/app/.storage" \
             -e NODE_ENV=production \
             -e DATABASE_URL="$DATABASE_URL" \
             -e ENCRYPTION_KEY="$ENCRYPTION_KEY" \
             -e STORAGE_ACCESS_KEY="$STORAGE_ACCESS_KEY" \
             -e STORAGE_SECRET_KEY="$STORAGE_SECRET_KEY" \
+            -e STORAGE_LOCAL_DIR=/app/.storage \
             -e AUTH_URL=http://127.0.0.1:3000 \
             -e AUTH_SECRET="$AUTH_SECRET" \
             -e AUTO_MIGRATE=false \
@@ -200,10 +244,12 @@ jobs:
           if [ "$EXIT_CODE" -eq 124 ]; then
             echo "✅ Worker ran successfully for 20s (exit code 124 as expected)."
             docker rm -f "$WORKER_CONTAINER_ID" 2>/dev/null || true
+            docker volume rm -f "$STORAGE_VOL" 2>/dev/null || true
           else
             echo "❌ Worker exited unexpectedly with code $EXIT_CODE (expected 124). Worker container logs:"
             docker logs "$WORKER_CONTAINER_ID" 2>/dev/null || true
             docker rm -f "$WORKER_CONTAINER_ID" 2>/dev/null || true
+            docker volume rm -f "$STORAGE_VOL" 2>/dev/null || true
             exit 1
           fi
 

@@ -221,13 +221,16 @@ export function createLocalStorageDriver(config: LocalStorageDriverConfig): Stor
       // eslint-disable-next-line security/detect-non-literal-fs-filename -- Path is strictly validated and root-contained via resolveContainedLocalPath
       await fs.mkdir(parentDir, { recursive: true, mode: 0o700 });
 
+      // Unconditionally verify parent directory containment after realpath resolution
+      // so intermediate directory symlinks cannot escape rootDir on POSIX or Windows.
+      const realRoot = await fs.realpath(rootDir).catch(() => path.resolve(rootDir));
+      const realParent = await fs.realpath(parentDir);
+      const expectedParent = path.resolve(realRoot, ...safeKey.split('/').slice(0, -1));
+      if (realParent !== expectedParent) {
+        throw new InvalidStorageKeyError('Storage target must be a regular non-symlink file');
+      }
+
       if (!O_NOFOLLOW_FLAG) {
-        const realRoot = await fs.realpath(rootDir).catch(() => path.resolve(rootDir));
-        const realParent = await fs.realpath(parentDir);
-        const expectedParent = path.resolve(realRoot, ...safeKey.split('/').slice(0, -1));
-        if (realParent !== expectedParent) {
-          throw new InvalidStorageKeyError('Storage target must be a regular non-symlink file');
-        }
         const existingTargetReal = await fs.realpath(targetPath).catch(() => null);
         if (
           existingTargetReal !== null &&
@@ -284,11 +287,9 @@ export function createLocalStorageDriver(config: LocalStorageDriverConfig): Stor
       }
 
       try {
-        // On platforms where O_NOFOLLOW is unavailable (e.g. Windows), verify canonical realpath
-        // matches the root-contained target without dereferencing symlinks outside rootDir.
-        if (!O_NOFOLLOW_FLAG) {
-          await assertRealpathContained(rootDir, targetPath, safeKey);
-        }
+        // Verify canonical realpath containment unconditionally (protects against intermediate
+        // directory symlinks on POSIX and acts as fallback where O_NOFOLLOW is unavailable).
+        await assertRealpathContained(rootDir, targetPath, safeKey);
 
         const stat = await handle.stat();
         if (!stat.isFile()) {
@@ -327,9 +328,7 @@ export function createLocalStorageDriver(config: LocalStorageDriverConfig): Stor
       }
 
       try {
-        if (!O_NOFOLLOW_FLAG) {
-          await assertRealpathContained(rootDir, targetPath, safeKey);
-        }
+        await assertRealpathContained(rootDir, targetPath, safeKey);
         const stat = await handle.stat();
         if (!stat.isFile()) {
           throw new InvalidStorageKeyError('Storage target must be a regular non-symlink file');

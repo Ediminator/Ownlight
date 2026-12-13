@@ -87,7 +87,7 @@ describe('Retention policy utility and definition branches', () => {
 
   it('createDefaultPolicies constructs policies that exercise getCandidates and deleteBatch branches', async () => {
     const policies = createDefaultPolicies();
-    expect(policies).toHaveLength(10);
+    expect(policies).toHaveLength(11);
 
     const [
       auditPolicy,
@@ -100,6 +100,7 @@ describe('Retention policy utility and definition branches', () => {
       expiredPowReplaysPolicy,
       failedEmailOutboxPolicy,
       unacceptedProposalsPolicy,
+      staleQuestionnairesPolicy,
     ] = policies;
     expect(auditPolicy).toBeDefined();
     expect(sessionPolicy).toBeDefined();
@@ -111,6 +112,7 @@ describe('Retention policy utility and definition branches', () => {
     expect(expiredPowReplaysPolicy).toBeDefined();
     expect(failedEmailOutboxPolicy).toBeDefined();
     expect(unacceptedProposalsPolicy).toBeDefined();
+    expect(staleQuestionnairesPolicy).toBeDefined();
 
     // Mock DB client
     let deletedCount = 0;
@@ -416,6 +418,26 @@ describe('Retention policy utility and definition branches', () => {
       expect(c2).toHaveLength(1);
       await failedEmailOutboxPolicy.deleteBatch(mockClient, []);
       await failedEmailOutboxPolicy.deleteBatch(mockClient, ['outbox-1']);
+    }
+
+    if (staleQuestionnairesPolicy) {
+      expect(staleQuestionnairesPolicy.id).toBe('stale-questionnaires');
+      const c1 = await staleQuestionnairesPolicy.getCandidates(mockClient, now, 10, ['ex-1']);
+      expect(c1).toHaveLength(1);
+      const c2 = await staleQuestionnairesPolicy.getCandidates(mockClient, now, 10, []);
+      expect(c2).toHaveLength(1);
+      await staleQuestionnairesPolicy.deleteBatch(mockClient, []);
+      const mockNoFilesClient = {
+        select: () => ({
+          from: () => ({
+            where: () => Promise.resolve([]),
+          }),
+        }),
+        delete: () => ({
+          where: () => Promise.resolve(),
+        }),
+      } as unknown as DbClient;
+      await staleQuestionnairesPolicy.deleteBatch(mockNoFilesClient, ['q-1']);
     }
   });
 

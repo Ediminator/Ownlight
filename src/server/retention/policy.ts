@@ -14,7 +14,6 @@ import {
   questionnaireResponses,
   questionnaireFiles,
 } from '@/server/db/schema/questionnaires';
-import { createQuestionnaireErasureStorageDeleter } from '@/server/questionnaires/storage';
 import { findActiveClientIds } from '@/server/clients/activity';
 import { env } from '@/env';
 
@@ -677,6 +676,8 @@ export function createDefaultPolicies(): RetentionPolicy[] {
         .where(inArray(questionnaireFiles.questionnaireId, ids));
 
       if (files.length > 0) {
+        const { createQuestionnaireErasureStorageDeleter } =
+          await import('@/server/questionnaires/storage');
         const deleteStorageAsset = createQuestionnaireErasureStorageDeleter();
         for (const file of files) {
           await deleteStorageAsset(file.storageKey);

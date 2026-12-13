@@ -1,5 +1,4 @@
-import 'server-only';
-import { inArray, gte, or, and, eq } from 'drizzle-orm';
+import { inArray, gte, and, eq } from 'drizzle-orm';
 import type { DbClient } from '@/server/db/client';
 import { questionnaires, questionnaireResponses } from '@/server/db/schema/questionnaires';
 import type { ActivityProvider } from '@/server/clients/activity';
@@ -22,23 +21,38 @@ export const questionnairesActivityProvider: ActivityProvider = {
       return [];
     }
 
-    const rows = await tx
+    const activeIds = new Set<string>();
+    const candidateList = [...candidateIds];
+
+    const submittedRows = await tx
       .selectDistinct({ clientId: questionnaires.clientId })
       .from(questionnaires)
-      .leftJoin(
-        questionnaireResponses,
-        eq(questionnaireResponses.questionnaireId, questionnaires.id),
-      )
       .where(
         and(
-          inArray(questionnaires.clientId, [...candidateIds]),
-          or(
-            gte(questionnaireResponses.draftSavedAt, since),
-            gte(questionnaires.submittedAt, since),
-          ),
+          inArray(questionnaires.clientId, candidateList),
+          gte(questionnaires.submittedAt, since),
         ),
       );
 
-    return rows.map((r) => r.clientId);
+    for (const row of submittedRows) {
+      activeIds.add(row.clientId);
+    }
+
+    const draftSavedRows = await tx
+      .selectDistinct({ clientId: questionnaires.clientId })
+      .from(questionnaireResponses)
+      .innerJoin(questionnaires, eq(questionnaireResponses.questionnaireId, questionnaires.id))
+      .where(
+        and(
+          inArray(questionnaires.clientId, candidateList),
+          gte(questionnaireResponses.draftSavedAt, since),
+        ),
+      );
+
+    for (const row of draftSavedRows) {
+      activeIds.add(row.clientId);
+    }
+
+    return [...activeIds];
   },
 };

@@ -66,6 +66,13 @@ function formatValidationIssues(error: z.ZodError): { error: string; fields: str
   };
 }
 
+function mapAuthError(err: unknown): { success: false; code: string; error: string } {
+  if (err instanceof ForbiddenError) {
+    return { success: false, code: 'FORBIDDEN', error: 'FORBIDDEN' };
+  }
+  return { success: false, code: 'UNAUTHENTICATED', error: 'UNAUTHENTICATED' };
+}
+
 function mapQuestionnaireActionError(
   error: unknown,
   logContext: string,
@@ -101,25 +108,6 @@ function mapQuestionnaireActionError(
   };
 }
 
-async function authenticateOwner(
-  client: DbClient,
-): Promise<
-  { ok: true; auth: AuthContext } | { ok: false; result: QuestionnaireActionResult<never> }
-> {
-  try {
-    const auth = await requireOwner({ client });
-    return { ok: true, auth };
-  } catch (err) {
-    if (err instanceof ForbiddenError) {
-      return { ok: false, result: { success: false, code: 'FORBIDDEN', error: 'FORBIDDEN' } };
-    }
-    return {
-      ok: false,
-      result: { success: false, code: 'UNAUTHENTICATED', error: 'UNAUTHENTICATED' },
-    };
-  }
-}
-
 /**
  * Instantiates a draft questionnaire from a template or blank/custom schema scoped to a project (AC-7).
  */
@@ -127,8 +115,12 @@ export async function createQuestionnaireAction(
   rawInput: unknown,
   client: DbClient = defaultDb,
 ): Promise<QuestionnaireActionResult<Questionnaire>> {
-  const authOutcome = await authenticateOwner(client);
-  if (!authOutcome.ok) return authOutcome.result;
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    return mapAuthError(err);
+  }
 
   const parsed = createQuestionnaireActionSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -142,11 +134,7 @@ export async function createQuestionnaireAction(
   }
 
   try {
-    const created = await createQuestionnaire(
-      parsed.data,
-      { auth: authOutcome.auth, client },
-      client,
-    );
+    const created = await createQuestionnaire(parsed.data, { auth, client }, client);
     safeRevalidate(`/projects/${created.projectId}`);
     return { success: true, data: created };
   } catch (error) {
@@ -161,8 +149,12 @@ export async function updateQuestionnaireAction(
   rawInput: unknown,
   client: DbClient = defaultDb,
 ): Promise<QuestionnaireActionResult<Questionnaire>> {
-  const authOutcome = await authenticateOwner(client);
-  if (!authOutcome.ok) return authOutcome.result;
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    return mapAuthError(err);
+  }
 
   const parsed = updateQuestionnaireActionSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -176,11 +168,7 @@ export async function updateQuestionnaireAction(
   }
 
   try {
-    const updated = await updateQuestionnaire(
-      parsed.data,
-      { auth: authOutcome.auth, client },
-      client,
-    );
+    const updated = await updateQuestionnaire(parsed.data, { auth, client }, client);
     safeRevalidate(`/projects/${updated.projectId}`);
     return { success: true, data: updated };
   } catch (error) {
@@ -196,8 +184,12 @@ export async function sendQuestionnaireAction(
   rawInput: unknown,
   client: DbClient = defaultDb,
 ): Promise<QuestionnaireActionResult<SendQuestionnaireResult>> {
-  const authOutcome = await authenticateOwner(client);
-  if (!authOutcome.ok) return authOutcome.result;
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    return mapAuthError(err);
+  }
 
   const parsed = sendQuestionnaireSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -211,7 +203,7 @@ export async function sendQuestionnaireAction(
   }
 
   try {
-    const sent = await sendQuestionnaire(parsed.data, { auth: authOutcome.auth, client }, client);
+    const sent = await sendQuestionnaire(parsed.data, { auth, client }, client);
     safeRevalidate('/projects');
     return { success: true, data: sent };
   } catch (error) {
@@ -226,8 +218,12 @@ export async function sendQuestionnaireReminderAction(
   rawInput: unknown,
   client: DbClient = defaultDb,
 ): Promise<QuestionnaireActionResult<SendQuestionnaireReminderResult>> {
-  const authOutcome = await authenticateOwner(client);
-  if (!authOutcome.ok) return authOutcome.result;
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    return mapAuthError(err);
+  }
 
   const parsed = questionnaireIdActionSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -241,11 +237,7 @@ export async function sendQuestionnaireReminderAction(
   }
 
   try {
-    const reminded = await sendQuestionnaireReminder(
-      parsed.data,
-      { auth: authOutcome.auth, client },
-      client,
-    );
+    const reminded = await sendQuestionnaireReminder(parsed.data, { auth, client }, client);
     safeRevalidate('/projects');
     return { success: true, data: reminded };
   } catch (error) {
@@ -260,8 +252,12 @@ export async function revokeQuestionnaireTokenAction(
   rawInput: unknown,
   client: DbClient = defaultDb,
 ): Promise<QuestionnaireActionResult<RevokeQuestionnaireTokenResult>> {
-  const authOutcome = await authenticateOwner(client);
-  if (!authOutcome.ok) return authOutcome.result;
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    return mapAuthError(err);
+  }
 
   const parsed = questionnaireIdActionSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -275,11 +271,7 @@ export async function revokeQuestionnaireTokenAction(
   }
 
   try {
-    const revoked = await revokeQuestionnaireToken(
-      parsed.data,
-      { auth: authOutcome.auth, client },
-      client,
-    );
+    const revoked = await revokeQuestionnaireToken(parsed.data, { auth, client }, client);
     safeRevalidate('/projects');
     return { success: true, data: revoked };
   } catch (error) {
@@ -294,8 +286,12 @@ export async function reopenQuestionnaireAction(
   rawInput: unknown,
   client: DbClient = defaultDb,
 ): Promise<QuestionnaireActionResult<Questionnaire>> {
-  const authOutcome = await authenticateOwner(client);
-  if (!authOutcome.ok) return authOutcome.result;
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    return mapAuthError(err);
+  }
 
   const parsed = questionnaireIdActionSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -309,11 +305,7 @@ export async function reopenQuestionnaireAction(
   }
 
   try {
-    const reopened = await reopenQuestionnaire(
-      parsed.data,
-      { auth: authOutcome.auth, client },
-      client,
-    );
+    const reopened = await reopenQuestionnaire(parsed.data, { auth, client }, client);
     safeRevalidate(`/projects/${reopened.projectId}`);
     return { success: true, data: reopened };
   } catch (error) {
@@ -328,8 +320,12 @@ export async function archiveQuestionnaireAction(
   rawInput: unknown,
   client: DbClient = defaultDb,
 ): Promise<QuestionnaireActionResult<Questionnaire>> {
-  const authOutcome = await authenticateOwner(client);
-  if (!authOutcome.ok) return authOutcome.result;
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    return mapAuthError(err);
+  }
 
   const parsed = questionnaireIdActionSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -343,11 +339,7 @@ export async function archiveQuestionnaireAction(
   }
 
   try {
-    const archived = await archiveQuestionnaireByOwner(
-      parsed.data,
-      { auth: authOutcome.auth, client },
-      client,
-    );
+    const archived = await archiveQuestionnaireByOwner(parsed.data, { auth, client }, client);
     safeRevalidate(`/projects/${archived.projectId}`);
     return { success: true, data: archived };
   } catch (error) {
@@ -362,8 +354,12 @@ export async function getQuestionnaireShareLinkAction(
   rawInput: unknown,
   client: DbClient = defaultDb,
 ): Promise<QuestionnaireActionResult<QuestionnaireShareLinkResult>> {
-  const authOutcome = await authenticateOwner(client);
-  if (!authOutcome.ok) return authOutcome.result;
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    return mapAuthError(err);
+  }
 
   const parsed = questionnaireIdActionSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -377,11 +373,7 @@ export async function getQuestionnaireShareLinkAction(
   }
 
   try {
-    const link = await getQuestionnaireShareLink(
-      parsed.data,
-      { auth: authOutcome.auth, client },
-      client,
-    );
+    const link = await getQuestionnaireShareLink(parsed.data, { auth, client }, client);
     return { success: true, data: link };
   } catch (error) {
     return mapQuestionnaireActionError(error, 'Failed to resolve questionnaire share link');
@@ -395,8 +387,12 @@ export async function previewQuestionnaireTimelineSyncAction(
   rawInput: unknown,
   client: DbClient = defaultDb,
 ): Promise<QuestionnaireActionResult<PreviewQuestionnaireTimelineSyncResult>> {
-  const authOutcome = await authenticateOwner(client);
-  if (!authOutcome.ok) return authOutcome.result;
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    return mapAuthError(err);
+  }
 
   const parsed = questionnaireTimelineSyncSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -410,11 +406,7 @@ export async function previewQuestionnaireTimelineSyncAction(
   }
 
   try {
-    const preview = await previewQuestionnaireTimelineSync(
-      parsed.data,
-      { auth: authOutcome.auth, client },
-      client,
-    );
+    const preview = await previewQuestionnaireTimelineSync(parsed.data, { auth, client }, client);
     return { success: true, data: preview };
   } catch (error) {
     return mapQuestionnaireActionError(error, 'Failed to preview questionnaire timeline sync');
@@ -429,8 +421,12 @@ export async function syncQuestionnaireToShootTimelineAction(
   rawInput: unknown,
   client: DbClient = defaultDb,
 ): Promise<QuestionnaireActionResult<SyncQuestionnaireToShootTimelineResult>> {
-  const authOutcome = await authenticateOwner(client);
-  if (!authOutcome.ok) return authOutcome.result;
+  let auth: AuthContext;
+  try {
+    auth = await requireOwner({ client });
+  } catch (err) {
+    return mapAuthError(err);
+  }
 
   const parsed = questionnaireTimelineSyncSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -444,11 +440,7 @@ export async function syncQuestionnaireToShootTimelineAction(
   }
 
   try {
-    const synced = await syncQuestionnaireToShootTimeline(
-      parsed.data,
-      { auth: authOutcome.auth, client },
-      client,
-    );
+    const synced = await syncQuestionnaireToShootTimeline(parsed.data, { auth, client }, client);
     safeRevalidate('/projects');
     return { success: true, data: synced };
   } catch (error) {

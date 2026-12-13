@@ -660,3 +660,31 @@ export async function checkContractRateLimit(
   const key = `contract:${anonymizeIp(ip)}`;
   return await checkRateLimit(key, CONTRACT_IP_MAX_ATTEMPTS, CONTRACT_IP_WINDOW_MS, client);
 }
+
+// ==========================================
+// Public Questionnaire Rate Limiting (TASK-0081 / AC-6)
+// ==========================================
+
+export const QUESTIONNAIRE_GENERAL_MAX_ATTEMPTS = 30;
+export const QUESTIONNAIRE_UPLOAD_MAX_ATTEMPTS = 10;
+export const QUESTIONNAIRE_RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minute
+
+export type QuestionnaireRateLimitKind = 'general' | 'upload';
+
+/**
+ * Consumes one public questionnaire access, autosave, submit, or upload attempt atomically per anonymized IP.
+ * - `'general'`: 30 requests / 60s (`questionnaire:${anonymizeIp(ip)}`)
+ * - `'upload'`: 10 uploads / 60s (`questionnaire_upload:${anonymizeIp(ip)}`)
+ * Enforces fail-closed rate limiting against token enumeration and upload floods (ADR-0020 §3.1 / AC-6).
+ */
+export async function consumeQuestionnaireRateLimit(
+  ip: string,
+  kind: QuestionnaireRateLimitKind = 'general',
+  client: DbClient = defaultDb,
+): Promise<RateLimitCheckResult> {
+  const anon = anonymizeIp(ip);
+  const key = kind === 'upload' ? `questionnaire_upload:${anon}` : `questionnaire:${anon}`;
+  const max =
+    kind === 'upload' ? QUESTIONNAIRE_UPLOAD_MAX_ATTEMPTS : QUESTIONNAIRE_GENERAL_MAX_ATTEMPTS;
+  return await consumeRateLimit(key, max, QUESTIONNAIRE_RATE_LIMIT_WINDOW_MS, client);
+}

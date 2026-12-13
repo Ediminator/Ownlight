@@ -34,6 +34,10 @@ export const PUBLIC_AUTH_ACTIONS = [
   'acceptProposalAction',
   // Compensating control: Public client contract SES signing; cryptographically random 256-bit revocable contract token verification (SHA-256), fail-closed 30 req/min IP rate limiting, serializable transaction isolation, expiration & revocation checks, eIDAS consent, and strict PNG/text XSS validation.
   'signContractAction',
+  // Compensating control: Public client questionnaire draft autosave; cryptographically random 256-bit revocable token verification (SHA-256 via service-auth), fail-closed 30 req/min IP rate limiting, optimistic draft_revision concurrency guard, prototype-pollution-safe schema_snapshot validation, and completion/revocation/expiration rejection.
+  'saveQuestionnaireDraftAction',
+  // Compensating control: Public client questionnaire final submission; cryptographically random 256-bit revocable token verification (SHA-256 via service-auth), fail-closed 30 req/min IP rate limiting, serializable transaction isolation, strict required-field schema_snapshot validation, and immutable completed lock.
+  'submitQuestionnaireAction',
 ] as const;
 
 export type PublicAuthAction = (typeof PUBLIC_AUTH_ACTIONS)[number];

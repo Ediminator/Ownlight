@@ -69,3 +69,25 @@ export class QuestionnaireReminderRateLimitError extends Error {
     this.name = 'QuestionnaireReminderRateLimitError';
   }
 }
+
+export class QuestionnaireAlreadyCompletedError extends Error {
+  public readonly code = 'ALREADY_COMPLETED';
+  public readonly statusCode = 409;
+
+  constructor(message = 'Questionnaire has already been submitted') {
+    super(message);
+    this.name = 'QuestionnaireAlreadyCompletedError';
+  }
+}
+
+export class QuestionnaireRevisionConflictError extends Error {
+  public readonly code = 'CONFLICT';
+  public readonly statusCode = 409;
+  public readonly serverRevision: number;
+
+  constructor(serverRevision: number, message = 'Draft has been modified by a newer revision') {
+    super(message);
+    this.name = 'QuestionnaireRevisionConflictError';
+    this.serverRevision = serverRevision;
+  }
+}

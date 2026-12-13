@@ -256,3 +256,30 @@ export const questionnaireTimelineSyncSchema = z
 
 export type QuestionnaireTimelineSyncInput = z.input<typeof questionnaireTimelineSyncSchema>;
 export type QuestionnaireTimelineSyncOutput = z.output<typeof questionnaireTimelineSyncSchema>;
+
+export const saveQuestionnaireDraftSchema = z
+  .object({
+    token: z.string().trim().min(1, 'Questionnaire access token is required').max(256),
+    answers: z.unknown(),
+    expectedRevision: z.number().int().min(0),
+  })
+  .strict();
+
+export type SaveQuestionnaireDraftInput = z.input<typeof saveQuestionnaireDraftSchema>;
+export type SaveQuestionnaireDraftOutput = z.output<typeof saveQuestionnaireDraftSchema>;
+
+export const submitQuestionnaireSchema = z
+  .object({
+    token: z.string().trim().min(1, 'Questionnaire access token is required').max(256),
+    answers: z.unknown(),
+    expectedRevision: z.number().int().min(0),
+  })
+  .strict();
+
+export type SubmitQuestionnaireInput = z.input<typeof submitQuestionnaireSchema>;
+export type SubmitQuestionnaireOutput = z.output<typeof submitQuestionnaireSchema>;
+
+export const QUESTIONNAIRE_EXPORT_FORMATS = ['pdf', 'md', 'json'] as const;
+export type QuestionnaireExportFormat = (typeof QUESTIONNAIRE_EXPORT_FORMATS)[number];
+
+export const questionnaireExportFormatSchema = z.enum(QUESTIONNAIRE_EXPORT_FORMATS);

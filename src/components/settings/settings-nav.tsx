@@ -1,7 +1,16 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { Shield, Cloud, ClipboardList, CalendarClock, Rss, Package, FileText } from 'lucide-react';
+import {
+  Shield,
+  Cloud,
+  ClipboardList,
+  ClipboardCheck,
+  CalendarClock,
+  Rss,
+  Package,
+  FileText,
+} from 'lucide-react';
 import { Link, usePathname } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
 
@@ -17,6 +26,7 @@ export function SettingsNav({ className }: SettingsNavProps) {
   const tFeed = useTranslations('settings.calendarFeed');
   const tPkg = useTranslations('settings.packages');
   const tContract = useTranslations('settings.contracts');
+  const tQuest = useTranslations('settings.questionnaires');
   const pathname = usePathname();
 
   const links = [
@@ -43,6 +53,12 @@ export function SettingsNav({ className }: SettingsNavProps) {
       label: tContract('title'),
       shortLabel: tContract('navLabel'),
       icon: FileText,
+    },
+    {
+      href: '/settings/questionnaires',
+      label: tQuest('title'),
+      shortLabel: tQuest('navLabel'),
+      icon: ClipboardCheck,
     },
     {
       href: '/settings/calendar/feed',

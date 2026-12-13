@@ -17,3 +17,4 @@ export * from './calendar';
 export * from './packages';
 export * from './proposals';
 export * from './contracts';
+export * from './questionnaires';

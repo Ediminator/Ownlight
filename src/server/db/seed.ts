@@ -4,6 +4,10 @@ import { seedDefaultCalendarData } from '@/server/db/seeds/calendar';
 import { seedPackagesAndCatalogue, type SeedResult } from '@/server/db/seeds/packages';
 import { seedProposals, type SeedProposalsResult } from '@/server/db/seeds/proposals';
 import { seedContracts, type SeedContractTemplatesResult } from '@/server/db/seeds/contracts';
+import {
+  seedQuestionnaireTemplates,
+  type SeedQuestionnaireTemplatesResult,
+} from '@/server/questionnaires/seed-templates';
 
 export {
   seedPackagesAndCatalogue,
@@ -11,21 +15,27 @@ export {
   seedDefaultCalendarData,
   seedProposals,
   seedContracts,
+  seedQuestionnaireTemplates,
 };
 
 /**
- * Master synthetic seed script (TASK-0056 / TASK-0058 / TASK-0064).
- * Seeds pipeline stages, calendar defaults, photography packages, catalogue add-ons, sample proposals, and contract templates.
+ * Master synthetic seed script (TASK-0056 / TASK-0058 / TASK-0064 / TASK-0077).
+ * Seeds pipeline stages, calendar defaults, photography packages, catalogue add-ons,
+ * sample proposals, contract templates, and questionnaire templates.
  */
 export async function seedAll(tx: DbClient = defaultDb): Promise<{
   packagesResult: SeedResult;
   proposalsResult: SeedProposalsResult;
   contractsResult: SeedContractTemplatesResult;
+  questionnairesResult: SeedQuestionnaireTemplatesResult;
 }> {
   await seedDefaultPipelineStages(tx);
   await seedDefaultCalendarData(tx);
   const packagesResult = await seedPackagesAndCatalogue(tx);
   const proposalsResult = await seedProposals(tx);
   const contractsResult = await seedContracts(tx);
-  return { packagesResult, proposalsResult, contractsResult };
+  const questionnairesResult = await seedQuestionnaireTemplates(tx);
+  return { packagesResult, proposalsResult, contractsResult, questionnairesResult };
 }
+
+export const seedDatabase = seedAll;

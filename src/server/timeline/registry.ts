@@ -121,6 +121,21 @@ const INITIAL_EVENT_TYPES: TimelineEventTypeDefinition[] = [
     dataKeys: ['contract_id', 'contract_number'],
     messageKey: 'clients.timeline.events.contract_voided',
   },
+  {
+    type: 'questionnaire.sent',
+    dataKeys: ['questionnaire_id'],
+    messageKey: 'clients.timeline.events.questionnaire_sent',
+  },
+  {
+    type: 'questionnaire.submitted',
+    dataKeys: ['questionnaire_id'],
+    messageKey: 'clients.timeline.events.questionnaire_submitted',
+  },
+  {
+    type: 'questionnaire.reopened',
+    dataKeys: ['questionnaire_id'],
+    messageKey: 'clients.timeline.events.questionnaire_reopened',
+  },
 ];
 
 const registry = new Map<string, TimelineEventTypeDefinition>();

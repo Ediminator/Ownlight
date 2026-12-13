@@ -10,4 +10,15 @@ export interface ErasureCoverageExemption {
   reason: string;
 }
 
-export const ERASURE_COVERAGE_ALLOWLIST: readonly ErasureCoverageExemption[] = [];
+export const ERASURE_COVERAGE_ALLOWLIST: readonly ErasureCoverageExemption[] = [
+  {
+    tableName: 'questionnaires',
+    reason:
+      'Client questionnaires assigned to projects. Full GDPR Art. 17 erasure provider (questionnairesErasureProvider) and retention policy are scheduled in TASK-0079 as part of Epic E7.',
+  },
+  {
+    tableName: 'questionnaire_files',
+    reason:
+      'Client-uploaded questionnaire attachments in private storage. Full GDPR Art. 17 erasure provider with storage object deletion is scheduled in TASK-0079 as part of Epic E7.',
+  },
+];

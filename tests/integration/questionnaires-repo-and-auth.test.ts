@@ -30,6 +30,7 @@ import {
   listQuestionnairesForProject,
   getQuestionnaireById,
   getQuestionnaireByTokenHash,
+  getQuestionnaireDetailForOwner,
   createQuestionnaireDraft,
   updateQuestionnaireDraft,
   archiveQuestionnaire,
@@ -855,5 +856,54 @@ describe('TASK-0079: Questionnaires Repositories & Dual Service Auth Integration
     await expect(
       getQuestionnaireFileById('01920000-0000-7000-8000-999999999999', ownerAuth, dbClient),
     ).rejects.toThrow(QuestionnaireNotFoundError);
+  });
+
+  it('AC-3 & AC-5: getQuestionnaireDetailForOwner masks tokenHash/tokenEncrypted, loads response/files, and enforces owner auth', async () => {
+    const draft = await createQuestionnaireDraft(
+      {
+        projectId: testProjectId,
+        clientId: testClientId,
+        title: 'Owner Detail Projection Check',
+        locale: 'en',
+        schemaSnapshot: baseSchema,
+        internalNotes: 'Private studio note',
+      },
+      ownerAuth,
+      dbClient,
+    );
+
+    const fileRec = await createQuestionnaireFileRecord(
+      {
+        questionnaireId: draft.id,
+        clientId: testClientId,
+        fieldId: 'notes',
+        originalFilename: 'ref.pdf',
+        mimeType: 'application/pdf',
+        byteSize: 2048,
+        sha256: 'c'.repeat(64),
+        storageKey: `questionnaires/2026/${draft.id}/ref.pdf`,
+      },
+      ownerAuth,
+      dbClient,
+    );
+
+    const detail = await getQuestionnaireDetailForOwner(draft.id, ownerAuth, dbClient);
+    expect(detail.questionnaire.id).toBe(draft.id);
+    expect(detail.questionnaire.hasActiveToken).toBe(true);
+    expect(detail.questionnaire.internalNotes).toBe('Private studio note');
+    expect('tokenHash' in detail.questionnaire).toBe(false);
+    expect('tokenEncrypted' in detail.questionnaire).toBe(false);
+    expect(detail.response?.draftRevision).toBe(0);
+    expect(detail.files).toHaveLength(1);
+    expect(detail.files[0]?.id).toBe(fileRec.id);
+    expect('storageKey' in (detail.files[0] ?? {})).toBe(false);
+
+    await expect(
+      getQuestionnaireDetailForOwner('01920000-0000-7000-8000-999999999999', ownerAuth, dbClient),
+    ).rejects.toThrow(QuestionnaireNotFoundError);
+
+    await expect(getQuestionnaireDetailForOwner(draft.id, undefined, dbClient)).rejects.toThrow(
+      UnauthenticatedError,
+    );
   });
 });

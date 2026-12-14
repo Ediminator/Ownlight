@@ -122,6 +122,148 @@ export async function getQuestionnaireById(
   return row;
 }
 
+export interface QuestionnaireOwnerProjection {
+  id: string;
+  projectId: string;
+  clientId: string;
+  templateId: string | null;
+  templateVersion: number | null;
+  title: string;
+  description: string | null;
+  locale: Questionnaire['locale'];
+  status: Questionnaire['status'];
+  schemaSnapshot: QuestionnaireFormSchema;
+  schemaSha256: string;
+  dueAt: Date | null;
+  validUntil: Date | null;
+  tokenRevokedAt: Date | null;
+  hasActiveToken: boolean;
+  sentAt: Date | null;
+  remindedAt: Date | null;
+  startedAt: Date | null;
+  submittedAt: Date | null;
+  reopenedAt: Date | null;
+  timelineSyncedAt: Date | null;
+  reminderCount: number;
+  internalNotes: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface QuestionnaireOwnerResponseSummary {
+  id: string;
+  draftAnswers: Record<string, unknown>;
+  draftRevision: number;
+  draftSavedAt: Date | null;
+  submittedAnswers: Record<string, unknown> | null;
+  submissionCount: number;
+}
+
+export interface QuestionnaireOwnerFileSummary {
+  id: string;
+  fieldId: string;
+  originalFilename: string;
+  mimeType: string;
+  byteSize: number;
+  exifStripped: boolean;
+  createdAt: Date;
+}
+
+export interface QuestionnaireOwnerDetail {
+  questionnaire: QuestionnaireOwnerProjection;
+  response: QuestionnaireOwnerResponseSummary | null;
+  files: QuestionnaireOwnerFileSummary[];
+}
+
+/**
+ * Retrieves a safe owner-facing projection of a questionnaire, its response row, and uploaded
+ * file metadata (excluding tokenHash, tokenEncrypted, storageKey, and IP/UA metadata).
+ * Strictly requires authenticated studio owner.
+ */
+export async function getQuestionnaireDetailForOwner(
+  id: string,
+  authOrOptions?: RepoAuthInput,
+  explicitClient?: DbClient,
+): Promise<QuestionnaireOwnerDetail> {
+  const { client } = await resolveRepoAuth(authOrOptions, explicitClient);
+
+  const [row] = await client
+    .select({
+      id: questionnaires.id,
+      projectId: questionnaires.projectId,
+      clientId: questionnaires.clientId,
+      templateId: questionnaires.templateId,
+      templateVersion: questionnaires.templateVersion,
+      title: questionnaires.title,
+      description: questionnaires.description,
+      locale: questionnaires.locale,
+      status: questionnaires.status,
+      schemaSnapshot: questionnaires.schemaSnapshot,
+      schemaSha256: questionnaires.schemaSha256,
+      dueAt: questionnaires.dueAt,
+      validUntil: questionnaires.validUntil,
+      tokenRevokedAt: questionnaires.tokenRevokedAt,
+      tokenEncrypted: questionnaires.tokenEncrypted,
+      sentAt: questionnaires.sentAt,
+      remindedAt: questionnaires.remindedAt,
+      startedAt: questionnaires.startedAt,
+      submittedAt: questionnaires.submittedAt,
+      reopenedAt: questionnaires.reopenedAt,
+      timelineSyncedAt: questionnaires.timelineSyncedAt,
+      reminderCount: questionnaires.reminderCount,
+      internalNotes: questionnaires.internalNotes,
+      createdAt: questionnaires.createdAt,
+      updatedAt: questionnaires.updatedAt,
+    })
+    .from(questionnaires)
+    .where(eq(questionnaires.id, id))
+    .limit(1);
+
+  if (!row) {
+    throw new QuestionnaireNotFoundError(`Questionnaire not found: ${id}`);
+  }
+
+  const [respRows, fileRows] = await Promise.all([
+    client
+      .select({
+        id: questionnaireResponses.id,
+        draftAnswers: questionnaireResponses.draftAnswers,
+        draftRevision: questionnaireResponses.draftRevision,
+        draftSavedAt: questionnaireResponses.draftSavedAt,
+        submittedAnswers: questionnaireResponses.submittedAnswers,
+        submissionCount: questionnaireResponses.submissionCount,
+      })
+      .from(questionnaireResponses)
+      .where(eq(questionnaireResponses.questionnaireId, row.id))
+      .limit(1),
+    client
+      .select({
+        id: questionnaireFiles.id,
+        fieldId: questionnaireFiles.fieldId,
+        originalFilename: questionnaireFiles.originalFilename,
+        mimeType: questionnaireFiles.mimeType,
+        byteSize: questionnaireFiles.byteSize,
+        exifStripped: questionnaireFiles.exifStripped,
+        createdAt: questionnaireFiles.createdAt,
+      })
+      .from(questionnaireFiles)
+      .where(eq(questionnaireFiles.questionnaireId, row.id))
+      .orderBy(asc(questionnaireFiles.createdAt)),
+  ]);
+
+  const { tokenEncrypted, ...safeQuestionnaire } = row;
+  const responseRow = respRows[0] ?? null;
+
+  return {
+    questionnaire: {
+      ...safeQuestionnaire,
+      hasActiveToken: row.tokenRevokedAt === null && Boolean(tokenEncrypted),
+    },
+    response: responseRow,
+    files: fileRows,
+  };
+}
+
 /**
  * Retrieves a questionnaire by public token hash for unauthenticated `/q/[token]` resolution.
  * Uses `explicitClient ?? defaultDb` without `requireOwner()`, filters `tokenRevokedAt IS NULL`

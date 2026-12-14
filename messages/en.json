@@ -3313,5 +3313,231 @@
         "alreadySigned": "This contract has already been signed."
       }
     }
+  },
+  "questionnaires": {
+    "composer": {
+      "title": "Compose Questionnaire",
+      "editDraftTitle": "Edit Draft Questionnaire",
+      "subtitle": "Start from a studio template or blank form, tailor project questions, and send a cookieless client link.",
+      "breadcrumbLabel": "Breadcrumb",
+      "projectsLabel": "Projects",
+      "newQuestionnaire": "New Questionnaire",
+      "draftStatusBadge": "Draft",
+      "closeModalAriaLabel": "Close dialog",
+      "templateSelector": {
+        "title": "Starter Template",
+        "description": "Templates matching this project type are prioritized. Customizing questions affects only this project snapshot.",
+        "selectLabel": "Choose a template or start blank",
+        "blankOption": "Blank Questionnaire (custom questions)",
+        "recommendedTag": "Recommended"
+      },
+      "metadata": {
+        "title": "Questionnaire Details",
+        "titleLabel": "Questionnaire Title",
+        "titlePlaceholder": "e.g. Emma & Liam Wedding — Day-Of Timeline",
+        "localeLabel": "Client Language",
+        "localeEn": "English (EN)",
+        "localeDe": "German (DE)",
+        "descriptionLabel": "Client Introduction / Instructions",
+        "descriptionPlaceholder": "Optional instructions displayed at the top of the client form...",
+        "dueAtLabel": "Requested Due Date",
+        "validUntilLabel": "Link Expiry Date",
+        "validUntilHelp": "Optional expiration date for the client access link.",
+        "internalNotesLabel": "Private Studio Notes",
+        "studioOnlyBadge": "Studio Only",
+        "internalNotesPlaceholder": "Private shoot prep notes (never visible to client or included in client exports)...",
+        "internalNotesHelp": "Strictly internal to the studio. Excluded from client views and client DSAR exports."
+      },
+      "fields": {
+        "title": "Questions & Sections",
+        "description": "Add, edit, or reorder questions for this project before sending. Once sent, questions lock to preserve client answers.",
+        "addFieldTypeLabel": "Question type to add",
+        "addFieldButton": "Add Question",
+        "fieldIdLabel": "Key",
+        "moveUpAria": "Move question up",
+        "moveDownAria": "Move question down",
+        "removeAria": "Remove question",
+        "sectionTitleEnLabel": "Section Title (EN)",
+        "sectionTitleDeLabel": "Section Title (DE)",
+        "labelEnLabel": "Question Label (EN)",
+        "labelDeLabel": "Question Label (DE)",
+        "requiredLabel": "Required",
+        "allowOtherLabel": "Allow \"Other\" free-text option",
+        "maxLengthLabel": "Max Length",
+        "optionsTitle": "Choice Options",
+        "addOptionButton": "Add Option",
+        "optionValueLabel": "Option Key",
+        "optionLabelEn": "Option Label (EN)",
+        "optionLabelDe": "Option Label (DE)",
+        "removeOptionAria": "Remove option",
+        "presetKindLabel": "Group Preset",
+        "minItemsLabel": "Min Rows",
+        "maxItemsLabel": "Max Rows",
+        "subFieldsTitle": "Repeatable Table Columns",
+        "addSubFieldButton": "Add Column",
+        "removeSubFieldAria": "Remove column",
+        "allowedMimeTypesLabel": "Allowed File Formats",
+        "maxFilesLabel": "Max Files (1–10)",
+        "maxFileSizeMbLabel": "Max Size (MB, 1–10)"
+      },
+      "fieldTypes": {
+        "section": "Section Header",
+        "short_text": "Short Text",
+        "long_text": "Long Text",
+        "single_choice": "Single Choice",
+        "multi_choice": "Multiple Choice",
+        "date": "Date",
+        "time": "Time",
+        "repeatable_group": "Repeatable Group (Timeline / Shot List)",
+        "file_upload": "File Upload"
+      },
+      "presets": {
+        "timeline": "Timeline (Run of Show)",
+        "shot_list": "Shot List (Groups)",
+        "custom": "Custom Table"
+      },
+      "mimeTypes": {
+        "jpeg": "JPEG",
+        "png": "PNG",
+        "webp": "WebP",
+        "pdf": "PDF"
+      },
+      "actions": {
+        "saveDraft": "Save as Draft",
+        "saving": "Saving...",
+        "saveSuccess": "Draft questionnaire saved.",
+        "sendToClient": "Send to Client"
+      },
+      "sendModal": {
+        "title": "Send Questionnaire to Client",
+        "description": "Confirm recipient details and link validity before generating the cookieless client link.",
+        "recipientTitle": "Recipient Client",
+        "noEmailWarning": "No email address on file — you can still copy and share the generated link manually.",
+        "validityPresetLabel": "Link Validity",
+        "validUntilLabel": "Expires On",
+        "validUntilHelp": "The client link remains valid until this date unless revoked.",
+        "presets": {
+          "14d": "14 days",
+          "30d": "30 days",
+          "60d": "60 days",
+          "custom": "Custom date"
+        },
+        "summaryTitle": "Questionnaire Summary",
+        "questionnaireTitleLabel": "Title",
+        "languageLabel": "Client Language",
+        "questionsCountLabel": "Total Items",
+        "freezeNotice": "Sending locks the question structure and queues an email invitation without exposing any answers.",
+        "cancelButton": "Cancel",
+        "confirmButton": "Confirm & Send",
+        "sendingButton": "Sending...",
+        "sentTitle": "Questionnaire Sent",
+        "sentDescription": "The questionnaire is now active and the client notification has been queued.",
+        "shareLinkLabel": "Client Access Link (Cookieless)",
+        "copyLinkButton": "Copy Link",
+        "linkCopied": "Copied!",
+        "cookielessHint": "Share this link directly if needed. You can always copy or revoke it from the response viewer.",
+        "doneButton": "View Questionnaire"
+      },
+      "errors": {
+        "titleRequired": "Questionnaire title is required",
+        "titleTooLong": "Questionnaire title must not exceed 200 characters",
+        "descriptionTooLong": "Introduction must not exceed 2,000 characters",
+        "dateInvalid": "Please enter a valid YYYY-MM-DD calendar date",
+        "validUntilPast": "Link expiry date must be in the future",
+        "internalNotesTooLong": "Internal notes must not exceed 5,000 characters",
+        "fieldsRequired": "At least one question or section is required",
+        "fieldIdInvalid": "Question key must start with a letter, digit, or underscore and avoid reserved words",
+        "fieldIdDuplicate": "Question keys must be unique",
+        "labelEnRequired": "English label is required",
+        "labelDeRequired": "German label is required",
+        "optionsRequired": "At least one choice option is required",
+        "optionValueInvalid": "Option key is required and cannot use reserved words",
+        "optionValueDuplicate": "Option keys must be unique",
+        "minExceedsMax": "Minimum rows cannot exceed maximum rows",
+        "subFieldsRequired": "Repeatable group requires at least one column",
+        "mimeRequired": "Select at least one allowed file format",
+        "fileLimitsInvalid": "File limits must be between 1 and 10",
+        "validationSummary": "Please fix {count, plural, =1 {1 validation error} other {# validation errors}} before continuing.",
+        "saveFailed": "Could not save draft questionnaire.",
+        "sendFailed": "Could not send questionnaire."
+      }
+    },
+    "viewer": {
+      "breadcrumbLabel": "Breadcrumb",
+      "projectsLabel": "Projects",
+      "clientLocaleLabel": "Client Language",
+      "schemaLockedBadge": "Questions Locked",
+      "internalNotesHeading": "Private Studio Notes",
+      "studioOnlyBadge": "Studio Only",
+      "closeModalAriaLabel": "Close dialog",
+      "status": {
+        "draft": "Draft",
+        "sent": "Sent",
+        "in_progress": "In Progress",
+        "completed": "Completed",
+        "expired": "Expired",
+        "archived": "Archived"
+      },
+      "timestamps": {
+        "sentAt": "Sent",
+        "draftSavedAt": "Last Draft Save",
+        "submittedAt": "Submitted",
+        "reopenedAt": "Reopened",
+        "dueAt": "Due Date",
+        "validUntil": "Link Expires",
+        "timelineSyncedAt": "Timeline Synced",
+        "reminderCount": "Reminders Sent"
+      },
+      "art15Notice": {
+        "title": "GDPR Art. 15(4) Third-Party & Special-Category Notice",
+        "body": "Responses, shot lists, and uploaded files may contain incidental personal data of third parties (relatives, bridal party, vendors, minors) or dietary/accessibility notes. Redact third-party personal details before sharing exports externally."
+      },
+      "actions": {
+        "heading": "Actions & Shoot-Day Exports",
+        "copyLink": "Copy Client Link",
+        "linkCopied": "Link Copied",
+        "linkReady": "Active client link ready to share.",
+        "sendReminder": "Send Reminder",
+        "reminderSentSuccess": "Reminder email queued for the client.",
+        "reminderCooldownNotice": "Reminder cooldown active (24h limit). Next reminder available in ~{hours}h.",
+        "reopen": "Reopen for Edits",
+        "reopenSuccess": "Questionnaire reopened for client edits. Previous submission remains preserved.",
+        "revokeLink": "Revoke Link",
+        "revokeSuccess": "Client access link has been revoked.",
+        "archive": "Archive",
+        "archiveSuccess": "Questionnaire archived and active link revoked.",
+        "exportPdf": "Export PDF",
+        "exportMd": "Export Markdown",
+        "exportJson": "Export JSON",
+        "activeShareLinkLabel": "Active Cookieless Client Link"
+      },
+      "answers": {
+        "reopenedDraftNotice": "Showing current draft edits since reopening (the previous client submission remains preserved until re-submitted).",
+        "submittedSnapshotNotice": "Showing locked client submission snapshot.",
+        "noRowsRecorded": "No rows recorded yet.",
+        "noFilesUploaded": "No files uploaded.",
+        "exifStrippedBadge": "EXIF stripped",
+        "downloadFile": "Download",
+        "notAnswered": "Not answered yet"
+      },
+      "dialogs": {
+        "reopenTitle": "Reopen Questionnaire for Edits?",
+        "reopenDescription": "The client will be able to update their answers via their link. Existing submitted answers remain preserved until the client submits again.",
+        "reopenConfirmButton": "Reopen Questionnaire",
+        "revokeTitle": "Revoke Client Access Link?",
+        "revokeDescription": "Revoking immediately invalidates the current /q/ link so the client can no longer view or edit the form.",
+        "revokeConfirmButton": "Revoke Link",
+        "archiveTitle": "Archive Questionnaire?",
+        "archiveDescription": "Archiving revokes any active client link and marks this questionnaire as archived.",
+        "archiveConfirmButton": "Archive Questionnaire",
+        "cancelButton": "Cancel"
+      },
+      "errors": {
+        "reminderRateLimited": "A reminder was already sent within the last 24 hours.",
+        "linkExpired": "This questionnaire access link has expired.",
+        "invalidTransition": "This action is not available in the current status.",
+        "generic": "Could not complete the requested action."
+      }
+    }
   }
 }

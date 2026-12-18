@@ -22,6 +22,15 @@ export interface SnapshotLifecycle {
   getSnapshotPath: () => string;
 }
 
+function isNodeErrorCode(err: unknown, code: string): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: unknown }).code === code
+  );
+}
+
 /**
  * Returns the canonical snapshot filename for a given migration SHA-256 hash.
  */
@@ -38,7 +47,7 @@ export function computeMigrationSnapshotHash(drizzleDirPath?: string): string {
   const metaJournalPath = path.resolve(targetDrizzleDir, 'meta/_journal.json');
   const hash = crypto.createHash('sha256');
 
-  if (fs.existsSync(metaJournalPath)) {
+  try {
     const journalBytes = fs.readFileSync(metaJournalPath);
     hash.update('journal:');
     hash.update(journalBytes);
@@ -50,22 +59,37 @@ export function computeMigrationSnapshotHash(drizzleDirPath?: string): string {
 
     for (const entry of journal.entries ?? []) {
       const sqlFile = path.resolve(targetDrizzleDir, `${entry.tag}.sql`);
-      if (fs.existsSync(sqlFile)) {
+      try {
+        const sqlBytes = fs.readFileSync(sqlFile);
         hash.update(`sql:${entry.tag}:`);
-        hash.update(fs.readFileSync(sqlFile));
+        hash.update(sqlBytes);
         hash.update('\n');
+      } catch (err) {
+        if (!isNodeErrorCode(err, 'ENOENT')) {
+          throw err;
+        }
       }
     }
-  } else if (fs.existsSync(targetDrizzleDir)) {
-    const sqlFiles = fs
-      .readdirSync(targetDrizzleDir)
-      .filter((f) => f.endsWith('.sql'))
-      .sort();
+  } catch (err) {
+    if (!isNodeErrorCode(err, 'ENOENT')) {
+      throw err;
+    }
 
-    for (const file of sqlFiles) {
-      hash.update(`sql:${file}:`);
-      hash.update(fs.readFileSync(path.resolve(targetDrizzleDir, file)));
-      hash.update('\n');
+    try {
+      const sqlFiles = fs
+        .readdirSync(targetDrizzleDir)
+        .filter((f) => f.endsWith('.sql'))
+        .sort();
+
+      for (const file of sqlFiles) {
+        hash.update(`sql:${file}:`);
+        hash.update(fs.readFileSync(path.resolve(targetDrizzleDir, file)));
+        hash.update('\n');
+      }
+    } catch (dirErr) {
+      if (!isNodeErrorCode(dirErr, 'ENOENT')) {
+        throw dirErr;
+      }
     }
   }
 
@@ -80,6 +104,7 @@ export function createSnapshotLifecycle(options?: SnapshotLifecycleOptions): Sna
   const tmpDir = options?.tmpDir ?? os.tmpdir();
   const updateEnv = options?.updateEnv ?? true;
   let sessionDir: string | null = null;
+  let sessionHash: string | null = null;
   let sessionSnapshotPath: string | null = null;
 
   const getSnapshotPath = (): string => {
@@ -91,28 +116,32 @@ export function createSnapshotLifecycle(options?: SnapshotLifecycleOptions): Sna
   };
 
   const setup = async (): Promise<void> => {
-    fs.mkdirSync(tmpDir, { recursive: true });
-
-    if (!sessionDir || !fs.existsSync(sessionDir)) {
-      sessionDir = fs.mkdtempSync(path.join(tmpDir, SESSION_DIR_PREFIX));
-      fs.chmodSync(sessionDir, 0o700);
+    const hash = computeMigrationSnapshotHash(drizzleDir);
+    if (sessionDir && sessionHash === hash && sessionSnapshotPath) {
+      if (updateEnv) {
+        process.env.OWNLIGHT_PGLITE_SNAPSHOT_PATH = sessionSnapshotPath;
+      }
+      return;
     }
 
-    const hash = computeMigrationSnapshotHash(drizzleDir);
-    const snapshotPath = path.join(sessionDir, getSnapshotFileName(hash));
-    sessionSnapshotPath = snapshotPath;
+    fs.mkdirSync(tmpDir, { recursive: true });
+    sessionDir ??= fs.mkdtempSync(path.join(tmpDir, SESSION_DIR_PREFIX));
 
-    const exists = fs.existsSync(snapshotPath) && fs.statSync(snapshotPath).size > 0;
-    if (!exists) {
-      const migrationSql = loadMigrationSql(drizzleDir);
-      const snapshotBytes = await buildPgliteSnapshotBytes(migrationSql);
-      try {
-        fs.writeFileSync(snapshotPath, snapshotBytes, { mode: 0o600 });
-      } catch (err) {
+    const snapshotPath = path.join(sessionDir, getSnapshotFileName(hash));
+    const migrationSql = loadMigrationSql(drizzleDir);
+    const snapshotBytes = await buildPgliteSnapshotBytes(migrationSql);
+
+    try {
+      fs.writeFileSync(snapshotPath, snapshotBytes, { mode: 0o600, flag: 'wx' });
+    } catch (err) {
+      if (!isNodeErrorCode(err, 'EEXIST')) {
         fs.rmSync(snapshotPath, { force: true });
         throw err;
       }
     }
+
+    sessionHash = hash;
+    sessionSnapshotPath = snapshotPath;
 
     if (updateEnv) {
       process.env.OWNLIGHT_PGLITE_SNAPSHOT_PATH = snapshotPath;
@@ -124,13 +153,18 @@ export function createSnapshotLifecycle(options?: SnapshotLifecycleOptions): Sna
       fs.rmSync(sessionDir, { recursive: true, force: true });
       sessionDir = null;
     }
+    sessionHash = null;
     sessionSnapshotPath = null;
 
-    if (fs.existsSync(tmpDir)) {
+    try {
       for (const entry of fs.readdirSync(tmpDir)) {
         if (entry.startsWith(SESSION_DIR_PREFIX)) {
           fs.rmSync(path.join(tmpDir, entry), { recursive: true, force: true });
         }
+      }
+    } catch (err) {
+      if (!isNodeErrorCode(err, 'ENOENT')) {
+        throw err;
       }
     }
 

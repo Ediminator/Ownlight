@@ -132,6 +132,20 @@ describe('TASK-0087: Vitest pre-migrated PGlite snapshot and testDb.reset()', ()
     expect(fs.existsSync(sessionDir)).toBe(false);
     expect(fs.existsSync(staleFile)).toBe(false);
     expect(fs.existsSync(staleDir)).toBe(false);
+
+    // Teardown remains safe when tmpDir no longer exists (ENOENT handling)
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await expect(lifecycle.teardown()).resolves.toBeUndefined();
+  });
+
+  it('I2-CI01: vitest-global-setup.ts contains zero fs.existsSync or fs.statSync TOCTOU checks', () => {
+    const setupSource = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../helpers/vitest-global-setup.ts'),
+      'utf8',
+    );
+    expect(setupSource).not.toContain('existsSync');
+    expect(setupSource).not.toContain('statSync');
+    expect(setupSource).toContain("flag: 'wx'");
   });
 
   it('AC-2: createIsolatedTestDatabase() loads pre-migrated snapshot when OWNLIGHT_PGLITE_SNAPSHOT_PATH is set and falls back cleanly when unset', async () => {

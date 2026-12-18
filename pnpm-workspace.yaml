@@ -15,3 +15,4 @@ auditConfig:
 
 overrides:
   'cross-spawn': '7.1.1'
+  'vite': '8.3.8'

@@ -63,44 +63,50 @@ export function loadMigrationSql(customDrizzleDir?: string): string {
 
 /**
  * Boots a temporary in-memory PGlite, executes the provided migration SQL,
- * and exports an uncompressed PGDATA tarball via dumpDataDir('none').
+ * and exports an uncompressed PGDATA tarball Blob via dumpDataDir('none').
  */
-export async function buildPgliteSnapshotBytes(migrationSql: string): Promise<Uint8Array> {
+export async function buildPgliteSnapshotBlob(migrationSql: string): Promise<Blob> {
   const client = new PGlite();
   try {
     await client.exec(migrationSql);
-    const dumped = await client.dumpDataDir('none');
-    return new Uint8Array(await dumped.arrayBuffer());
+    return await client.dumpDataDir('none');
   } finally {
     await client.close();
   }
 }
 
-let cachedFileSnapshot: { path: string; bytes: Uint8Array } | null = null;
-let cachedFallbackBytes: Uint8Array | null = null;
-let cachedFallbackPromise: Promise<Uint8Array> | null = null;
+/**
+ * Boots a temporary in-memory PGlite, executes the provided migration SQL,
+ * and exports an uncompressed PGDATA tarball as a Uint8Array via dumpDataDir('none').
+ */
+export async function buildPgliteSnapshotBytes(migrationSql: string): Promise<Uint8Array> {
+  const dumped = await buildPgliteSnapshotBlob(migrationSql);
+  return new Uint8Array(await dumped.arrayBuffer());
+}
 
-async function getSnapshotBytes(): Promise<Uint8Array> {
+let cachedFileSnapshot: { path: string; blob: Blob } | null = null;
+let cachedFallbackBlob: Blob | null = null;
+let cachedFallbackPromise: Promise<Blob> | null = null;
+
+async function getSnapshotBlob(): Promise<Blob> {
   const snapshotPath = process.env.OWNLIGHT_PGLITE_SNAPSHOT_PATH;
-  if (snapshotPath && fs.existsSync(snapshotPath)) {
+  if (snapshotPath && fs.existsSync(snapshotPath) && fs.statSync(snapshotPath).size > 0) {
     if (cachedFileSnapshot?.path === snapshotPath) {
-      return cachedFileSnapshot.bytes;
+      return cachedFileSnapshot.blob;
     }
-    const bytes = new Uint8Array(fs.readFileSync(snapshotPath));
-    if (bytes.byteLength > 0) {
-      cachedFileSnapshot = { path: snapshotPath, bytes };
-      return bytes;
-    }
+    const blob = await fs.openAsBlob(snapshotPath);
+    cachedFileSnapshot = { path: snapshotPath, blob };
+    return blob;
   }
 
-  if (cachedFallbackBytes) {
-    return cachedFallbackBytes;
+  if (cachedFallbackBlob) {
+    return cachedFallbackBlob;
   }
 
-  cachedFallbackPromise ??= buildPgliteSnapshotBytes(loadMigrationSql())
-    .then((bytes) => {
-      cachedFallbackBytes = bytes;
-      return bytes;
+  cachedFallbackPromise ??= buildPgliteSnapshotBlob(loadMigrationSql())
+    .then((dumped) => {
+      cachedFallbackBlob = dumped;
+      return dumped;
     })
     .finally(() => {
       cachedFallbackPromise = null;
@@ -148,9 +154,9 @@ export async function createIsolatedTestDatabase(
     client = new PGlite();
     await client.exec(loadMigrationSql());
   } else {
-    const snapshotBytes = await getSnapshotBytes();
+    const snapshotBlob = await getSnapshotBlob();
     client = new PGlite({
-      loadDataDir: new Blob([new Uint8Array(snapshotBytes)]),
+      loadDataDir: snapshotBlob,
     });
     await client.waitReady;
   }

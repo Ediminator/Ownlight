@@ -72,7 +72,7 @@ describe('TASK-0087: Vitest pre-migrated PGlite snapshot and testDb.reset()', ()
     expect(hashA).toBe(hashB);
   });
 
-  it('AC-1, AC-6: snapshot lifecycle builds snapshot once via dumpDataDir, reuses matching file, and cleans up session and stale files on teardown', async () => {
+  it('AC-1, AC-6, I1-CI01, I1-S01: snapshot lifecycle builds snapshot once in a private mkdtempSync session dir, reuses matching file, and cleans up session dir and stale entries on teardown', async () => {
     const drizzleDir = makeTempDir('ownlight-drizzle-');
     const tmpDir = makeTempDir('ownlight-snap-tmp-');
     fs.mkdirSync(path.join(drizzleDir, 'meta'), { recursive: true });
@@ -93,6 +93,9 @@ describe('TASK-0087: Vitest pre-migrated PGlite snapshot and testDb.reset()', ()
 
     const staleFile = path.join(tmpDir, 'ownlight-pglite-snap-stale0000.tar');
     fs.writeFileSync(staleFile, 'stale-data');
+    const staleDir = path.join(tmpDir, 'ownlight-pglite-stale-dir');
+    fs.mkdirSync(staleDir, { recursive: true });
+    fs.writeFileSync(path.join(staleDir, 'old.tar'), 'stale-dir-data');
 
     const lifecycle = createSnapshotLifecycle({
       drizzleDir,
@@ -102,21 +105,33 @@ describe('TASK-0087: Vitest pre-migrated PGlite snapshot and testDb.reset()', ()
 
     await lifecycle.setup();
     const snapPath = lifecycle.getSnapshotPath();
-    expect(snapPath).toBe(
-      path.join(tmpDir, getSnapshotFileName(computeMigrationSnapshotHash(drizzleDir))),
+    const sessionDir = path.dirname(snapPath);
+    expect(sessionDir).not.toBe(tmpDir);
+    expect(path.dirname(sessionDir)).toBe(tmpDir);
+    expect(path.basename(sessionDir).startsWith('ownlight-pglite-')).toBe(true);
+    expect(path.basename(snapPath)).toBe(
+      getSnapshotFileName(computeMigrationSnapshotHash(drizzleDir)),
     );
     expect(fs.existsSync(snapPath)).toBe(true);
     const statBefore = fs.statSync(snapPath);
     expect(statBefore.size).toBeGreaterThan(0);
 
+    if (process.platform !== 'win32') {
+      expect(fs.statSync(sessionDir).mode & 0o777).toBe(0o700);
+      expect(statBefore.mode & 0o777).toBe(0o600);
+    }
+
     // Calling setup() a second time with same hash reuses the existing snapshot without rewriting it
     await lifecycle.setup();
+    expect(lifecycle.getSnapshotPath()).toBe(snapPath);
     const statAfter = fs.statSync(snapPath);
     expect(statAfter.mtimeMs).toBe(statBefore.mtimeMs);
 
     await lifecycle.teardown();
     expect(fs.existsSync(snapPath)).toBe(false);
+    expect(fs.existsSync(sessionDir)).toBe(false);
     expect(fs.existsSync(staleFile)).toBe(false);
+    expect(fs.existsSync(staleDir)).toBe(false);
   });
 
   it('AC-2: createIsolatedTestDatabase() loads pre-migrated snapshot when OWNLIGHT_PGLITE_SNAPSHOT_PATH is set and falls back cleanly when unset', async () => {
@@ -263,7 +278,7 @@ describe('TASK-0087: Vitest pre-migrated PGlite snapshot and testDb.reset()', ()
       metadata: { source: 'test' },
     });
 
-    // Confirm audit_events_append_only trigger still blocks DELETE
+    // Confirm audit_events_append_only trigger is active and blocks UPDATE
     await expect(
       testDb.client.exec("UPDATE audit_events SET action = 'tampered';"),
     ).rejects.toThrow(/audit_events rows cannot be updated/i);

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { buildPgliteSnapshotBytes, loadMigrationSql } from './db-test-helper';
 
+const SESSION_DIR_PREFIX = 'ownlight-pglite-';
 const SNAPSHOT_FILE_PREFIX = 'ownlight-pglite-snap-';
 const SNAPSHOT_FILE_SUFFIX = '.tar';
 
@@ -78,6 +79,7 @@ export function createSnapshotLifecycle(options?: SnapshotLifecycleOptions): Sna
   const drizzleDir = options?.drizzleDir ?? defaultDrizzleDir;
   const tmpDir = options?.tmpDir ?? os.tmpdir();
   const updateEnv = options?.updateEnv ?? true;
+  let sessionDir: string | null = null;
   let sessionSnapshotPath: string | null = null;
 
   const getSnapshotPath = (): string => {
@@ -85,26 +87,29 @@ export function createSnapshotLifecycle(options?: SnapshotLifecycleOptions): Sna
       return sessionSnapshotPath;
     }
     const hash = computeMigrationSnapshotHash(drizzleDir);
-    return path.join(tmpDir, getSnapshotFileName(hash));
+    return path.join(sessionDir ?? tmpDir, getSnapshotFileName(hash));
   };
 
   const setup = async (): Promise<void> => {
-    const hash = computeMigrationSnapshotHash(drizzleDir);
-    const snapshotPath = path.join(tmpDir, getSnapshotFileName(hash));
-    sessionSnapshotPath = snapshotPath;
-
     fs.mkdirSync(tmpDir, { recursive: true });
+
+    if (!sessionDir || !fs.existsSync(sessionDir)) {
+      sessionDir = fs.mkdtempSync(path.join(tmpDir, SESSION_DIR_PREFIX));
+      fs.chmodSync(sessionDir, 0o700);
+    }
+
+    const hash = computeMigrationSnapshotHash(drizzleDir);
+    const snapshotPath = path.join(sessionDir, getSnapshotFileName(hash));
+    sessionSnapshotPath = snapshotPath;
 
     const exists = fs.existsSync(snapshotPath) && fs.statSync(snapshotPath).size > 0;
     if (!exists) {
       const migrationSql = loadMigrationSql(drizzleDir);
       const snapshotBytes = await buildPgliteSnapshotBytes(migrationSql);
-      const tempPath = `${snapshotPath}.tmp.${String(process.pid)}.${String(Date.now())}`;
       try {
-        fs.writeFileSync(tempPath, snapshotBytes);
-        fs.renameSync(tempPath, snapshotPath);
+        fs.writeFileSync(snapshotPath, snapshotBytes, { mode: 0o600 });
       } catch (err) {
-        fs.rmSync(tempPath, { force: true });
+        fs.rmSync(snapshotPath, { force: true });
         throw err;
       }
     }
@@ -115,18 +120,16 @@ export function createSnapshotLifecycle(options?: SnapshotLifecycleOptions): Sna
   };
 
   const teardown = (): Promise<void> => {
-    if (sessionSnapshotPath) {
-      fs.rmSync(sessionSnapshotPath, { force: true });
-      sessionSnapshotPath = null;
+    if (sessionDir) {
+      fs.rmSync(sessionDir, { recursive: true, force: true });
+      sessionDir = null;
     }
+    sessionSnapshotPath = null;
 
     if (fs.existsSync(tmpDir)) {
       for (const entry of fs.readdirSync(tmpDir)) {
-        if (
-          entry.startsWith(SNAPSHOT_FILE_PREFIX) &&
-          (entry.endsWith(SNAPSHOT_FILE_SUFFIX) || entry.includes(`${SNAPSHOT_FILE_SUFFIX}.tmp.`))
-        ) {
-          fs.rmSync(path.join(tmpDir, entry), { force: true });
+        if (entry.startsWith(SESSION_DIR_PREFIX)) {
+          fs.rmSync(path.join(tmpDir, entry), { recursive: true, force: true });
         }
       }
     }

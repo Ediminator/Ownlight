@@ -56,6 +56,7 @@ describe('TASK-0089: Playwright 4-project DAG, auth state & PGLITE_SKIP_INIT_MIG
   });
 
   it('AC-1: playwright.config.ts defines the transitional 5-project DAG without weakening guardrails', () => {
+    expect(playwrightConfig.fullyParallel).toBe(false);
     expect(playwrightConfig.forbidOnly).toBe(true);
     expect(playwrightConfig.retries).toBe(0);
     expect(playwrightConfig.workers).toBe(1);

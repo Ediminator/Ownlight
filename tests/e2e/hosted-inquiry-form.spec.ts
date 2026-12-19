@@ -1,7 +1,5 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   E2E_INQUIRY_PUBLISHED_SLUG,
   E2E_INQUIRY_DRAFT_SLUG,
@@ -9,21 +7,11 @@ import {
   E2E_INQUIRY_POW_SLUG,
 } from '../helpers/e2e-inquiry-helper';
 
-const RUN_DIR_PARAM = process.env.RUN_DIR ?? 'iter-01';
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0027/${RUN_DIR_PARAM}/ux`,
-);
-
 test.describe('TASK-0027: Public Hosted Inquiry Form E2E Tests', () => {
   const slug = E2E_INQUIRY_PUBLISHED_SLUG;
   const draftSlug = E2E_INQUIRY_DRAFT_SLUG;
   const archivedSlug = E2E_INQUIRY_ARCHIVED_SLUG;
   const powSlug = E2E_INQUIRY_POW_SLUG;
-
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
 
   test('AC-1: visitor fills all required fields at /en/f/{slug} and submits, lands on thanks page and creates lead row', async ({
     page,
@@ -245,12 +233,6 @@ test.describe('TASK-0027: Public Hosted Inquiry Form E2E Tests', () => {
         () => document.documentElement.scrollWidth > window.innerWidth,
       );
       expect(hasHorizontalScroll).toBe(false);
-
-      // Capture screenshot for UX review
-      await page.screenshot({
-        path: path.join(UX_RUN_DIR, `hosted-form-${vp.name}.png`),
-        fullPage: true,
-      });
     }
 
     // Verify dark mode error state achieves zero Axe WCAG 2.2 AA violations (I1-U01 regression)
@@ -268,21 +250,6 @@ test.describe('TASK-0027: Public Hosted Inquiry Form E2E Tests', () => {
     expect(darkAxeResults.violations).toEqual([]);
     await page.evaluate(() => {
       document.documentElement.classList.remove('dark');
-    });
-
-    // Capture German form screenshot
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/de/f/${slug}`);
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, `hosted-form-de-1280px.png`),
-      fullPage: true,
-    });
-
-    // Capture Thanks page screenshot
-    await page.goto(`/en/f/${slug}/thanks`);
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, `hosted-thanks-1280px.png`),
-      fullPage: true,
     });
 
     // Keyboard navigation verification:

@@ -27,12 +27,12 @@ const AFFECTED_REACT_FILES = [
 ] as const;
 
 const AFFECTED_E2E_SPECS = [
+  'tests/e2e/auth.setup.ts',
   'tests/e2e/availability-settings.spec.ts',
   'tests/e2e/caldav-settings.spec.ts',
   'tests/e2e/calendar-feed-settings.spec.ts',
   'tests/e2e/calendar.spec.ts',
   'tests/e2e/clients.spec.ts',
-  'tests/e2e/clients.upsert.spec.ts',
   'tests/e2e/consent.spec.ts',
   'tests/e2e/contracts-settings.spec.ts',
   'tests/e2e/dsar-export.spec.ts',
@@ -104,6 +104,12 @@ describe('TASK-0074 typescript-eslint 8.74 compatibility cleanup', () => {
       expect(content).not.toMatch(/\.isVisible\(\s*\{/);
       expect(content).toContain('isVisibleWithin');
     }
+
+    const migratedClientsUpsert = fs.readFileSync(
+      path.join(REPO_ROOT, 'tests/e2e/clients.upsert.spec.ts'),
+      'utf8',
+    );
+    expect(migratedClientsUpsert).not.toMatch(/\.isVisible\(\s*\{/);
   });
 
   it('I1-V01: exact-pinning invariant accepts typescript-eslint 8.73.0 and 8.74.0+ without hardcoding 8.73.0', () => {

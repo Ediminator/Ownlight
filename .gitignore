@@ -27,6 +27,7 @@ coverage/
 playwright-report/
 test-results/
 blob-report/
+.auth/
 
 # TypeScript build info
 *.tsbuildinfo

@@ -78,9 +78,9 @@ describe('TASK-0089: Playwright 4-project DAG, auth state & PGLITE_SKIP_INIT_MIG
     expect(projects.map((p) => p.name)).toEqual([
       'first-run',
       'setup',
+      'authenticated-legacy',
       'authenticated',
       'public',
-      'authenticated-legacy',
     ]);
 
     const byName = new Map(projects.map((p) => [p.name, p]));

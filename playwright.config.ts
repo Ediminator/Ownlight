@@ -35,6 +35,23 @@ export default defineConfig({
       dependencies: ['first-run'],
       use: { ...devices['Desktop Chrome'] },
     },
+    // Transitional project until TASK-0091–TASK-0093 migrate Waves 1–3 into `authenticated` and remove this project.
+    {
+      name: 'authenticated-legacy',
+      dependencies: ['setup'],
+      use: {
+        ...devices['Desktop Chrome'],
+        storageState: { cookies: [], origins: [] },
+      },
+      testIgnore: [
+        /auth\.spec\.ts/,
+        /auth\.setup\.ts/,
+        /clients\.upsert\.spec\.ts/,
+        /app-shell\.spec\.ts/,
+        /health-and-home\.spec\.ts/,
+        /hosted-inquiry-form\.spec\.ts/,
+      ],
+    },
     {
       name: 'authenticated',
       dependencies: ['setup'],
@@ -56,23 +73,6 @@ export default defineConfig({
         ...devices['Desktop Chrome'],
         storageState: { cookies: [], origins: [] },
       },
-    },
-    // Transitional project until TASK-0091–TASK-0093 migrate Waves 1–3 into `authenticated` and remove this project.
-    {
-      name: 'authenticated-legacy',
-      dependencies: ['setup'],
-      use: {
-        ...devices['Desktop Chrome'],
-        storageState: { cookies: [], origins: [] },
-      },
-      testIgnore: [
-        /auth\.spec\.ts/,
-        /auth\.setup\.ts/,
-        /clients\.upsert\.spec\.ts/,
-        /app-shell\.spec\.ts/,
-        /health-and-home\.spec\.ts/,
-        /hosted-inquiry-form\.spec\.ts/,
-      ],
     },
   ],
   webServer: {

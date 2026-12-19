@@ -2,6 +2,35 @@ import type { Locator } from '@playwright/test';
 
 const DEFAULT_DIALOG_READY_TIMEOUT_MS = 2000;
 const DIALOG_POLL_INTERVAL_MS = 25;
+export const DEFAULT_POW_DWELL_MS = 3100;
+
+/**
+ * Computes the remaining Proof-of-Work dwell time in milliseconds toward `minDwellMs`
+ * given the timestamp `loadedAtMs` when the public page became ready.
+ */
+export function computeRemainingPowDwellMs(
+  loadedAtMs: number,
+  minDwellMs = DEFAULT_POW_DWELL_MS,
+  nowMs = Date.now(),
+): number {
+  return Math.max(0, minDwellMs - Math.max(0, nowMs - loadedAtMs));
+}
+
+/**
+ * Waits only the remaining milliseconds needed to satisfy the server-side
+ * Proof-of-Work minimum dwell requirement (`POW_MIN_DURATION_MS = 3000ms`),
+ * avoiding unconditional fixed sleeps.
+ */
+export async function waitForRemainingPowDwell(
+  loadedAtMs: number,
+  minDwellMs = DEFAULT_POW_DWELL_MS,
+): Promise<number> {
+  const remainingMs = computeRemainingPowDwellMs(loadedAtMs, minDwellMs);
+  if (remainingMs > 0) {
+    await new Promise((resolve) => setTimeout(resolve, remainingMs));
+  }
+  return remainingMs;
+}
 
 interface DialogReadyState {
   settled: boolean;

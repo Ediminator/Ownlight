@@ -14,6 +14,7 @@ export default tseslint.config(
       'coverage/**',
       'test-results/**',
       'playwright-report/**',
+      'playwright-report-mfa/**',
       'next-env.d.ts',
       '**/*.d.ts',
     ],

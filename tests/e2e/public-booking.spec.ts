@@ -1,87 +1,14 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
+import { waitForRemainingPowDwell } from '../helpers/e2e-visibility';
 
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
+test.use({ storageState: { cookies: [], origins: [] } });
 
 /**
  * Public Booking Scheduler E2E Specs (TASK-0044)
  * Covers AC-1, AC-2, AC-3, AC-7, AC-9, AC-10, AC-11 and WCAG 2.2 AA accessibility.
  */
 test.describe('TASK-0044: Public Booking Scheduler E2E', () => {
-  test.beforeAll(async ({ browser }) => {
-    const page = await browser.newPage();
-    await ensureOwnerBootstrappedAndSignedIn(page);
-    await page.goto('/en/settings/calendar/availability');
-
-    const tabBookingTypes = page.locator('[data-testid="tab-booking-types"]');
-    await tabBookingTypes.click();
-    await expect(page.locator('[data-testid="new-booking-type-btn"]')).toBeVisible();
-
-    const card = page.locator('[data-testid="booking-type-card-discovery-call"]');
-    if (!(await isVisibleWithin(card, 1500))) {
-      await page.locator('[data-testid="new-booking-type-btn"]').click();
-      const dialog = page.locator('[role="dialog"]');
-      await expect(dialog).toBeVisible();
-      await page.waitForTimeout(300);
-
-      await page.locator('[data-testid="booking-type-title-input"]').fill('Discovery Call');
-      await page.locator('[data-testid="booking-type-duration-input"]').fill('30');
-      await page
-        .locator('[data-testid="booking-type-location-type-select"]')
-        .selectOption('google_meet');
-      await page.locator('[data-testid="booking-type-submit-btn"]').click();
-      await expect(dialog).not.toBeVisible();
-      await expect(card).toBeVisible();
-    }
-    await page.close();
-  });
-
-  test.afterAll(async ({ browser }) => {
-    const page = await browser.newPage();
-    await ensureOwnerBootstrappedAndSignedIn(page);
-    await page.goto('/en/settings/calendar/availability');
-
-    const tabBookingTypes = page.locator('[data-testid="tab-booking-types"]');
-    await tabBookingTypes.click();
-
-    const card = page.locator('[data-testid="booking-type-card-discovery-call"]');
-    if (await isVisibleWithin(card, 1500)) {
-      await page.locator('[data-testid="delete-booking-type-discovery-call"]').click();
-      const confirmDialog = page.locator('[role="dialog"]');
-      await expect(confirmDialog).toBeVisible();
-      await page.waitForTimeout(300);
-      await page.locator('[data-testid="confirm-delete-booking-type-btn"]').click();
-      await expect(confirmDialog).not.toBeVisible();
-      await expect(card).not.toBeVisible();
-    }
-    await page.close();
-  });
   test('AC-1 & AC-2: unauthenticated visitor sees session details, timezone selector, responsive slot picker, and passes a11y', async ({
     page,
   }) => {
@@ -119,9 +46,10 @@ test.describe('TASK-0044: Public Booking Scheduler E2E', () => {
   }) => {
     await page.goto('/en/book/discovery-call');
 
-    // 1. Wait for slots to load
+    // 1. Wait for slots to load and record PoW dwell baseline after client effects start
     const slotsList = page.locator('[data-testid="slots-list"]');
     await expect(slotsList).toBeVisible({ timeout: 10000 });
+    const loadedAt = Date.now();
 
     // 2. Click the first available slot button
     const firstSlot = slotsList.locator('button').first();
@@ -149,8 +77,8 @@ test.describe('TASK-0044: Public Booking Scheduler E2E', () => {
     await phoneInput.fill('+44 20 7946 0912');
     await notesInput.fill('Need consultation about interstellar landscape photography.');
 
-    // 6. Wait for PoW timing requirement (POW_MIN_DURATION_MS = 3000ms)
-    await page.waitForTimeout(3200);
+    // 6. Wait only the remaining PoW dwell time toward 3100ms (POW_MIN_DURATION_MS = 3000ms)
+    await waitForRemainingPowDwell(loadedAt, 3100);
 
     // 7. Submit the booking reservation
     await submitBtn.click();
@@ -319,12 +247,13 @@ test.describe('TASK-0044: Public Booking Scheduler E2E', () => {
       await pageWinner.goto('/en/book/discovery-call');
       const winnerSlotsList = pageWinner.locator('[data-testid="slots-list"]');
       await expect(winnerSlotsList).toBeVisible({ timeout: 10000 });
+      const winnerLoadedAt = Date.now();
       await pageWinner.locator(`[data-testid="${slotTestId}"]`).click();
       await pageWinner.locator('[data-testid="attendee-name-input"]').fill('Winner Client');
       await pageWinner
         .locator('[data-testid="attendee-email-input"]')
         .fill('winner.client@example.com');
-      await pageWinner.waitForTimeout(3200);
+      await waitForRemainingPowDwell(winnerLoadedAt, 3100);
       await pageWinner.locator('[data-testid="confirm-booking-btn"]').click();
       await expect(pageWinner.locator('#confirmation-heading')).toBeVisible({ timeout: 15000 });
 

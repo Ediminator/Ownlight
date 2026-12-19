@@ -98,7 +98,7 @@ describe('TASK-0089: Playwright 4-project DAG, auth state & PGLITE_SKIP_INIT_MIG
     expect(setup?.testMatch).toEqual(/auth\.setup\.ts/);
 
     expect(authenticated?.dependencies).toEqual(['setup']);
-    expect(authenticated?.testMatch).toEqual([/clients\.upsert\.spec\.ts/]);
+    expect(authenticated?.testMatch).toEqual([/clients\.upsert\.spec\.ts/, /mfa\.spec\.ts/]);
     expect(authenticated?.use?.storageState).toBe('.auth/owner.json');
 
     expect(publicProject?.dependencies).toEqual(['setup']);
@@ -106,6 +106,7 @@ describe('TASK-0089: Playwright 4-project DAG, auth state & PGLITE_SKIP_INIT_MIG
       /app-shell\.spec\.ts/,
       /health-and-home\.spec\.ts/,
       /hosted-inquiry-form\.spec\.ts/,
+      /public-booking\.spec\.ts/,
     ]);
     expect(publicProject?.use?.storageState).toEqual({ cookies: [], origins: [] });
 
@@ -115,9 +116,11 @@ describe('TASK-0089: Playwright 4-project DAG, auth state & PGLITE_SKIP_INIT_MIG
       /auth\.spec\.ts/,
       /auth\.setup\.ts/,
       /clients\.upsert\.spec\.ts/,
+      /mfa\.spec\.ts/,
       /app-shell\.spec\.ts/,
       /health-and-home\.spec\.ts/,
       /hosted-inquiry-form\.spec\.ts/,
+      /public-booking\.spec\.ts/,
     ]);
   });
 

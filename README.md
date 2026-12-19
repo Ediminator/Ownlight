@@ -97,7 +97,8 @@ All contributions must pass the deterministic quality gate:
 | `pnpm run scan:sast`       | Standalone ESLint SAST scan (`eslint .`)                                                                                            |
 | `pnpm run scan:deps`       | Dependency vulnerability audit (`pnpm audit --audit-level high`)                                                                    |
 | `pnpm run scan:licenses`   | AGPL-3.0 licence compatibility check                                                                                                |
-| `pnpm run test:e2e`        | Playwright E2E and automated accessibility (`@axe-core/playwright`) tests                                                           |
+| `pnpm run test:e2e`        | Playwright E2E and automated accessibility (`@axe-core/playwright`) tests (runs main suite + MFA enforcement suite)                 |
+| `pnpm run test:e2e:mfa`    | Isolated Playwright MFA forced-enrolment E2E suite (`playwright.mfa.config.ts`) using pre-seeded `.pglite-e2e-mfa`                  |
 | `pnpm run db:generate`     | Generate SQL migrations from schema changes with Drizzle Kit                                                                        |
 | `pnpm run db:migrate`      | Execute pending database migrations with privileged migration role                                                                  |
 | `pnpm run db:check`        | Verify migration sequence and detect schema-to-migration drift                                                                      |

@@ -25,6 +25,7 @@ dist/
 coverage/
 .vitest/
 playwright-report/
+playwright-report-mfa/
 test-results/
 blob-report/
 .auth/

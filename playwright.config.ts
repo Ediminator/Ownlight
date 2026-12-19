@@ -47,15 +47,17 @@ export default defineConfig({
         /auth\.spec\.ts/,
         /auth\.setup\.ts/,
         /clients\.upsert\.spec\.ts/,
+        /mfa\.spec\.ts/,
         /app-shell\.spec\.ts/,
         /health-and-home\.spec\.ts/,
         /hosted-inquiry-form\.spec\.ts/,
+        /public-booking\.spec\.ts/,
       ],
     },
     {
       name: 'authenticated',
       dependencies: ['setup'],
-      testMatch: [/clients\.upsert\.spec\.ts/],
+      testMatch: [/clients\.upsert\.spec\.ts/, /mfa\.spec\.ts/],
       use: {
         ...devices['Desktop Chrome'],
         storageState: '.auth/owner.json',
@@ -68,6 +70,7 @@ export default defineConfig({
         /app-shell\.spec\.ts/,
         /health-and-home\.spec\.ts/,
         /hosted-inquiry-form\.spec\.ts/,
+        /public-booking\.spec\.ts/,
       ],
       use: {
         ...devices['Desktop Chrome'],

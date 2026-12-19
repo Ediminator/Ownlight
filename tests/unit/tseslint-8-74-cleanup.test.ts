@@ -54,7 +54,6 @@ const AFFECTED_E2E_SPECS = [
   'tests/e2e/projects-directory.spec.ts',
   'tests/e2e/projects-kanban.spec.ts',
   'tests/e2e/proposal-builder.spec.ts',
-  'tests/e2e/public-booking.spec.ts',
   'tests/e2e/public-proposal-acceptance.spec.ts',
   'tests/e2e/timeline.spec.ts',
 ] as const;
@@ -105,11 +104,13 @@ describe('TASK-0074 typescript-eslint 8.74 compatibility cleanup', () => {
       expect(content).toContain('isVisibleWithin');
     }
 
-    const migratedClientsUpsert = fs.readFileSync(
-      path.join(REPO_ROOT, 'tests/e2e/clients.upsert.spec.ts'),
-      'utf8',
-    );
-    expect(migratedClientsUpsert).not.toMatch(/\.isVisible\(\s*\{/);
+    for (const relPath of [
+      'tests/e2e/clients.upsert.spec.ts',
+      'tests/e2e/public-booking.spec.ts',
+    ]) {
+      const migratedSpec = fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8');
+      expect(migratedSpec).not.toMatch(/\.isVisible\(\s*\{/);
+    }
   });
 
   it('I1-V01: exact-pinning invariant accepts typescript-eslint 8.73.0 and 8.74.0+ without hardcoding 8.73.0', () => {

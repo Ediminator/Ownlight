@@ -4,5 +4,6 @@ out
 coverage
 test-results
 playwright-report
+playwright-report-mfa
 pnpm-lock.yaml
 .git

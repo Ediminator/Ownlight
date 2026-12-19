@@ -80,36 +80,36 @@
 
 All contributions must pass the deterministic quality gate:
 
-| Command                    | Purpose                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------ |
-| `pnpm run dev`             | Start Next.js development server                                               |
-| `pnpm run build`           | Next.js production build                                                       |
-| `pnpm run start`           | Start Next.js production server from build                                     |
-| `pnpm run format:check`    | Prettier code style check                                                      |
-| `pnpm run format:write`    | Automatically format all project files with Prettier                           |
-| `pnpm run lint`            | ESLint with strict TypeScript, React Hooks, JSX A11y, and security rules       |
-| `pnpm run lint:actions`    | Lint GitHub Actions workflows with actionlint, zizmor, and SHA-pinning checks  |
-| `pnpm run typecheck`       | Strict TypeScript compiler check (`tsc --noEmit`)                              |
-| `pnpm run check:i18n`      | Check completeness and ICU syntax of `messages/en.json` and `messages/de.json` |
-| `pnpm run test:unit`       | Fast unit test execution                                                       |
-| `pnpm run test:coverage`   | Unit & integration tests with mandatory ≥ 85% coverage threshold               |
-| `pnpm run scan:secrets`    | Secretlint credential and key scan                                             |
-| `pnpm run scan:sast`       | Static application security testing (SAST)                                     |
-| `pnpm run scan:deps`       | Dependency vulnerability audit (`pnpm audit --audit-level high`)               |
-| `pnpm run scan:licenses`   | AGPL-3.0 licence compatibility check                                           |
-| `pnpm run test:e2e`        | Playwright E2E and automated accessibility (`@axe-core/playwright`) tests      |
-| `pnpm run db:generate`     | Generate SQL migrations from schema changes with Drizzle Kit                   |
-| `pnpm run db:migrate`      | Execute pending database migrations with privileged migration role             |
-| `pnpm run db:check`        | Verify migration sequence and detect schema-to-migration drift                 |
-| `pnpm run db:seed:demo`    | Seed deterministic synthetic demo data (with production safety guard)          |
-| `pnpm run retention:build` | Build standalone retention CLI and worker bundles with esbuild                 |
-| `pnpm run retention:sweep` | Run declarative retention sweep (`--dry-run` supported)                        |
-| `pnpm run worker`          | Run background maintenance worker with graceful shutdown                       |
-| `pnpm run services:up`     | Start local development services (PostgreSQL, Mailpit, MinIO)                  |
-| `pnpm run services:down`   | Stop local development services                                                |
-| `pnpm run services:reset`  | Stop services and destroy dev data volumes (after warning)                     |
-| `pnpm run services:logs`   | Follow real-time logs from dev service containers                              |
-| `pnpm run prepare`         | Initialize Lefthook Git hooks (pre-commit and commit-msg)                      |
+| Command                    | Purpose                                                                                                                             |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm run dev`             | Start Next.js development server                                                                                                    |
+| `pnpm run build`           | Next.js production build                                                                                                            |
+| `pnpm run start`           | Start Next.js production server from build                                                                                          |
+| `pnpm run format:check`    | Prettier code style check                                                                                                           |
+| `pnpm run format:write`    | Automatically format all project files with Prettier                                                                                |
+| `pnpm run lint`            | ESLint (TypeScript, React Hooks, JSX A11y, `eslint-plugin-security`, `eslint-plugin-no-unsanitized` SAST rules) plus `lint:actions` |
+| `pnpm run lint:actions`    | Lint GitHub Actions workflows with actionlint, zizmor, and SHA-pinning checks                                                       |
+| `pnpm run typecheck`       | Strict TypeScript compiler check (`tsc --noEmit`)                                                                                   |
+| `pnpm run check:i18n`      | Check completeness and ICU syntax of `messages/en.json` and `messages/de.json`                                                      |
+| `pnpm run test:unit`       | Fast unit test execution                                                                                                            |
+| `pnpm run test:coverage`   | Unit & integration tests with mandatory ≥ 85% coverage threshold                                                                    |
+| `pnpm run scan:secrets`    | Secretlint credential and key scan                                                                                                  |
+| `pnpm run scan:sast`       | Standalone ESLint SAST scan (`eslint .`)                                                                                            |
+| `pnpm run scan:deps`       | Dependency vulnerability audit (`pnpm audit --audit-level high`)                                                                    |
+| `pnpm run scan:licenses`   | AGPL-3.0 licence compatibility check                                                                                                |
+| `pnpm run test:e2e`        | Playwright E2E and automated accessibility (`@axe-core/playwright`) tests                                                           |
+| `pnpm run db:generate`     | Generate SQL migrations from schema changes with Drizzle Kit                                                                        |
+| `pnpm run db:migrate`      | Execute pending database migrations with privileged migration role                                                                  |
+| `pnpm run db:check`        | Verify migration sequence and detect schema-to-migration drift                                                                      |
+| `pnpm run db:seed:demo`    | Seed deterministic synthetic demo data (with production safety guard)                                                               |
+| `pnpm run retention:build` | Build standalone retention CLI and worker bundles with esbuild                                                                      |
+| `pnpm run retention:sweep` | Run declarative retention sweep (`--dry-run` supported)                                                                             |
+| `pnpm run worker`          | Run background maintenance worker with graceful shutdown                                                                            |
+| `pnpm run services:up`     | Start local development services (PostgreSQL, Mailpit, MinIO)                                                                       |
+| `pnpm run services:down`   | Stop local development services                                                                                                     |
+| `pnpm run services:reset`  | Stop services and destroy dev data volumes (after warning)                                                                          |
+| `pnpm run services:logs`   | Follow real-time logs from dev service containers                                                                                   |
+| `pnpm run prepare`         | Initialize Lefthook Git hooks (pre-commit and commit-msg)                                                                           |
 
 ---
 

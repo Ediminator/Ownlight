@@ -79,7 +79,7 @@ jobs:
       - name: Format check (Prettier)
         run: pnpm run format:check
 
-      - name: Lint (ESLint incl. security, a11y)
+      - name: Lint & SAST (ESLint incl. security, no-unsanitized, a11y + actions)
         run: pnpm run lint
 
       - name: Type check (tsc --noEmit, strict)
@@ -96,9 +96,6 @@ jobs:
 
       - name: Secret scan
         run: pnpm run scan:secrets
-
-      - name: Static application security testing
-        run: pnpm run scan:sast
 
       - name: Dependency vulnerability audit (high+)
         run: pnpm run scan:deps

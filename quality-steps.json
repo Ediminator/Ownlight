@@ -15,7 +15,7 @@
     },
     {
       "id": "lint",
-      "name": "Lint (ESLint incl. security, a11y)",
+      "name": "Lint & SAST (ESLint incl. security, no-unsanitized, a11y + actions)",
       "cmd": "pnpm run lint"
     },
     {
@@ -42,11 +42,6 @@
       "id": "secrets",
       "name": "Secret scan",
       "cmd": "pnpm run scan:secrets"
-    },
-    {
-      "id": "sast",
-      "name": "Static application security testing",
-      "cmd": "pnpm run scan:sast"
     },
     {
       "id": "deps",

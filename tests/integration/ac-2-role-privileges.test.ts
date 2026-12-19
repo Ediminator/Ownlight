@@ -103,7 +103,7 @@ describe('AC-2: Migration and runtime role privilege boundaries', () => {
     if (appUrl) {
       const sql = postgres(appUrl, { max: 1, idle_timeout: 2, connect_timeout: 3 });
       try {
-        const reachable = await probeLivePostgres(() => sql`SELECT 1`, process.env.CI);
+        const reachable = await probeLivePostgres(() => sql`SELECT 1`, { ci: process.env.CI });
         if (reachable) {
           await expect(
             sql`ALTER TABLE studio_settings ADD COLUMN test_exploit text`,

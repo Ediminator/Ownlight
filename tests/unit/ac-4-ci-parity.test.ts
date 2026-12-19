@@ -339,7 +339,9 @@ describe('AC-4: Gate parity between quality-steps.json and ci.yml', () => {
     for (const code of ['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', 'EHOSTUNREACH', 'EAI_AGAIN']) {
       const err = Object.assign(new Error(`connect ${code}`), { code });
       expect(isNetworkUnreachableError(err)).toBe(true);
-      await expect(probeLivePostgres(() => Promise.reject(err), undefined)).resolves.toBe(false);
+      await expect(probeLivePostgres(() => Promise.reject(err), { ci: undefined })).resolves.toBe(
+        false,
+      );
     }
 
     // AggregateError wrapping ECONNREFUSED also skips cleanly outside CI
@@ -347,19 +349,21 @@ describe('AC-4: Gate parity between quality-steps.json and ci.yml', () => {
       [Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })],
       'Aggregate connection error',
     );
-    await expect(probeLivePostgres(() => Promise.reject(aggErr), undefined)).resolves.toBe(false);
+    await expect(probeLivePostgres(() => Promise.reject(aggErr), { ci: undefined })).resolves.toBe(
+      false,
+    );
 
     // Negative guard: in CI, ECONNREFUSED must NEVER be skipped
     const ciOfflineErr = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
-    await expect(probeLivePostgres(() => Promise.reject(ciOfflineErr), 'true')).rejects.toThrow(
-      'connect ECONNREFUSED',
-    );
+    await expect(
+      probeLivePostgres(() => Promise.reject(ciOfflineErr), { ci: 'true' }),
+    ).rejects.toThrow('connect ECONNREFUSED');
 
     // Negative guard: non-network error (e.g., assertion failure or auth error) is NEVER swallowed
     const authErr = Object.assign(new Error('password authentication failed'), { code: '28P01' });
-    await expect(probeLivePostgres(() => Promise.reject(authErr), undefined)).rejects.toThrow(
-      'password authentication failed',
-    );
+    await expect(
+      probeLivePostgres(() => Promise.reject(authErr), { ci: undefined }),
+    ).rejects.toThrow('password authentication failed');
   });
 
   it('AC-5: ci.yml pins all actions with 40-char SHAs, passes expressions via env:, and uploads CycloneDX SBOM', () => {

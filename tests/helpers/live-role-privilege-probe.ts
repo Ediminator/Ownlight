@@ -52,8 +52,9 @@ export function isNetworkUnreachableError(error: unknown): boolean {
  */
 export async function probeLivePostgres(
   probeFn: () => Promise<unknown>,
-  ciEnv: string | undefined = process.env.CI,
+  options?: { ci?: string },
 ): Promise<boolean> {
+  const ciEnv = options !== undefined ? options.ci : process.env.CI;
   try {
     await probeFn();
     return true;

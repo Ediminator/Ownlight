@@ -55,7 +55,7 @@ describe('TASK-0089: Playwright 4-project DAG, auth state & PGLITE_SKIP_INIT_MIG
     vi.restoreAllMocks();
   });
 
-  it('AC-1: playwright.config.ts defines the 4-project DAG without weakening guardrails', () => {
+  it('AC-1: playwright.config.ts defines the transitional 5-project DAG without weakening guardrails', () => {
     expect(playwrightConfig.forbidOnly).toBe(true);
     expect(playwrightConfig.retries).toBe(0);
     expect(playwrightConfig.workers).toBe(1);
@@ -75,13 +75,20 @@ describe('TASK-0089: Playwright 4-project DAG, auth state & PGLITE_SKIP_INIT_MIG
     expect(webServer?.env?.PGLITE_SKIP_INIT_MIGRATIONS).toBe('true');
 
     const projects = playwrightConfig.projects ?? [];
-    expect(projects.map((p) => p.name)).toEqual(['first-run', 'setup', 'authenticated', 'public']);
+    expect(projects.map((p) => p.name)).toEqual([
+      'first-run',
+      'setup',
+      'authenticated',
+      'public',
+      'authenticated-legacy',
+    ]);
 
     const byName = new Map(projects.map((p) => [p.name, p]));
     const firstRun = byName.get('first-run');
     const setup = byName.get('setup');
     const authenticated = byName.get('authenticated');
     const publicProject = byName.get('public');
+    const authenticatedLegacy = byName.get('authenticated-legacy');
 
     expect(firstRun?.dependencies).toBeUndefined();
     expect(firstRun?.testMatch).toEqual(/auth\.spec\.ts/);
@@ -91,14 +98,8 @@ describe('TASK-0089: Playwright 4-project DAG, auth state & PGLITE_SKIP_INIT_MIG
     expect(setup?.testMatch).toEqual(/auth\.setup\.ts/);
 
     expect(authenticated?.dependencies).toEqual(['setup']);
+    expect(authenticated?.testMatch).toEqual([/clients\.upsert\.spec\.ts/]);
     expect(authenticated?.use?.storageState).toBe('.auth/owner.json');
-    expect(authenticated?.testIgnore).toEqual([
-      /auth\.spec\.ts/,
-      /auth\.setup\.ts/,
-      /app-shell\.spec\.ts/,
-      /health-and-home\.spec\.ts/,
-      /hosted-inquiry-form\.spec\.ts/,
-    ]);
 
     expect(publicProject?.dependencies).toEqual(['setup']);
     expect(publicProject?.testMatch).toEqual([
@@ -107,6 +108,17 @@ describe('TASK-0089: Playwright 4-project DAG, auth state & PGLITE_SKIP_INIT_MIG
       /hosted-inquiry-form\.spec\.ts/,
     ]);
     expect(publicProject?.use?.storageState).toEqual({ cookies: [], origins: [] });
+
+    expect(authenticatedLegacy?.dependencies).toEqual(['setup']);
+    expect(authenticatedLegacy?.use?.storageState).toEqual({ cookies: [], origins: [] });
+    expect(authenticatedLegacy?.testIgnore).toEqual([
+      /auth\.spec\.ts/,
+      /auth\.setup\.ts/,
+      /clients\.upsert\.spec\.ts/,
+      /app-shell\.spec\.ts/,
+      /health-and-home\.spec\.ts/,
+      /hosted-inquiry-form\.spec\.ts/,
+    ]);
   });
 
   it('AC-2: getDb() skips drizzle/*.sql replay when PGLITE_SKIP_INIT_MIGRATIONS=true', () => {

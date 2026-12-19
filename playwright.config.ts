@@ -14,15 +14,54 @@ export default defineConfig({
   forbidOnly: true,
   retries: 0,
   workers: 1,
-  reporter: 'list',
+  reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: BASE_URL,
-    trace: 'on-first-retry',
+    reducedMotion: 'reduce',
+    trace: 'retain-on-failure',
   },
   projects: [
     {
-      name: 'chromium',
+      name: 'first-run',
+      testMatch: /auth\.spec\.ts/,
+      use: {
+        ...devices['Desktop Chrome'],
+        storageState: { cookies: [], origins: [] },
+      },
+    },
+    {
+      name: 'setup',
+      testMatch: /auth\.setup\.ts/,
+      dependencies: ['first-run'],
       use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'authenticated',
+      dependencies: ['setup'],
+      use: {
+        ...devices['Desktop Chrome'],
+        storageState: '.auth/owner.json',
+      },
+      testIgnore: [
+        /auth\.spec\.ts/,
+        /auth\.setup\.ts/,
+        /app-shell\.spec\.ts/,
+        /health-and-home\.spec\.ts/,
+        /hosted-inquiry-form\.spec\.ts/,
+      ],
+    },
+    {
+      name: 'public',
+      dependencies: ['setup'],
+      testMatch: [
+        /app-shell\.spec\.ts/,
+        /health-and-home\.spec\.ts/,
+        /hosted-inquiry-form\.spec\.ts/,
+      ],
+      use: {
+        ...devices['Desktop Chrome'],
+        storageState: { cookies: [], origins: [] },
+      },
     },
   ],
   webServer: {
@@ -33,6 +72,7 @@ export default defineConfig({
     env: {
       USE_PGLITE: 'true',
       PGLITE_DATA_DIR: './.pglite-e2e',
+      PGLITE_SKIP_INIT_MIGRATIONS: 'true',
       AUTH_SECRET: '4f8c9b2d1e0a3f5c7b9a1d3e5f7a9b1c3d5e7f9a1b3c5d7e9f1a3b5c7d9e1f3a',
       SETUP_TOKEN: 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9',
       PUBLIC_FORMS_EMBED_ORIGINS:

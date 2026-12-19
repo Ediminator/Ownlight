@@ -86,25 +86,27 @@ export function getDb(): DbClient {
       : undefined;
     globalForDb.pglite ??= new PGlite(dataDir);
 
-    try {
-      const drizzleDir = path.resolve(process.cwd(), 'drizzle');
-      const metaJournalPath = path.resolve(drizzleDir, 'meta/_journal.json');
-      if (fs.existsSync(metaJournalPath)) {
-        const journal = JSON.parse(fs.readFileSync(metaJournalPath, 'utf8')) as {
-          entries: { tag: string }[];
-        };
-        for (const entry of journal.entries) {
-          const sqlFile = path.resolve(drizzleDir, `${entry.tag}.sql`);
-          if (fs.existsSync(sqlFile)) {
-            const sql = fs.readFileSync(sqlFile, 'utf8');
-            void globalForDb.pglite.exec(sql).catch(() => {
-              // Ignore migration errors if tables already exist
-            });
+    if (process.env.PGLITE_SKIP_INIT_MIGRATIONS !== 'true') {
+      try {
+        const drizzleDir = path.resolve(process.cwd(), 'drizzle');
+        const metaJournalPath = path.resolve(drizzleDir, 'meta/_journal.json');
+        if (fs.existsSync(metaJournalPath)) {
+          const journal = JSON.parse(fs.readFileSync(metaJournalPath, 'utf8')) as {
+            entries: { tag: string }[];
+          };
+          for (const entry of journal.entries) {
+            const sqlFile = path.resolve(drizzleDir, `${entry.tag}.sql`);
+            if (fs.existsSync(sqlFile)) {
+              const sql = fs.readFileSync(sqlFile, 'utf8');
+              void globalForDb.pglite.exec(sql).catch(() => {
+                // Ignore migration errors if tables already exist
+              });
+            }
           }
         }
+      } catch {
+        // Ignore migration errors if tables already exist
       }
-    } catch {
-      // Ignore migration errors if tables already exist
     }
 
     globalForDb.db = drizzlePglite(globalForDb.pglite, { schema }) as unknown as DbClient;

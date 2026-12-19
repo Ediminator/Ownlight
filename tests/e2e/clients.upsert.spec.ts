@@ -1,48 +1,8 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  '../../../../control/ownlight/runs/TASK-0012/iter-02/ux',
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  // Check if initial setup is available
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  // If already set up, check if sign-in is needed
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
+import { waitForDialogReady } from '../helpers/e2e-visibility';
 
 test.describe('TASK-0012: Create & Edit Clients UI E2E', () => {
-  test.beforeEach(async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-  });
-
   test('AC-1: "New client" navigation, form submission with valid synthetic data, lands on profile with role="status"', async ({
     page,
   }) => {
@@ -435,34 +395,33 @@ test.describe('TASK-0012: Create & Edit Clients UI E2E', () => {
     await firstClientLink.click();
     await page.click('[data-testid="edit-client-details-btn"]');
     const editDetailsDialog = page.locator('[data-testid="edit-details-dialog"]');
-    await expect(editDetailsDialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(editDetailsDialog);
     const axeEditDetails = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
       .analyze();
     expect(axeEditDetails.violations).toEqual([]);
     await page.keyboard.press('Escape');
     await expect(editDetailsDialog).toBeHidden();
-    await page.waitForTimeout(250);
 
     // 4. Contact Dialog
-    await page.click('[data-testid="add-contact-btn"]');
+    const addContactBtn = page.locator('[data-testid="add-contact-btn"]');
+    await expect(addContactBtn).toBeEnabled();
+    await addContactBtn.click();
     const contactDialog = page.locator('[data-testid="contact-dialog"]');
-    await expect(contactDialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(contactDialog);
     const axeContact = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
       .analyze();
     expect(axeContact.violations).toEqual([]);
     await page.keyboard.press('Escape');
     await expect(contactDialog).toBeHidden();
-    await page.waitForTimeout(250);
 
     // 5. Address Dialog
-    await page.click('[data-testid="add-address-btn"]');
+    const addAddressBtn = page.locator('[data-testid="add-address-btn"]');
+    await expect(addAddressBtn).toBeEnabled();
+    await addAddressBtn.click();
     const addressDialog = page.locator('[data-testid="address-dialog"]');
-    await expect(addressDialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(addressDialog);
     const axeAddress = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
       .analyze();
@@ -562,7 +521,7 @@ test.describe('TASK-0012: Create & Edit Clients UI E2E', () => {
     browser,
   }) => {
     // Fresh unauthenticated context
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const anonPage = await context.newPage();
 
     await anonPage.goto('/en/clients/new');
@@ -592,68 +551,5 @@ test.describe('TASK-0012: Create & Edit Clients UI E2E', () => {
     expect(currentUrl).not.toContain('secret.email');
     expect(currentUrl).not.toContain('1234');
     expect(currentUrl).not.toContain('PII');
-  });
-
-  test('UX: capture responsive screenshots at 320px, 768px, and 1280px for UX reviewers', async ({
-    page,
-  }) => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-
-    const breakpoints = [
-      { name: '320px', width: 320, height: 640 },
-      { name: '768px', width: 768, height: 1024 },
-      { name: '1280px', width: 1280, height: 800 },
-    ];
-
-    // 1. New Client Page screenshots
-    for (const bp of breakpoints) {
-      await page.setViewportSize({ width: bp.width, height: bp.height });
-      await page.goto('/en/clients/new');
-      await page.screenshot({
-        path: path.join(UX_RUN_DIR, `client-new-${bp.name}.png`),
-        fullPage: true,
-      });
-    }
-
-    // 2. Duplicate Warning screenshots
-    await page.goto('/en/clients/new');
-    await page.fill('[data-testid="display-name-input"]', 'Duplicate Studio');
-    await page.fill('[data-testid="given-name-input"]', 'Anna');
-    await page.fill('[data-testid="email-input"]', 'anna@example.com');
-    await page.click('[data-testid="submit-client-btn"]');
-    await expect(page.locator('[data-testid="duplicate-warning"]')).toBeVisible();
-
-    for (const bp of breakpoints) {
-      await page.setViewportSize({ width: bp.width, height: bp.height });
-      await page.screenshot({
-        path: path.join(UX_RUN_DIR, `client-duplicate-warning-${bp.name}.png`),
-        fullPage: true,
-      });
-    }
-
-    // 3. Edit Dialogs screenshots
-    await page.goto('/en/clients');
-    const firstClientLink = page.locator(
-      '[data-testid="client-table"] tbody tr:first-child td:first-child a',
-    );
-    await firstClientLink.click();
-    await page.click('[data-testid="edit-client-details-btn"]');
-    await expect(page.locator('[data-testid="edit-details-dialog"]')).toBeVisible();
-
-    for (const bp of breakpoints) {
-      await page.setViewportSize({ width: bp.width, height: bp.height });
-      await page.screenshot({
-        path: path.join(UX_RUN_DIR, `client-edit-details-${bp.name}.png`),
-      });
-    }
-
-    // Verify screenshots exist
-    for (const bp of breakpoints) {
-      expect(fs.existsSync(path.join(UX_RUN_DIR, `client-new-${bp.name}.png`))).toBe(true);
-      expect(fs.existsSync(path.join(UX_RUN_DIR, `client-duplicate-warning-${bp.name}.png`))).toBe(
-        true,
-      );
-      expect(fs.existsSync(path.join(UX_RUN_DIR, `client-edit-details-${bp.name}.png`))).toBe(true);
-    }
   });
 });

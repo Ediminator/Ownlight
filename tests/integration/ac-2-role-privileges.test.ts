@@ -5,6 +5,7 @@ import postgres from 'postgres';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import { probeLivePostgres } from '../helpers/live-role-privilege-probe';
 
 vi.mock('server-only', () => ({}));
 
@@ -100,17 +101,19 @@ describe('AC-2: Migration and runtime role privilege boundaries', () => {
     // 6. If live PostgreSQL instance is available, verify live connection enforcement too
     const appUrl = process.env.DATABASE_URL;
     if (appUrl) {
+      const sql = postgres(appUrl, { max: 1, idle_timeout: 2, connect_timeout: 3 });
       try {
-        const sql = postgres(appUrl, { max: 1, idle_timeout: 2 });
-        await expect(sql`ALTER TABLE studio_settings ADD COLUMN test_exploit text`).rejects.toThrow(
-          /permission denied|insufficient_privilege|must be owner/i,
-        );
-        await expect(sql`DROP TABLE studio_settings`).rejects.toThrow(
-          /permission denied|insufficient_privilege|must be owner/i,
-        );
+        const reachable = await probeLivePostgres(() => sql`SELECT 1`, process.env.CI);
+        if (reachable) {
+          await expect(
+            sql`ALTER TABLE studio_settings ADD COLUMN test_exploit text`,
+          ).rejects.toThrow(/permission denied|insufficient_privilege|must be owner/i);
+          await expect(sql`DROP TABLE studio_settings`).rejects.toThrow(
+            /permission denied|insufficient_privilege|must be owner/i,
+          );
+        }
+      } finally {
         await sql.end();
-      } catch {
-        // live db connection not reachable in offline test environment
       }
     }
   });

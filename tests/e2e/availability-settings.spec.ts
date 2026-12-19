@@ -294,7 +294,7 @@ test.describe('TASK-0043: Availability Schedules, Date Overrides, & Booking Type
 
     await expect(confirmDialog).not.toBeVisible();
     await expect(newCard).not.toBeVisible();
-    await expect(page.locator('[data-testid="booking-types-empty"]')).toBeVisible();
+    await expect(page.locator('[data-testid="booking-type-card-discovery-call"]')).toBeVisible();
   });
 
   test('AC-9: German translation renders localized headers, tabs, and weekday names', async ({

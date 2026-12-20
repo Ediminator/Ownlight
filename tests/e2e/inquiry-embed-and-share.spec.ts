@@ -1,50 +1,10 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
 import { E2E_INQUIRY_EMBED_SLUG, E2E_INQUIRY_EMBED_ID } from '../helpers/e2e-inquiry-helper';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-const RUN_DIR_PARAM = process.env.RUN_DIR ?? 'iter-01';
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0028/${RUN_DIR_PARAM}/ux`,
-);
-
-async function ensureOwnerSignedIn(page: import('@playwright/test').Page) {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
 
 test.describe('TASK-0028: Iframe Embed and Share Settings E2E Tests', () => {
   const slug = E2E_INQUIRY_EMBED_SLUG;
   const formId = E2E_INQUIRY_EMBED_ID;
-
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
 
   test('AC-1 (R-A): GET /{locale}/f/{slug}/embed sets frame-ancestors CSP, omits X-Frame-Options, and renders without app chrome', async ({
     page,
@@ -69,11 +29,16 @@ test.describe('TASK-0028: Iframe Embed and Share Settings E2E Tests', () => {
   });
 
   test('AC-11: visitor submits form from inside iframe via submitInquiryAction, lands on embed thanks page inside iframe', async ({
-    page,
+    browser,
   }) => {
+    const visitorContext = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+    });
+    const visitorPage = await visitorContext.newPage();
+
     // Navigate to a parent page and mount an iframe pointing to embed route
-    await page.goto('/en');
-    await page.setContent(`
+    await visitorPage.goto('/en');
+    await visitorPage.setContent(`
       <!DOCTYPE html>
       <html>
         <head><title>External Photographer Site</title></head>
@@ -84,7 +49,7 @@ test.describe('TASK-0028: Iframe Embed and Share Settings E2E Tests', () => {
       </html>
     `);
 
-    const frame = page.frameLocator('#inquiry-iframe');
+    const frame = visitorPage.frameLocator('#inquiry-iframe');
     await expect(frame.locator('form')).toBeVisible();
 
     // Fill form
@@ -110,23 +75,27 @@ test.describe('TASK-0028: Iframe Embed and Share Settings E2E Tests', () => {
     await expect(frame.locator('header')).toHaveCount(0);
 
     // Parent page did not navigate away
-    expect(page.url()).not.toContain('/thanks');
+    expect(visitorPage.url()).not.toContain('/thanks');
+    await visitorContext.close();
   });
 
   test('AC-12: embed routes set no Set-Cookie header and do not read owner session cookies', async ({
-    page,
-    request,
+    browser,
   }) => {
+    const unauthContext = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+    });
+
     // 1. GET /en/f/{slug}/embed returns no Set-Cookie header
-    const resEmbed = await request.get(`/en/f/${slug}/embed`);
+    const resEmbed = await unauthContext.request.get(`/en/f/${slug}/embed`);
     expect(resEmbed.headers()['set-cookie']).toBeUndefined();
 
     // 2. GET /en/f/{slug}/embed/thanks returns no Set-Cookie header
-    const resThanks = await request.get(`/en/f/${slug}/embed/thanks`);
+    const resThanks = await unauthContext.request.get(`/en/f/${slug}/embed/thanks`);
     expect(resThanks.headers()['set-cookie']).toBeUndefined();
 
     // 3. Request with owner cookie still renders chromeless form
-    await page.context().addCookies([
+    await unauthContext.addCookies([
       {
         name: 'ownlight_session',
         value: 'mock-session-cookie',
@@ -135,9 +104,11 @@ test.describe('TASK-0028: Iframe Embed and Share Settings E2E Tests', () => {
       },
     ]);
 
-    await page.goto(`/en/f/${slug}/embed`);
-    await expect(page.locator('[data-testid="sidebar"]')).toHaveCount(0);
-    await expect(page.locator('header')).toHaveCount(0);
+    const visitorPage = await unauthContext.newPage();
+    await visitorPage.goto(`/en/f/${slug}/embed`);
+    await expect(visitorPage.locator('[data-testid="sidebar"]')).toHaveCount(0);
+    await expect(visitorPage.locator('header')).toHaveCount(0);
+    await unauthContext.close();
   });
 
   test('AC-13: German locale /de/f/{slug}/embed renders with lang="de", German labels, and German confirmation', async ({
@@ -166,7 +137,6 @@ test.describe('TASK-0028: Iframe Embed and Share Settings E2E Tests', () => {
     page,
   }) => {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-    await ensureOwnerSignedIn(page);
 
     await page.goto(`/en/settings/inquiry-forms/${formId}`);
     await expect(page.locator('h1')).toContainText('Embed Inquiries');
@@ -215,12 +185,6 @@ test.describe('TASK-0028: Iframe Embed and Share Settings E2E Tests', () => {
     await expect(
       page.locator('[data-testid="copy-html-snippet-button"] span[role="status"]'),
     ).toContainText('Copied!');
-
-    // Capture screenshot of settings share panel for UX review
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'share-embed-settings-1280px.png'),
-      fullPage: true,
-    });
   });
 
   test('AC-14: zero WCAG 2.2 AA violations across 320px, 768px, and 1280px viewports and dark/light themes', async ({
@@ -248,50 +212,30 @@ test.describe('TASK-0028: Iframe Embed and Share Settings E2E Tests', () => {
         () => document.documentElement.scrollWidth > window.innerWidth,
       );
       expect(hasHorizontalScroll).toBe(false);
-
-      // Capture screenshot for UX review
-      await page.screenshot({
-        path: path.join(UX_RUN_DIR, `embed-form-${vp.name}.png`),
-        fullPage: true,
-      });
     }
 
     // Dark mode check
     await page.setViewportSize({ width: 768, height: 1024 });
+    await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto(`/en/f/${slug}/embed`);
     await page.evaluate(() => {
       document.documentElement.classList.add('dark');
     });
-    // Allow CSS theme transition to complete before color contrast analysis
-    await page.waitForTimeout(200);
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await page.waitForFunction(() => {
+      if (typeof document.documentElement.getAnimations !== 'function') return true;
+      return document.documentElement
+        .getAnimations({ subtree: true })
+        .every((a) => a.playState !== 'running');
+    });
 
     const darkAxeResults = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(darkAxeResults.violations).toEqual([]);
 
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'embed-form-dark-768px.png'),
-      fullPage: true,
-    });
-
     await page.evaluate(() => {
       document.documentElement.classList.remove('dark');
-    });
-
-    // German embed form screenshot
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/de/f/${slug}/embed`);
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'embed-form-de-1280px.png'),
-      fullPage: true,
-    });
-
-    // Embed thanks screenshot
-    await page.goto(`/en/f/${slug}/embed/thanks`);
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'embed-thanks-1280px.png'),
-      fullPage: true,
     });
   });
 

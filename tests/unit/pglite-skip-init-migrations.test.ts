@@ -99,7 +99,24 @@ describe('TASK-0089: Playwright 4-project DAG, auth state & PGLITE_SKIP_INIT_MIG
     expect(setup?.testMatch).toEqual(/auth\.setup\.ts/);
 
     expect(authenticated?.dependencies).toEqual(['setup']);
-    expect(authenticated?.testMatch).toEqual([/clients\.upsert\.spec\.ts/, /mfa\.spec\.ts/]);
+    expect(authenticated?.testMatch).toEqual([
+      /clients\.upsert\.spec\.ts/,
+      /mfa\.spec\.ts/,
+      /clients\.spec\.ts/,
+      /consent\.spec\.ts/,
+      /dsar-export\.spec\.ts/,
+      /erasure\.spec\.ts/,
+      /legal-hold\.spec\.ts/,
+      /timeline\.spec\.ts/,
+      /google-calendar-settings\.spec\.ts/,
+      /google-contacts-sync-toggle\.spec\.ts/,
+      /google-integration\.spec\.ts/,
+      /inquiry-forms\.spec\.ts/,
+      /inquiry-embed-and-share\.spec\.ts/,
+      /leads\.spec\.ts/,
+      /lead-conversion\.spec\.ts/,
+      /epic-e2-smoke\.spec\.ts/,
+    ]);
     expect(authenticated?.use?.storageState).toBe('.auth/owner.json');
 
     expect(publicProject?.dependencies).toEqual(['setup']);
@@ -118,6 +135,20 @@ describe('TASK-0089: Playwright 4-project DAG, auth state & PGLITE_SKIP_INIT_MIG
       /auth\.setup\.ts/,
       /clients\.upsert\.spec\.ts/,
       /mfa\.spec\.ts/,
+      /clients\.spec\.ts/,
+      /consent\.spec\.ts/,
+      /dsar-export\.spec\.ts/,
+      /erasure\.spec\.ts/,
+      /legal-hold\.spec\.ts/,
+      /timeline\.spec\.ts/,
+      /google-calendar-settings\.spec\.ts/,
+      /google-contacts-sync-toggle\.spec\.ts/,
+      /google-integration\.spec\.ts/,
+      /inquiry-forms\.spec\.ts/,
+      /inquiry-embed-and-share\.spec\.ts/,
+      /leads\.spec\.ts/,
+      /lead-conversion\.spec\.ts/,
+      /epic-e2-smoke\.spec\.ts/,
       /app-shell\.spec\.ts/,
       /health-and-home\.spec\.ts/,
       /hosted-inquiry-form\.spec\.ts/,

@@ -5,6 +5,25 @@ import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup
 import { isVisibleWithin } from '../helpers/e2e-visibility';
 
 test.describe('TASK-0008: Multi-Factor Authentication (MFA) & Passkeys E2E', () => {
+  test.afterAll(async ({ browser }) => {
+    // AC-1 / AC-5 set studio_settings.mfa_required = true before removing factors.
+    // Postpone enforcement so subsequent authenticated specs are not redirected to /settings/security?mfa_enforced=1.
+    const cleanupContext = await browser.newContext({ storageState: '.auth/owner.json' });
+    const cleanupPage = await cleanupContext.newPage();
+    try {
+      await cleanupPage.goto('/en/settings/security?mfa_enforced=1');
+      const postponeBtn = cleanupPage.locator('[data-testid="postpone-mfa-btn"]');
+      if (await isVisibleWithin(postponeBtn, 2000)) {
+        await postponeBtn.click();
+        await expect(cleanupPage.locator('[data-testid="security-success-alert"]')).toBeVisible({
+          timeout: 5000,
+        });
+      }
+    } finally {
+      await cleanupContext.close();
+    }
+  });
+
   test('AC-1: TOTP enrolment renders local QR code SVG, text alternative, and handles positive code verification with recovery codes display', async ({
     page,
   }) => {

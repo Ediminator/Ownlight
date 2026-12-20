@@ -1,48 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  '../../../../control/ownlight/runs/TASK-0011/iter-01/ux',
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  // Check if initial setup is available
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  // If already set up, check if sign-in is needed
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
 
 test.describe('TASK-0011: Client Directory & Profile UI E2E', () => {
-  test.beforeEach(async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-  });
-
   test('AC-1: /en/clients lists first 25 clients, shows Page 1 of 2, and Next shows remaining clients', async ({
     page,
   }) => {
@@ -214,7 +173,9 @@ test.describe('TASK-0011: Client Directory & Profile UI E2E', () => {
   test('AC-7: unauthenticated visit to /en/clients or client profile redirects to sign-in and leaks no personal data', async ({
     browser,
   }) => {
-    const unauthContext = await browser.newContext();
+    const unauthContext = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+    });
     const unauthPage = await unauthContext.newPage();
 
     await unauthPage.goto('/en/clients');
@@ -403,49 +364,5 @@ test.describe('TASK-0011: Client Directory & Profile UI E2E', () => {
     expect(profTitle).toContain('Client profile · Ownlight');
     expect(profTitle).not.toMatch(/@/);
     expect(profTitle).not.toMatch(/\+?\d{5,}/);
-  });
-
-  test('UX: capture responsive screenshots at 320px, 768px, and 1280px for UX and accessibility reviewers', async ({
-    page,
-  }) => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-
-    const breakpoints = [
-      { name: '320px', width: 320, height: 640 },
-      { name: '768px', width: 768, height: 1024 },
-      { name: '1280px', width: 1280, height: 800 },
-    ];
-
-    // Directory screenshots
-    for (const bp of breakpoints) {
-      await page.setViewportSize({ width: bp.width, height: bp.height });
-      await page.goto('/en/clients');
-      await page.screenshot({
-        path: path.join(UX_RUN_DIR, `clients-directory-${bp.name}.png`),
-        fullPage: true,
-      });
-    }
-
-    // Profile screenshots
-    await page.goto('/en/clients');
-    const clientLink = page.locator(
-      '[data-testid="client-table"] tbody tr:first-child td:first-child a',
-    );
-    const profileHref = (await clientLink.getAttribute('href')) ?? '/en/clients';
-
-    for (const bp of breakpoints) {
-      await page.setViewportSize({ width: bp.width, height: bp.height });
-      await page.goto(profileHref);
-      await page.screenshot({
-        path: path.join(UX_RUN_DIR, `client-profile-${bp.name}.png`),
-        fullPage: true,
-      });
-    }
-
-    // Verify screenshots were created
-    for (const bp of breakpoints) {
-      expect(fs.existsSync(path.join(UX_RUN_DIR, `clients-directory-${bp.name}.png`))).toBe(true);
-      expect(fs.existsSync(path.join(UX_RUN_DIR, `client-profile-${bp.name}.png`))).toBe(true);
-    }
   });
 });

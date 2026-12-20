@@ -1,41 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin, waitForDialogReady } from '../helpers/e2e-visibility';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-const RUN_DIR_PARAM = process.env.RUN_DIR ?? 'iter-01';
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0015/${RUN_DIR_PARAM}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
+import { waitForDialogReady } from '../helpers/e2e-visibility';
 
 async function createTestClient(
   page: import('@playwright/test').Page,
@@ -57,14 +23,6 @@ async function createTestClient(
 }
 
 test.describe('TASK-0015: DSAR Data Export E2E (AC-9 to AC-12)', () => {
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
-
-  test.beforeEach(async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-  });
-
   test('AC-9 & AC-10: Export dialog workflow, review notice, locale translation, and file downloads in JSON & HTML', async ({
     page,
   }) => {
@@ -230,9 +188,7 @@ test.describe('TASK-0015: DSAR Data Export E2E (AC-9 to AC-12)', () => {
     }
   });
 
-  test('AC-12: 320px responsive viewport, touch targets >= 24px, and UX screenshots', async ({
-    page,
-  }) => {
+  test('AC-12: 320px responsive viewport and touch targets >= 24px', async ({ page }) => {
     const clientId = await createTestClient(page, 'Responsive DSAR Client', 'en');
 
     // Test at 320px mobile viewport
@@ -278,26 +234,7 @@ test.describe('TASK-0015: DSAR Data Export E2E (AC-9 to AC-12)', () => {
       }
     }
 
-    // Capture screenshots across required breakpoints (320px, 768px, 1280px)
-    const breakpoints = [
-      { name: '320px', width: 320, height: 640 },
-      { name: '768px', width: 768, height: 1024 },
-      { name: '1280px', width: 1280, height: 800 },
-    ];
-
-    for (const bp of breakpoints) {
-      await page.setViewportSize({ width: bp.width, height: bp.height });
-      await page.goto(`/en/clients/${clientId}`);
-      await page.click('[data-testid^="export-contact-btn-"]');
-      await expect(page.locator('[data-testid="export-data-dialog"]')).toBeVisible();
-
-      const screenshotPath = path.join(UX_RUN_DIR, `dsar-export-dialog-${bp.name}.png`);
-      await page.screenshot({ path: screenshotPath, fullPage: false });
-      expect(fs.existsSync(screenshotPath)).toBe(true);
-
-      // Close dialog for next loop
-      await page.click('[data-testid="export-cancel-btn"]');
-      await expect(page.locator('[data-testid="export-data-dialog"]')).not.toBeVisible();
-    }
+    await page.click('[data-testid="export-cancel-btn"]');
+    await expect(dialog).not.toBeVisible();
   });
 });

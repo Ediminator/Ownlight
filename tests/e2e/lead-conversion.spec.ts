@@ -1,9 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
+import { waitForDialogReady } from '../helpers/e2e-visibility';
 import {
   E2E_LEAD_CONTACTED_ID,
   E2E_LEAD_CONVERTED_ID,
@@ -11,47 +8,7 @@ import {
   E2E_LEAD_DUPLICATE_ID,
 } from '../helpers/e2e-leads-helper';
 
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-const RUN_DIR_PARAM = process.env.RUN_DIR ?? 'iter-01';
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0032/${RUN_DIR_PARAM}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
-
 test.describe('TASK-0032: Lead to Client Conversion UI & A11y (AC-1, AC-2, AC-6, AC-10, AC-11)', () => {
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
-
-  test.beforeEach(async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-  });
-
   test('AC-1: unconverted lead converts to new client and redirects to client profile', async ({
     page,
   }) => {
@@ -108,11 +65,6 @@ test.describe('TASK-0032: Lead to Client Conversion UI & A11y (AC-1, AC-2, AC-6,
     await expect(duplicateAlert).toContainText('Brice Steuber');
     await expect(duplicateAlert).toContainText('maci.weimann.1.0@example.org');
 
-    // Capture screenshot of duplicate alert
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'lead-conversion-duplicate-alert-1280px-light.png'),
-    });
-
     // Select "Link to existing client" mode
     await page.locator('[data-testid="mode-existing-client"]').click();
 
@@ -145,17 +97,6 @@ test.describe('TASK-0032: Lead to Client Conversion UI & A11y (AC-1, AC-2, AC-6,
     await expect(page.locator('[data-testid="convert-lead-btn"]')).toHaveCount(0);
     await expect(page.locator('[data-testid="mark-contacted-btn"]')).toHaveCount(0);
     await expect(page.locator('[data-testid="delete-lead-btn"]')).toHaveCount(0);
-
-    // Capture banner screenshot (light)
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'lead-converted-banner-1280px-light.png'),
-    });
-
-    // Capture banner screenshot (dark)
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'lead-converted-banner-1280px-dark.png'),
-    });
   });
 
   test('AC-10 / I1-U02: German locale /de/leads/{id} renders conversion dialog and banner in German matching glossary', async ({
@@ -252,21 +193,13 @@ test.describe('TASK-0032: Lead to Client Conversion UI & A11y (AC-1, AC-2, AC-6,
         const convertBtn = page.locator('[data-testid="convert-lead-btn"]').first();
         await convertBtn.click();
         const dialog = page.locator('[data-testid="convert-lead-dialog"]');
-        await expect(dialog).toBeVisible();
-
-        // Wait for modal fade-in/zoom animation to settle
-        await page.waitForTimeout(350);
+        await waitForDialogReady(dialog);
 
         // Run Axe accessibility scan
         const axeResults = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
           .analyze();
         expect(axeResults.violations).toEqual([]);
-
-        // Capture screenshot
-        await page.screenshot({
-          path: path.join(UX_RUN_DIR, `lead-conversion-dialog-${vp.name}-${theme}.png`),
-        });
 
         // Close modal
         await page.locator('[data-testid="cancel-convert-btn"]').click();

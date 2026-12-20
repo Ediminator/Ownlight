@@ -32,14 +32,26 @@ const AFFECTED_E2E_SPECS = [
   'tests/e2e/caldav-settings.spec.ts',
   'tests/e2e/calendar-feed-settings.spec.ts',
   'tests/e2e/calendar.spec.ts',
-  'tests/e2e/clients.spec.ts',
-  'tests/e2e/consent.spec.ts',
   'tests/e2e/contracts-settings.spec.ts',
-  'tests/e2e/dsar-export.spec.ts',
-  'tests/e2e/epic-e2-smoke.spec.ts',
   'tests/e2e/epic-e3-journey.spec.ts',
   'tests/e2e/epic-e4-journey.spec.ts',
   'tests/e2e/epic-e5-journey.spec.ts',
+  'tests/e2e/leads.spec.ts',
+  'tests/e2e/mfa.spec.ts',
+  'tests/e2e/packages-settings.spec.ts',
+  'tests/e2e/projects-directory.spec.ts',
+  'tests/e2e/projects-kanban.spec.ts',
+  'tests/e2e/proposal-builder.spec.ts',
+  'tests/e2e/public-proposal-acceptance.spec.ts',
+] as const;
+
+const MIGRATED_E2E_SPECS = [
+  'tests/e2e/clients.upsert.spec.ts',
+  'tests/e2e/public-booking.spec.ts',
+  'tests/e2e/clients.spec.ts',
+  'tests/e2e/consent.spec.ts',
+  'tests/e2e/dsar-export.spec.ts',
+  'tests/e2e/epic-e2-smoke.spec.ts',
   'tests/e2e/erasure.spec.ts',
   'tests/e2e/google-calendar-settings.spec.ts',
   'tests/e2e/google-contacts-sync-toggle.spec.ts',
@@ -47,14 +59,7 @@ const AFFECTED_E2E_SPECS = [
   'tests/e2e/inquiry-embed-and-share.spec.ts',
   'tests/e2e/inquiry-forms.spec.ts',
   'tests/e2e/lead-conversion.spec.ts',
-  'tests/e2e/leads.spec.ts',
   'tests/e2e/legal-hold.spec.ts',
-  'tests/e2e/mfa.spec.ts',
-  'tests/e2e/packages-settings.spec.ts',
-  'tests/e2e/projects-directory.spec.ts',
-  'tests/e2e/projects-kanban.spec.ts',
-  'tests/e2e/proposal-builder.spec.ts',
-  'tests/e2e/public-proposal-acceptance.spec.ts',
   'tests/e2e/timeline.spec.ts',
 ] as const;
 
@@ -92,7 +97,7 @@ describe('TASK-0074 typescript-eslint 8.74 compatibility cleanup', () => {
     }
   });
 
-  it('AC-5: package.json dependencies remain pinned and all 30 E2E specs use isVisibleWithin instead of isVisible with timeout', () => {
+  it('AC-5: package.json dependencies remain pinned and E2E specs use isVisibleWithin instead of isVisible with timeout', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as {
       devDependencies?: Record<string, string>;
     };
@@ -104,10 +109,7 @@ describe('TASK-0074 typescript-eslint 8.74 compatibility cleanup', () => {
       expect(content).toContain('isVisibleWithin');
     }
 
-    for (const relPath of [
-      'tests/e2e/clients.upsert.spec.ts',
-      'tests/e2e/public-booking.spec.ts',
-    ]) {
+    for (const relPath of MIGRATED_E2E_SPECS) {
       const migratedSpec = fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8');
       expect(migratedSpec).not.toMatch(/\.isVisible\(\s*\{/);
     }

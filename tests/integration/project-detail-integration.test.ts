@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
@@ -138,6 +138,11 @@ describe('TASK-0038: Project Detail & Fulfillment Operations Integration', () =>
     expect(createProjectRes.success).toBe(true);
     if (!createProjectRes.success) throw new Error('Failed to create project');
     testProjectId = createProjectRes.data.projectId;
+  });
+
+  afterEach(async () => {
+    delete (globalThis as unknown as { db: DbClient | undefined }).db;
+    await testDb.destroy();
   });
 
   // AC-1: Detail view query assembly

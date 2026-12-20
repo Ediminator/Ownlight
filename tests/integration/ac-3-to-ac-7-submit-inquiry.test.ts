@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import path from 'node:path';
 
 vi.mock('server-only', () => ({}));
@@ -120,6 +120,11 @@ describe('TASK-0027: submitInquiry Service Integration Tests', () => {
     );
     if (!draftRes.success) throw new Error(draftRes.error);
     draftFormSlug = draftRes.data.slug;
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await testDb.destroy();
   });
 
   it('AC-1: creates a new lead with delivery_mode=hosted, verification=unverified, and notice version info', async () => {

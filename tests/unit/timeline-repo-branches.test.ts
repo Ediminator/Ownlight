@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
@@ -33,6 +33,10 @@ describe('Timeline Repo Unit Branch Coverage', () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
+  });
+
+  afterEach(async () => {
+    await testDb.destroy();
   });
 
   it('covers getClientNoteRecord returning null for non-existent note', async () => {

@@ -38,7 +38,7 @@ describe('TASK-0032: Deep Branch Coverage for Lead Conversion & Email Outbox Pro
   }
 
   beforeEach(async () => {
-    testDb = await createIsolatedTestDatabase();
+    testDb = await createIsolatedTestDatabase({ fresh: true });
     dbClient = testDb.db as unknown as DbClient;
     (globalThis as unknown as { db: DbClient | undefined }).db = dbClient;
 

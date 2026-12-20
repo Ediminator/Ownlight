@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
@@ -386,6 +386,10 @@ describe('Projects Domain Unit & Branch Tests', () => {
 
       const sessionRecord = await createSession(ownerUser.id, dbClient);
       mockCookiesStore.set(SESSION_COOKIE_NAME, sessionRecord.token);
+    });
+
+    afterEach(async () => {
+      await testDb.destroy();
     });
 
     it('service returns NOT_FOUND when entities do not exist', async () => {

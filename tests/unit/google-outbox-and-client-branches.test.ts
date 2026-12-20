@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
@@ -35,9 +35,13 @@ describe('TASK-0021: Google Outbox and PeopleClient Branch Coverage', () => {
   const masterKey = '4f8c9b2d1e0a3f5c7b9a1d3e5f7a9b1c3d5e7f9a1b3c5d7e9f1a3b5c7d9e1f3a';
   const originalEnv = { ...process.env };
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     testDb = await createIsolatedTestDatabase();
     fakePeople = await createFakePeopleServer();
+  }, 60000);
+
+  beforeEach(async () => {
+    fakePeople.reset();
 
     process.env.ENCRYPTION_KEY = masterKey;
     process.env.GOOGLE_PEOPLE_API_BASE_URL = fakePeople.baseUrl;
@@ -56,8 +60,14 @@ describe('TASK-0021: Google Outbox and PeopleClient Branch Coverage', () => {
   });
 
   afterEach(async () => {
-    await fakePeople.close();
+    vi.restoreAllMocks();
+    await testDb.reset();
     process.env = { ...originalEnv };
+  });
+
+  afterAll(async () => {
+    await fakePeople.close();
+    await testDb.destroy();
   });
 
   function getDb(): DbClient {
@@ -300,8 +310,8 @@ describe('TASK-0021: Google Outbox and PeopleClient Branch Coverage', () => {
     });
 
     it('throws PeopleApiError when token is missing from DB', async () => {
-      const emptyDb = await createIsolatedTestDatabase();
-      const client = new GooglePeopleClient({ dbClient: emptyDb.db as unknown as DbClient });
+      await testDb.reset();
+      const client = new GooglePeopleClient({ dbClient: getDb() });
 
       await expect(
         client.createContact({

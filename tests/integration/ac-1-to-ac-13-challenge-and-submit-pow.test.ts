@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { eq } from 'drizzle-orm';
 
@@ -127,6 +127,11 @@ describe('TASK-0029: Challenge & Submit Proof-of-Work Integration Tests', () => 
     if (!pubArchRes.success) throw new Error(pubArchRes.error);
     await archiveForm(archRes.data.id, 'owner-admin', dbClient);
     archivedFormSlug = pubArchRes.data.slug;
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await testDb.destroy();
   });
 
   it('AC-1: GET /api/public/forms/[slug]/challenge returns 200 with ALTCHA challenge and Cache-Control: no-store', async () => {

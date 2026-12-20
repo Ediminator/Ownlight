@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 vi.mock('server-only', () => ({}));
@@ -93,6 +93,10 @@ describe('TASK-0045: Calendar Feed Route and Server Actions Integration Tests', 
 
     // By default, set owner session
     mockCookiesStore.set(SESSION_COOKIE_NAME, sessionToken);
+  });
+
+  afterEach(async () => {
+    await testDb.destroy();
   });
 
   // AC-1 (R-A) & AC-6: Route handler returns 200 with text/calendar, CRLF, and anti-cache headers

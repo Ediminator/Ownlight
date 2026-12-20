@@ -1,9 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
+import { E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
+import { isVisibleWithin, waitForDialogReady } from '../helpers/e2e-visibility';
 import {
   E2E_LEAD_NEW_ID,
   E2E_LEAD_CONTACTED_ID,
@@ -13,49 +11,7 @@ import {
   E2E_LEAD_XSS_ID,
 } from '../helpers/e2e-leads-helper';
 
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-const RUN_DIR_PARAM = process.env.RUN_DIR ?? 'iter-01';
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0031/${RUN_DIR_PARAM}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  // Check if initial setup is available
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  // If already set up, check if sign-in is needed
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
-
 test.describe('TASK-0031: Lead Inbox and Management UI E2E Tests', () => {
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
-
-  test.beforeEach(async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-  });
-
   test('AC-1: /en/leads lists leads and app nav displays unread pill badge with new leads count', async ({
     page,
   }) => {
@@ -75,12 +31,6 @@ test.describe('TASK-0031: Lead Inbox and Management UI E2E Tests', () => {
     const rows = page.locator('tbody tr[data-testid^="lead-row-"]');
     await expect(page.locator(`[data-testid="lead-row-${E2E_LEAD_NEW_ID}"]`)).toBeVisible();
     expect(await rows.count()).toBeGreaterThanOrEqual(6);
-
-    // Capture desktop light screenshot
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'leads-inbox-desktop-light.png'),
-      fullPage: true,
-    });
   });
 
   test('AC-2: filter tabs filter list by status (All, New, Contacted, Converted, Archived, Spam)', async ({
@@ -277,12 +227,7 @@ test.describe('TASK-0031: Lead Inbox and Management UI E2E Tests', () => {
         );
         expect(hasHorizontalScroll).toBe(false);
 
-        await page.screenshot({
-          path: path.join(UX_RUN_DIR, `leads-inbox-${vp.name}-${theme}.png`),
-          fullPage: true,
-        });
-
-        // 2. Detail page (desktop viewport only for detail view screenshots)
+        // 2. Detail page (desktop viewport only for detail view)
         if (vp.width === 1280) {
           await page.goto(`/en/leads/${E2E_LEAD_NEW_ID}`);
           await page.waitForLoadState('networkidle');
@@ -291,11 +236,6 @@ test.describe('TASK-0031: Lead Inbox and Management UI E2E Tests', () => {
             .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
             .analyze();
           expect(detailAxe.violations).toEqual([]);
-
-          await page.screenshot({
-            path: path.join(UX_RUN_DIR, `lead-detail-${vp.name}-${theme}.png`),
-            fullPage: true,
-          });
         }
       }
     }
@@ -310,8 +250,8 @@ test.describe('TASK-0031: Lead Inbox and Management UI E2E Tests', () => {
     if (await firstCheckbox.isVisible()) {
       await firstCheckbox.check();
       await page.click('[data-testid="bulk-delete-btn"]');
-      await page.waitForSelector('[data-testid="delete-selected-modal"]', { state: 'visible' });
-      await page.waitForTimeout(300);
+      const deleteModal = page.locator('[data-testid="delete-selected-modal"]');
+      await waitForDialogReady(deleteModal);
 
       const modalAxe = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])

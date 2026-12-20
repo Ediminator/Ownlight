@@ -1,41 +1,5 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-const RUN_DIR_PARAM = process.env.RUN_DIR ?? 'iter-01';
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0025/${RUN_DIR_PARAM}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
 
 async function createFormViaUI(
   page: import('@playwright/test').Page,
@@ -54,14 +18,6 @@ async function createFormViaUI(
 }
 
 test.describe('TASK-0025: Owner Settings UI for Inquiry Forms', () => {
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
-
-  test.beforeEach(async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-  });
-
   test('AC-1: creates a new form through /en/settings/inquiry-forms/new, lands on edit page of new draft form, and list shows it', async ({
     page,
   }) => {
@@ -383,73 +339,5 @@ test.describe('TASK-0025: Owner Settings UI for Inquiry Forms', () => {
 
     // Form is archived
     await expect(page.locator('[data-testid="status-badge-archived"]')).toBeVisible();
-  });
-
-  test('AC-9 / UX: capture responsive screenshots at 320px, 768px, and 1280px for UX reviewers', async ({
-    page,
-  }) => {
-    const formId = await createFormViaUI(page, `UX Preview Form ${String(Date.now())}`);
-
-    const breakpoints = [
-      { name: '320px', width: 320, height: 640 },
-      { name: '768px', width: 768, height: 1024 },
-      { name: '1280px', width: 1280, height: 800 },
-    ];
-
-    for (const bp of breakpoints) {
-      await page.setViewportSize({ width: bp.width, height: bp.height });
-
-      // 1. List page
-      await page.goto('/en/settings/inquiry-forms');
-      await page.screenshot({
-        path: path.join(UX_RUN_DIR, `inquiry-forms-list-${bp.name}.png`),
-        fullPage: true,
-      });
-
-      // 2. New form page
-      await page.goto('/en/settings/inquiry-forms/new');
-      await page.screenshot({
-        path: path.join(UX_RUN_DIR, `inquiry-forms-new-${bp.name}.png`),
-        fullPage: true,
-      });
-
-      // 3. Edit form page
-      await page.goto(`/en/settings/inquiry-forms/${formId}`);
-      await page.screenshot({
-        path: path.join(UX_RUN_DIR, `inquiry-forms-edit-${bp.name}.png`),
-        fullPage: true,
-      });
-
-      // 4. Archive dialog
-      const archiveBtn = page.locator('[data-testid="archive-form-button"]');
-      if (await archiveBtn.isVisible()) {
-        await archiveBtn.click();
-        await expect(page.locator('[data-testid="archive-dialog"]')).toBeVisible();
-        await page.screenshot({
-          path: path.join(UX_RUN_DIR, `inquiry-forms-archive-dialog-${bp.name}.png`),
-        });
-        await page.click('[data-testid="cancel-archive-button"]');
-        await expect(page.locator('[data-testid="archive-dialog"]')).not.toBeVisible();
-      }
-    }
-
-    // Capture German edit page at 1280px
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/de/settings/inquiry-forms/${formId}`);
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'inquiry-forms-edit-de-1280px.png'),
-      fullPage: true,
-    });
-
-    // Verify all screenshots exist
-    for (const bp of breakpoints) {
-      expect(fs.existsSync(path.join(UX_RUN_DIR, `inquiry-forms-list-${bp.name}.png`))).toBe(true);
-      expect(fs.existsSync(path.join(UX_RUN_DIR, `inquiry-forms-new-${bp.name}.png`))).toBe(true);
-      expect(fs.existsSync(path.join(UX_RUN_DIR, `inquiry-forms-edit-${bp.name}.png`))).toBe(true);
-      expect(
-        fs.existsSync(path.join(UX_RUN_DIR, `inquiry-forms-archive-dialog-${bp.name}.png`)),
-      ).toBe(true);
-    }
-    expect(fs.existsSync(path.join(UX_RUN_DIR, 'inquiry-forms-edit-de-1280px.png'))).toBe(true);
   });
 });

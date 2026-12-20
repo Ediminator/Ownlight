@@ -1,58 +1,12 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  '../../../../control/ownlight/runs/TASK-0013/iter-01/ux',
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-
-  const postponeBtn = page.locator('[data-testid="postpone-mfa-btn"]');
-  if (await isVisibleWithin(postponeBtn, 1000)) {
-    await postponeBtn.click();
-    await page.waitForLoadState('networkidle');
-  }
-}
+import { waitForDialogReady } from '../helpers/e2e-visibility';
 
 async function createTestClient(
   page: import('@playwright/test').Page,
   name: string,
 ): Promise<string> {
   await page.goto('/en/clients/new');
-  const postponeBtn = page.locator('[data-testid="postpone-mfa-btn"]');
-  if (await isVisibleWithin(postponeBtn, 1000)) {
-    await postponeBtn.click();
-    await page.waitForLoadState('networkidle');
-    await page.goto('/en/clients/new');
-  }
   await page.fill('[data-testid="display-name-input"]', name);
   await page.fill('[data-testid="given-name-input"]', 'Test');
   await page.fill('[data-testid="family-name-input"]', 'Client');
@@ -67,10 +21,6 @@ async function createTestClient(
 }
 
 test.describe('TASK-0013: Relationship History Timeline and Notes UI E2E', () => {
-  test.beforeEach(async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-  });
-
   test('AC-1 & AC-5 & AC-6: Note lifecycle and timeline event rendering', async ({ page }) => {
     const clientId = await createTestClient(page, 'Note Lifecycle Studio');
     await page.goto(`/en/clients/${clientId}`);
@@ -225,7 +175,10 @@ test.describe('TASK-0013: Relationship History Timeline and Notes UI E2E', () =>
       const bg = window.getComputedStyle(document.body).backgroundColor;
       return bg === 'rgb(9, 9, 11)' || bg === '#09090b';
     });
-    await page.waitForTimeout(200);
+    await page.waitForFunction(() => {
+      if (typeof document.body.getAnimations !== 'function') return true;
+      return document.body.getAnimations({ subtree: true }).every((a) => a.playState !== 'running');
+    });
 
     const darkAxe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -247,14 +200,16 @@ test.describe('TASK-0013: Relationship History Timeline and Notes UI E2E', () =>
       const bg = window.getComputedStyle(document.body).backgroundColor;
       return bg !== 'rgb(9, 9, 11)' && bg !== '#09090b';
     });
-    await page.waitForTimeout(200);
+    await page.waitForFunction(() => {
+      if (typeof document.body.getAnimations !== 'function') return true;
+      return document.body.getAnimations({ subtree: true }).every((a) => a.playState !== 'running');
+    });
 
     // 4. Run Axe on open edit note dialog (light mode)
     const editBtn = page.locator('[data-testid^="edit-note-btn-"]').first();
     await editBtn.click();
     const editDialog = page.locator('[data-testid="edit-note-dialog"]');
-    await expect(editDialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(editDialog);
 
     const editDialogAxe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -263,14 +218,12 @@ test.describe('TASK-0013: Relationship History Timeline and Notes UI E2E', () =>
 
     await page.click('[data-testid="edit-note-cancel-btn"]');
     await expect(editDialog).not.toBeVisible();
-    await page.waitForTimeout(300);
 
     // 5. Run Axe on open confirm delete dialog (I1-U01 regression test: destructive button contrast >= 4.5:1)
     const deleteBtn = page.locator('[data-testid^="delete-note-btn-"]').first();
     await deleteBtn.click();
     const confirmDialog = page.locator('[data-testid="confirm-dialog"]');
-    await expect(confirmDialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(confirmDialog);
 
     const deleteDialogAxe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -406,11 +359,7 @@ test.describe('TASK-0013: Relationship History Timeline and Notes UI E2E', () =>
     expect(isNewItemFocused).toBe(true);
   });
 
-  test('AC-14: 320px viewport responsiveness, touch targets, and UX screenshots', async ({
-    page,
-  }) => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-
+  test('AC-14: 320px viewport responsiveness and touch targets', async ({ page }) => {
     const clientId = await createTestClient(page, 'Mobile Responsive Client');
 
     // Add a note so all elements are rendered
@@ -439,24 +388,6 @@ test.describe('TASK-0013: Relationship History Timeline and Notes UI E2E', () =>
     if (submitBtnBox) {
       expect(submitBtnBox.width).toBeGreaterThanOrEqual(24);
       expect(submitBtnBox.height).toBeGreaterThanOrEqual(24);
-    }
-
-    // Capture screenshots at 320px, 768px, 1280px for UX reviewers
-    const breakpoints = [
-      { name: '320px', width: 320, height: 640 },
-      { name: '768px', width: 768, height: 1024 },
-      { name: '1280px', width: 1280, height: 800 },
-    ];
-
-    for (const bp of breakpoints) {
-      await page.setViewportSize({ width: bp.width, height: bp.height });
-      await page.goto(`/en/clients/${clientId}`);
-      await page.screenshot({
-        path: path.join(UX_RUN_DIR, `timeline-${bp.name}.png`),
-        fullPage: true,
-      });
-
-      expect(fs.existsSync(path.join(UX_RUN_DIR, `timeline-${bp.name}.png`))).toBe(true);
     }
   });
 });

@@ -1,8 +1,5 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
 import { isVisibleWithin, waitForDialogReady } from '../helpers/e2e-visibility';
 import { E2E_PROJECT_BOOKED_ID, E2E_PROJECT_INQUIRY_1_ID } from '../helpers/e2e-projects-helper';
 import { E2E_PACKAGE_WEDDING_ID, E2E_CATALOGUE_ITEM_1_ID } from '../helpers/e2e-proposals-helper';
@@ -12,137 +9,93 @@ import {
   E2E_COUNTERSIGN_CONTRACT_ID,
 } from '../helpers/e2e-contracts-helper';
 
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-function getLatestRunDir(): string {
-  if (process.env.RUN_DIR) return process.env.RUN_DIR;
-  const runsRoot = path.resolve(import.meta.dirname, '../../../../control/ownlight/runs/TASK-0069');
-  if (fs.existsSync(runsRoot)) {
-    const entries = fs
-      .readdirSync(runsRoot)
-      .filter((d) => d.startsWith('iter-'))
-      .sort();
-    const last = entries[entries.length - 1];
-    if (last) {
-      return last;
-    }
-  }
-  return 'iter-01';
-}
-
-const RUN_DIR_PARAM = getLatestRunDir();
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0069/${RUN_DIR_PARAM}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
-
 test.describe.serial('TASK-0069: Contract Composer Project Workspace UI E2E', () => {
   let createdProjectId = '';
   let savedDraftContractId = '';
 
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(90000);
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
 
-    const page = await browser.newPage();
-    await ensureOwnerBootstrappedAndSignedIn(page);
+    const ownerContext = await browser.newContext({ storageState: '.auth/owner.json' });
+    const page = await ownerContext.newPage();
 
-    // Create an isolated project via UI
-    await page.goto('/en/projects?view=list');
-    const newProjectBtn = page.locator('[data-testid="new-project-btn"]').first();
-    await expect(newProjectBtn).toBeVisible({ timeout: 10000 });
-    await newProjectBtn.click();
+    try {
+      // Create an isolated project via UI
+      await page.goto('/en/projects?view=list');
+      const newProjectBtn = page.locator('[data-testid="new-project-btn"]').first();
+      await expect(newProjectBtn).toBeVisible({ timeout: 10000 });
+      await newProjectBtn.click();
 
-    await expect(page.locator('[data-testid="new-project-dialog"]')).toBeVisible();
-    await page
-      .locator('[data-testid="new-project-title-input"]')
-      .fill('Contract Composer E2E Wedding');
-    await page.locator('[data-testid="new-project-type-select"]').selectOption('wedding');
-    await page.locator('[data-testid="new-project-price-input"]').fill('2800.00');
-    await page.locator('[data-testid="new-project-submit-btn"]').click();
+      await waitForDialogReady(page.locator('[data-testid="new-project-dialog"]'));
+      await page
+        .locator('[data-testid="new-project-title-input"]')
+        .fill('Contract Composer E2E Wedding');
+      await page.locator('[data-testid="new-project-type-select"]').selectOption('wedding');
+      await page.locator('[data-testid="new-project-price-input"]').fill('2800.00');
+      await page.locator('[data-testid="new-project-submit-btn"]').click();
 
-    await expect(page).toHaveURL(/\/en\/projects\/[0-9a-f-]{36}/, { timeout: 10000 });
-    createdProjectId = page.url().split('/').pop()?.split('?')[0] ?? '';
-    expect(createdProjectId).not.toBe('');
+      await expect(page).toHaveURL(/\/en\/projects\/[0-9a-f-]{36}/, { timeout: 10000 });
+      createdProjectId = page.url().split('/').pop()?.split('?')[0] ?? '';
+      expect(createdProjectId).not.toBe('');
 
-    // Compose, send, and accept a proposal so Proposal-to-Contract bridge has real accepted data
-    await page.goto(`/en/projects/${createdProjectId}/proposals/new`);
-    await expect(page.locator('[data-testid="proposal-builder-view"]')).toBeVisible({
-      timeout: 10000,
-    });
-    await page.locator('[data-testid="package-select"]').selectOption(E2E_PACKAGE_WEDDING_ID);
-    await page
-      .locator('[data-testid="catalogue-addon-select"]')
-      .selectOption(E2E_CATALOGUE_ITEM_1_ID);
-    await page.locator('[data-testid="add-catalogue-addon-btn"]').click();
+      // Compose, send, and accept a proposal so Proposal-to-Contract bridge has real accepted data
+      await page.goto(`/en/projects/${createdProjectId}/proposals/new`);
+      await expect(page.locator('[data-testid="proposal-builder-view"]')).toBeVisible({
+        timeout: 10000,
+      });
+      await page.locator('[data-testid="package-select"]').selectOption(E2E_PACKAGE_WEDDING_ID);
+      await page
+        .locator('[data-testid="catalogue-addon-select"]')
+        .selectOption(E2E_CATALOGUE_ITEM_1_ID);
+      await page.locator('[data-testid="add-catalogue-addon-btn"]').click();
 
-    await page.locator('[data-testid="save-draft-btn"]').click();
-    await expect(page).toHaveURL(
-      new RegExp(`.*/projects/${createdProjectId}/proposals/[0-9a-f-]{36}`),
-      { timeout: 10000 },
-    );
+      await page.locator('[data-testid="save-draft-btn"]').click();
+      await expect(page).toHaveURL(
+        new RegExp(`.*/projects/${createdProjectId}/proposals/[0-9a-f-]{36}`),
+        { timeout: 10000 },
+      );
 
-    await page.locator('[data-testid="open-send-proposal-btn"]').click();
-    const sendProposalModal = page.locator('[data-testid="send-proposal-modal"]');
-    await waitForDialogReady(sendProposalModal);
-    await page.locator('[data-testid="send-recipient-email-input"]').fill('client@example.com');
-    await page.locator('[data-testid="submit-send-proposal-btn"]').click();
+      await page.locator('[data-testid="open-send-proposal-btn"]').click();
+      const sendProposalModal = page.locator('[data-testid="send-proposal-modal"]');
+      await waitForDialogReady(sendProposalModal);
+      await page.locator('[data-testid="send-recipient-email-input"]').fill('client@example.com');
+      await page.locator('[data-testid="submit-send-proposal-btn"]').click();
 
-    const tokenUrl = await page.locator('[data-testid="proposal-token-url"]').inputValue();
-    expect(tokenUrl).toContain('/p/');
-    await page.locator('[data-testid="done-send-modal-btn"]').click();
+      const tokenUrl = await page.locator('[data-testid="proposal-token-url"]').inputValue();
+      expect(tokenUrl).toContain('/p/');
+      await page.locator('[data-testid="done-send-modal-btn"]').click();
 
-    // Accept the proposal as the client in a fresh unauthenticated context
-    const clientCtx = await browser.newContext();
-    const clientPage = await clientCtx.newPage();
-    await clientPage.goto(tokenUrl);
-    await expect(clientPage.locator('[data-testid="public-proposal-view"]')).toBeVisible({
-      timeout: 10000,
-    });
-    await clientPage.locator('[data-testid="accept-proposal-btn"]').click();
-    const acceptModal = clientPage.locator('[data-testid="accept-proposal-dialog"]');
-    await waitForDialogReady(acceptModal);
-    await clientPage.locator('[data-testid="accepted-name-input"]').fill('Emma Watson');
-    await clientPage.locator('[data-testid="accepted-email-input"]').fill('emma@example.com');
-    await clientPage.locator('[data-testid="agreement-checkbox"]').check();
-    await clientPage.locator('[data-testid="confirm-accept-btn"]').click();
-    await expect(clientPage.locator('[data-testid="proposal-accepted-banner"]')).toBeVisible({
-      timeout: 10000,
-    });
-
-    await clientCtx.close();
-    await page.close();
+      // Accept the proposal as the client in a fresh unauthenticated context
+      const clientCtx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+      try {
+        const clientPage = await clientCtx.newPage();
+        await clientPage.goto(tokenUrl);
+        await expect(clientPage.locator('[data-testid="public-proposal-view"]')).toBeVisible({
+          timeout: 10000,
+        });
+        await clientPage.locator('[data-testid="accept-proposal-btn"]').click();
+        const acceptModal = clientPage.locator('[data-testid="accept-proposal-dialog"]');
+        await waitForDialogReady(acceptModal);
+        await clientPage.locator('[data-testid="accepted-name-input"]').fill('Emma Watson');
+        await clientPage.locator('[data-testid="accepted-email-input"]').fill('emma@example.com');
+        await clientPage.locator('[data-testid="agreement-checkbox"]').check();
+        await clientPage.locator('[data-testid="confirm-accept-btn"]').click();
+        await expect(clientPage.locator('[data-testid="proposal-accepted-banner"]')).toBeVisible({
+          timeout: 10000,
+        });
+      } finally {
+        await clientCtx.close();
+      }
+    } finally {
+      await ownerContext.close();
+    }
   });
 
   test.afterAll(async ({ browser }) => {
     if (!createdProjectId) return;
-    const page = await browser.newPage();
+    const ownerContext = await browser.newContext({ storageState: '.auth/owner.json' });
+    const page = await ownerContext.newPage();
     try {
-      await ensureOwnerBootstrappedAndSignedIn(page);
       await page.goto('/en/projects?view=list');
       page.once('dialog', (dialog) => void dialog.accept());
       const trigger = page.locator(`[data-testid="project-actions-trigger-${createdProjectId}"]`);
@@ -156,18 +109,14 @@ test.describe.serial('TASK-0069: Contract Composer Project Workspace UI E2E', ()
         ).not.toBeVisible();
       }
     } finally {
-      await page.close();
+      await ownerContext.close();
     }
-  });
-
-  test.beforeEach(async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
   });
 
   test('AC-7: Unauthenticated visitor to contract composer is redirected to sign-in', async ({
     browser,
   }) => {
-    const unauthContext = await browser.newContext();
+    const unauthContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const unauthPage = await unauthContext.newPage();
 
     await unauthPage.goto(`/en/projects/${E2E_PROJECT_INQUIRY_1_ID}/contracts/new`);
@@ -339,21 +288,13 @@ test.describe.serial('TASK-0069: Contract Composer Project Workspace UI E2E', ()
       .analyze();
     expect(axeDesktopLight.violations).toEqual([]);
 
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'contract-composer-1280px-light.png'),
-    });
-
     // 2. Desktop Dark (1280x800)
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(200);
+    await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
     const axeDesktopDark = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(axeDesktopDark.violations).toEqual([]);
-
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'contract-composer-1280px-dark.png'),
-    });
 
     // 3. Client Preview Modal Axe Scan
     await page.emulateMedia({ colorScheme: 'light' });
@@ -378,12 +319,8 @@ test.describe.serial('TASK-0069: Contract Composer Project Workspace UI E2E', ()
       .analyze();
     expect(axeSendLight.violations).toEqual([]);
 
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'send-contract-modal-1280px-light.png'),
-    });
-
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(200);
+    await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
     const axeSendDark = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
@@ -449,10 +386,6 @@ test.describe.serial('TASK-0069: Contract Composer Project Workspace UI E2E', ()
         .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
         .analyze();
       expect(axeMobile.violations).toEqual([]);
-
-      await page.screenshot({
-        path: path.join(UX_RUN_DIR, `contract-composer-375px-${loc}.png`),
-      });
     }
 
     // I2-U01 regression at 1440x900 in German: overridden fields do not clip Reset button or textarea border
@@ -484,10 +417,6 @@ test.describe.serial('TASK-0069: Contract Composer Project Workspace UI E2E', ()
         desktopContainerBox.x + desktopContainerBox.width + 1,
       );
     }
-
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'contract-composer-1440px-de.png'),
-    });
   });
 
   test('AC-5: SendContractModal confirms expiration, dispatches contract, and redirects to project with success notification', async ({
@@ -497,9 +426,11 @@ test.describe.serial('TASK-0069: Contract Composer Project Workspace UI E2E', ()
     expect(savedDraftContractId).not.toBe('');
 
     // Verify in non-Europe/Berlin timezone (America/New_York)
-    const context = await browser.newContext({ timezoneId: 'America/New_York' });
+    const context = await browser.newContext({
+      storageState: '.auth/owner.json',
+      timezoneId: 'America/New_York',
+    });
     const page = await context.newPage();
-    await ensureOwnerBootstrappedAndSignedIn(page);
 
     await page.goto(`/en/projects/${createdProjectId}/contracts/${savedDraftContractId}`);
     await expect(page.locator('[data-testid="contract-composer"]')).toBeVisible();
@@ -581,12 +512,8 @@ test.describe.serial('TASK-0069: Contract Composer Project Workspace UI E2E', ()
       .analyze();
     expect(axeLight.violations).toEqual([]);
 
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'studio-countersign-modal-1280px-light.png'),
-    });
-
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(200);
+    await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
     const axeDark = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();

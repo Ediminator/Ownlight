@@ -1,70 +1,12 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin, waitForDialogReady } from '../helpers/e2e-visibility';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-function getLatestRunDir(): string {
-  if (process.env.RUN_DIR) return process.env.RUN_DIR;
-  const runsRoot = path.resolve(import.meta.dirname, '../../../../control/ownlight/runs/TASK-0082');
-  if (fs.existsSync(runsRoot)) {
-    const entries = fs
-      .readdirSync(runsRoot)
-      .filter((d) => d.startsWith('iter-'))
-      .sort();
-    const last = entries[entries.length - 1];
-    if (last) {
-      return last;
-    }
-  }
-  return 'iter-01';
-}
-
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0082/${getLatestRunDir()}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: Page): Promise<void> {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
+import { waitForDialogReady } from '../helpers/e2e-visibility';
 
 test.describe('TASK-0082: Studio Settings Questionnaire Templates UI E2E', () => {
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
-
-  test.beforeEach(async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-  });
-
   test('AC-5: unauthenticated request to /en/settings/questionnaires redirects to sign-in', async ({
     browser,
   }) => {
-    const unauthContext = await browser.newContext();
+    const unauthContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const unauthPage = await unauthContext.newPage();
 
     await unauthPage.goto('/en/settings/questionnaires');
@@ -358,20 +300,14 @@ test.describe('TASK-0082: Studio Settings Questionnaire Templates UI E2E', () =>
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(listAxeLight.violations).toEqual([]);
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'questionnaires-list-1280px-light.png'),
-    });
 
     // 2. Desktop Dark scan
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(200);
+    await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
     const listAxeDark = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(listAxeDark.violations).toEqual([]);
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'questionnaires-list-1280px-dark.png'),
-    });
 
     // 3. Builder Dialog Light & Dark scan
     await page.emulateMedia({ colorScheme: 'light' });
@@ -382,12 +318,9 @@ test.describe('TASK-0082: Studio Settings Questionnaire Templates UI E2E', () =>
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(builderAxeLight.violations).toEqual([]);
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'questionnaires-builder-1280px-light.png'),
-    });
 
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(200);
+    await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
     const builderAxeDark = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
@@ -405,12 +338,9 @@ test.describe('TASK-0082: Studio Settings Questionnaire Templates UI E2E', () =>
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(previewAxeLight.violations).toEqual([]);
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'questionnaires-preview-1280px-light.png'),
-    });
 
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(200);
+    await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
     const previewAxeDark = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
@@ -431,9 +361,6 @@ test.describe('TASK-0082: Studio Settings Questionnaire Templates UI E2E', () =>
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(mobileAxeLight.violations).toEqual([]);
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'questionnaires-list-375px-light.png'),
-    });
   });
 
   test('I1-U01, I1-U02, I1-U03, I1-U04: Tablet 768px & Mobile 375px dialogs have zero clipping, zero title/close overlap, and >=24px checkbox targets in EN & DE', async ({
@@ -530,12 +457,6 @@ test.describe('TASK-0082: Studio Settings Questionnaire Templates UI E2E', () =>
       );
       expect(builderMobileMetrics.overlapsClose).toBe(false);
       expect(builderMobileMetrics.checkboxLabelHeight).toBeGreaterThanOrEqual(24);
-
-      if (locale === 'de') {
-        await page.screenshot({
-          path: path.join(UX_RUN_DIR, 'questionnaires-builder-375px-de.png'),
-        });
-      }
 
       await page.locator('[data-testid="builder-cancel-btn"]').click();
       await expect(builderDialog).not.toBeVisible();

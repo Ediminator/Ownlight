@@ -1,9 +1,6 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin, waitForDialogReady } from '../helpers/e2e-visibility';
+import { waitForDialogReady } from '../helpers/e2e-visibility';
 import {
   E2E_PUBLIC_SIGN_PRESIGNED_TOKEN,
   E2E_PUBLIC_SIGN_DE_TOKEN,
@@ -12,60 +9,13 @@ import {
   E2E_PUBLIC_SIGN_EXPLICIT_TOKEN,
 } from '../helpers/e2e-contracts-helper';
 
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-function getLatestRunDir(): string {
-  if (process.env.RUN_DIR) return process.env.RUN_DIR;
-  const runsRoot = path.resolve(import.meta.dirname, '../../../../control/ownlight/runs/TASK-0070');
-  if (fs.existsSync(runsRoot)) {
-    const entries = fs
-      .readdirSync(runsRoot)
-      .filter((d) => d.startsWith('iter-'))
-      .sort();
-    const last = entries[entries.length - 1];
-    if (last) {
-      return last;
-    }
-  }
-  return 'iter-01';
-}
-
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0070/${getLatestRunDir()}/ux`,
-);
-
-async function ensureOwnerSignedIn(page: Page) {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
-
 async function setStudioCountersignatureMode(
   browser: import('@playwright/test').Browser,
   mode: 'pre_signed' | 'explicit',
 ) {
-  const page = await browser.newPage();
+  const ownerContext = await browser.newContext({ storageState: '.auth/owner.json' });
+  const page = await ownerContext.newPage();
   try {
-    await ensureOwnerSignedIn(page);
     await page.goto('/en/settings/contracts');
     await expect(page.locator('[data-testid="contracts-settings-view"]')).toBeVisible();
     await page.locator('[data-testid="tab-signing"]').click();
@@ -77,14 +27,13 @@ async function setStudioCountersignatureMode(
       timeout: 10000,
     });
   } finally {
-    await page.close();
+    await ownerContext.close();
   }
 }
 
 test.describe.serial('TASK-0070: Public Cookieless Client Signing Page E2E', () => {
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(90000);
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
     // Ensure deterministic pre_signed baseline regardless of prior spec order
     await setStudioCountersignatureMode(browser, 'pre_signed');
   });
@@ -100,7 +49,10 @@ test.describe.serial('TASK-0070: Public Cookieless Client Signing Page E2E', () 
     test.setTimeout(90000);
 
     // Non-Europe/Berlin timezone context with zero cookies
-    const context = await browser.newContext({ timezoneId: 'America/New_York' });
+    const context = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+      timezoneId: 'America/New_York',
+    });
     const page = await context.newPage();
 
     const response = await page.goto(`/c/${E2E_PUBLIC_SIGN_PRESIGNED_TOKEN}`);
@@ -199,7 +151,7 @@ test.describe.serial('TASK-0070: Public Cookieless Client Signing Page E2E', () 
     test.setTimeout(90000);
     await setStudioCountersignatureMode(browser, 'explicit');
 
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
 
     await page.goto(`/en/c/${E2E_PUBLIC_SIGN_EXPLICIT_TOKEN}`);
@@ -240,7 +192,7 @@ test.describe.serial('TASK-0070: Public Cookieless Client Signing Page E2E', () 
   test('AC-5: Expired, revoked, and non-existent tokens disable signing interface and display studio contact card', async ({
     browser,
   }) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
 
     // Expired
@@ -268,7 +220,7 @@ test.describe.serial('TASK-0070: Public Cookieless Client Signing Page E2E', () 
     browser,
   }) => {
     test.setTimeout(90000);
-    const context = await browser.newContext();
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
 
     // 1. Desktop 1280x800 Light & Dark in German
@@ -288,12 +240,8 @@ test.describe.serial('TASK-0070: Public Cookieless Client Signing Page E2E', () 
       .analyze();
     expect(axeDesktopLight.violations).toEqual([]);
 
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'public-contract-1280px-light-de.png'),
-    });
-
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(200);
+    await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
     const axeDesktopDark = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
@@ -390,12 +338,8 @@ test.describe.serial('TASK-0070: Public Cookieless Client Signing Page E2E', () 
       .analyze();
     expect(axeMobileModalLight.violations).toEqual([]);
 
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'signing-modal-375px-light-de.png'),
-    });
-
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(200);
+    await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
     const axeMobileModalDark = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();

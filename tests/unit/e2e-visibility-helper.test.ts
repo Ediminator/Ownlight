@@ -367,3 +367,101 @@ describe('waitForDialogReady helper and E2E dialog axe audit (TASK-0075)', () =>
     expect(clientsSpec).toContain('await expect(page).toHaveTitle(/Client profile · Ownlight/)');
   });
 });
+
+const DEFAULT_WAIT_FOR_TIMEOUT_ALLOWLIST: ReadonlySet<string> = new Set();
+
+function findWaitForTimeoutOffenders(
+  fileLabel: string,
+  content: string,
+  allowlist: ReadonlySet<string> = DEFAULT_WAIT_FOR_TIMEOUT_ALLOWLIST,
+): string[] {
+  if (allowlist.has(fileLabel)) {
+    return [];
+  }
+  const offenders: string[] = [];
+  const lines = content.split(/\r?\n/);
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const line = lines.at(idx) ?? '';
+    if (line.includes('waitForTimeout(')) {
+      offenders.push(`${fileLabel}:${String(idx + 1)}`);
+    }
+  }
+  return offenders;
+}
+
+function findRunArtifactOffenders(fileLabel: string, content: string): string[] {
+  const offenders: string[] = [];
+  const lines = content.split(/\r?\n/);
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const line = lines.at(idx) ?? '';
+    if (line.includes('control/ownlight/runs') || line.includes('UX_RUN_DIR')) {
+      offenders.push(`${fileLabel}:${String(idx + 1)}`);
+    }
+  }
+  return offenders;
+}
+
+function readE2eSpecEntries(
+  repoRoot: string,
+  relativeDirs: readonly string[],
+): { label: string; content: string }[] {
+  const entries: { label: string; content: string }[] = [];
+  for (const relDir of relativeDirs) {
+    const absDir = path.join(repoRoot, relDir);
+    const dirEntries = fs
+      .readdirSync(absDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.spec.ts'))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of dirEntries) {
+      const label = `${relDir}/${entry.name}`;
+      const content = fs.readFileSync(path.join(absDir, entry.name), 'utf8');
+      entries.push({ label, content });
+    }
+  }
+  return entries;
+}
+
+describe('TASK-0093: Static E2E waitForTimeout and run-artifact regression guard', () => {
+  it('AC-4: detects unallowlisted waitForTimeout( and run-artifact references with exact file:line offenders', () => {
+    const syntheticSpec = [
+      "import { test } from '@playwright/test';",
+      "const UX_RUN_DIR = '../../../../control/ownlight/runs/TASK-0093/iter-01/ux';",
+      "test('bad', async ({ page }) => {",
+      '  await page.waitForTimeout(300);',
+      '});',
+    ].join('\n');
+
+    expect(findWaitForTimeoutOffenders('tests/e2e/synthetic.spec.ts', syntheticSpec)).toEqual([
+      'tests/e2e/synthetic.spec.ts:4',
+    ]);
+    expect(
+      findWaitForTimeoutOffenders(
+        'tests/e2e/synthetic.spec.ts',
+        syntheticSpec,
+        new Set(['tests/e2e/synthetic.spec.ts']),
+      ),
+    ).toEqual([]);
+    expect(findRunArtifactOffenders('tests/e2e/synthetic.spec.ts', syntheticSpec)).toEqual([
+      'tests/e2e/synthetic.spec.ts:2',
+    ]);
+  });
+
+  it('AC-2 & AC-4: zero unallowlisted waitForTimeout( calls remain across tests/e2e/*.spec.ts and tests/e2e-mfa/*.spec.ts', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '../..');
+    const specs = readE2eSpecEntries(repoRoot, ['tests/e2e', 'tests/e2e-mfa']);
+    expect(specs.length).toBeGreaterThanOrEqual(39);
+
+    const offenders = specs.flatMap((spec) =>
+      findWaitForTimeoutOffenders(spec.label, spec.content),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it('AC-3 & AC-4: zero control/ownlight/runs or UX_RUN_DIR references remain across tests/e2e/*.spec.ts and tests/e2e-mfa/*.spec.ts', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '../..');
+    const specs = readE2eSpecEntries(repoRoot, ['tests/e2e', 'tests/e2e-mfa']);
+
+    const offenders = specs.flatMap((spec) => findRunArtifactOffenders(spec.label, spec.content));
+    expect(offenders).toEqual([]);
+  });
+});

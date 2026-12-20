@@ -1,71 +1,12 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-function getLatestRunDir(): string {
-  if (process.env.RUN_DIR) return process.env.RUN_DIR;
-  const runsRoot = path.resolve(import.meta.dirname, '../../../../control/ownlight/runs/TASK-0065');
-  if (fs.existsSync(runsRoot)) {
-    const entries = fs
-      .readdirSync(runsRoot)
-      .filter((d) => d.startsWith('iter-'))
-      .sort();
-    const last = entries[entries.length - 1];
-    if (last) {
-      return last;
-    }
-  }
-  return 'iter-01';
-}
-
-const RUN_DIR_PARAM = getLatestRunDir();
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0065/${RUN_DIR_PARAM}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
+import { waitForDialogReady } from '../helpers/e2e-visibility';
 
 test.describe('TASK-0065: Contract Templates & Studio Signing Settings E2E', () => {
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
-
-  test.beforeEach(async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-  });
-
   test('AC-7: Unauthenticated request to /en/settings/contracts redirects to sign-in', async ({
     browser,
   }) => {
-    const unauthContext = await browser.newContext();
+    const unauthContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const unauthPage = await unauthContext.newPage();
 
     await unauthPage.goto('/en/settings/contracts');
@@ -111,7 +52,7 @@ test.describe('TASK-0065: Contract Templates & Studio Signing Settings E2E', () 
     // Open template modal
     await page.locator('[data-testid="create-template-button"]').click();
     const modal = page.locator('[data-testid="contract-template-modal"]');
-    await expect(modal).toBeVisible();
+    await waitForDialogReady(modal);
 
     // Fill metadata fields
     const nameInput = page.locator('[data-testid="contract-template-name-input"]');
@@ -197,7 +138,7 @@ test.describe('TASK-0065: Contract Templates & Studio Signing Settings E2E', () 
     await duplicateBtn.click();
 
     const modal = page.locator('[data-testid="contract-template-modal"]');
-    await expect(modal).toBeVisible();
+    await waitForDialogReady(modal);
     await expect(page.locator('[data-testid="contract-template-name-input"]')).toHaveValue(
       'Full Day Wedding Agreement (Copy)',
     );
@@ -244,7 +185,7 @@ test.describe('TASK-0065: Contract Templates & Studio Signing Settings E2E', () 
     await archiveBtn.click();
 
     const archiveDialog = page.locator('[data-testid="contract-template-archive-dialog"]');
-    await expect(archiveDialog).toBeVisible();
+    await waitForDialogReady(archiveDialog);
     await page.locator('[data-testid="confirm-archive-btn"]').click();
     await expect(archiveDialog).not.toBeVisible();
 
@@ -372,41 +313,29 @@ test.describe('TASK-0065: Contract Templates & Studio Signing Settings E2E', () 
       .analyze();
     expect(templatesAxeLight.violations).toEqual([]);
 
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'contract-templates-1280px-light.png'),
-    });
-
     // 2. Templates Tab Dark mode (1280px)
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(200);
+    await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
 
     const templatesAxeDark = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(templatesAxeDark.violations).toEqual([]);
 
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'contract-templates-1280px-dark.png'),
-    });
-
     // 3. Open Modal Axe Scan (Light mode)
     await page.emulateMedia({ colorScheme: 'light' });
     await page.locator('[data-testid="create-template-button"]').click();
-    await page.waitForSelector('[data-testid="contract-template-modal"]', { state: 'visible' });
-    await page.waitForTimeout(300); // Allow Radix fade-in animation to complete
+    const templateModal = page.locator('[data-testid="contract-template-modal"]');
+    await waitForDialogReady(templateModal);
 
     const modalAxeLight = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(modalAxeLight.violations).toEqual([]);
 
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'contract-template-modal-1280px-light.png'),
-    });
-
     // Close modal
     await page.locator('[data-testid="template-modal-cancel-btn"]').click();
-    await expect(page.locator('[data-testid="contract-template-modal"]')).not.toBeVisible();
+    await expect(templateModal).not.toBeVisible();
 
     // 4. Signing Tab Axe Scan (Light mode)
     await page.locator('[data-testid="tab-signing"]').click();
@@ -417,10 +346,6 @@ test.describe('TASK-0065: Contract Templates & Studio Signing Settings E2E', () 
       .analyze();
     expect(signingAxeLight.violations).toEqual([]);
 
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'studio-signing-1280px-light.png'),
-    });
-
     // 5. 375px Mobile Viewport Reflow Scan
     await page.setViewportSize({ width: 375, height: 667 });
     await page.locator('[data-testid="tab-templates"]').click();
@@ -430,9 +355,5 @@ test.describe('TASK-0065: Contract Templates & Studio Signing Settings E2E', () 
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(mobileAxe.violations).toEqual([]);
-
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'contract-templates-375px-light.png'),
-    });
   });
 });

@@ -1,78 +1,22 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-function getLatestRunDir(): string {
-  if (process.env.RUN_DIR) return process.env.RUN_DIR;
-  const runsRoot = path.resolve(import.meta.dirname, '../../../../control/ownlight/runs/TASK-0045');
-  if (fs.existsSync(runsRoot)) {
-    const entries = fs
-      .readdirSync(runsRoot)
-      .filter((d) => d.startsWith('iter-'))
-      .sort();
-    const last = entries[entries.length - 1];
-    if (last) {
-      return last;
-    }
-  }
-  return 'iter-01';
-}
-
-const RUN_DIR_PARAM = getLatestRunDir();
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0045/${RUN_DIR_PARAM}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  // Check if initial setup is available
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  // If already set up, check if sign-in is needed
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
+import { waitForDialogReady } from '../helpers/e2e-visibility';
 
 test.describe('TASK-0045: Calendar Feed Settings & iCal Endpoint E2E Tests', () => {
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
-
   test.beforeEach(async ({ page }) => {
     try {
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     } catch {
       // Ignore if permissions API unsupported in browser context
     }
-    await ensureOwnerBootstrappedAndSignedIn(page);
   });
 
   test('AC-8: Unauthenticated request to /en/settings/calendar/feed redirects to sign-in', async ({
     browser,
   }) => {
-    const unauthContext = await browser.newContext();
+    const unauthContext = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+    });
     const unauthPage = await unauthContext.newPage();
 
     await unauthPage.goto('/en/settings/calendar/feed');
@@ -164,6 +108,7 @@ test.describe('TASK-0045: Calendar Feed Settings & iCal Endpoint E2E Tests', () 
 
   test('AC-1, AC-4, AC-5 & AC-6: Revoke & regenerate generates new URL, invalidates old token, and provides valid iCal feed', async ({
     page,
+    browser,
   }) => {
     await page.goto('/en/settings/calendar/feed');
     await expect(page.locator('[data-testid="calendar-feed-settings-page"]')).toBeVisible();
@@ -181,46 +126,53 @@ test.describe('TASK-0045: Calendar Feed Settings & iCal Endpoint E2E Tests', () 
       currentUrl = await urlInput.inputValue();
     }
 
-    // 1. AC-1 & AC-6: Verify current active feed URL responds with 200 and strict headers
-    const feedResponse = await page.request.get(currentUrl);
-    expect(feedResponse.status()).toBe(200);
-    const contentType = feedResponse.headers()['content-type'] ?? '';
-    expect(contentType).toContain('text/calendar');
-    expect(contentType).toContain('charset=utf-8');
+    const unauthFeedContext = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+    });
+    try {
+      // 1. AC-1 & AC-6: Verify current active feed URL responds with 200 and strict headers without owner cookies
+      const feedResponse = await unauthFeedContext.request.get(currentUrl);
+      expect(feedResponse.status()).toBe(200);
+      const contentType = feedResponse.headers()['content-type'] ?? '';
+      expect(contentType).toContain('text/calendar');
+      expect(contentType).toContain('charset=utf-8');
 
-    const cacheControl = feedResponse.headers()['cache-control'] ?? '';
-    expect(cacheControl).toContain('no-store');
-    expect(cacheControl).toContain('no-cache');
-    expect(cacheControl).toContain('must-revalidate');
+      const cacheControl = feedResponse.headers()['cache-control'] ?? '';
+      expect(cacheControl).toContain('no-store');
+      expect(cacheControl).toContain('no-cache');
+      expect(cacheControl).toContain('must-revalidate');
 
-    const bodyText = await feedResponse.text();
-    expect(bodyText).toContain('BEGIN:VCALENDAR');
-    expect(bodyText).toContain('END:VCALENDAR');
-    expect(bodyText).toContain('\r\n');
+      const bodyText = await feedResponse.text();
+      expect(bodyText).toContain('BEGIN:VCALENDAR');
+      expect(bodyText).toContain('END:VCALENDAR');
+      expect(bodyText).toContain('\r\n');
 
-    // 2. AC-4: Revoke feed token via confirmation dialog
-    await page.locator('[data-testid="revoke-feed-button"]').click();
-    const dialog = page.locator('[data-testid="revoke-confirmation-dialog"]');
-    await expect(dialog).toBeVisible();
+      // 2. AC-4: Revoke feed token via confirmation dialog
+      await page.locator('[data-testid="revoke-feed-button"]').click();
+      const dialog = page.locator('[data-testid="revoke-confirmation-dialog"]');
+      await expect(dialog).toBeVisible();
 
-    await page.locator('[data-testid="confirm-revoke-button"]').click();
-    await expect(dialog).not.toBeVisible();
+      await page.locator('[data-testid="confirm-revoke-button"]').click();
+      await expect(dialog).not.toBeVisible();
 
-    // 3. Verify new URL is displayed and differs from old
-    await expect(urlInput).not.toHaveValue(currentUrl);
-    const newUrl = await urlInput.inputValue();
-    expect(newUrl).not.toEqual(currentUrl);
-    expect(newUrl).not.toContain('••••');
+      // 3. Verify new URL is displayed and differs from old
+      await expect(urlInput).not.toHaveValue(currentUrl);
+      const newUrl = await urlInput.inputValue();
+      expect(newUrl).not.toEqual(currentUrl);
+      expect(newUrl).not.toContain('••••');
 
-    // 4. AC-4: Request with old feed URL immediately returns 404
-    const oldFeedResponse = await page.request.get(currentUrl);
-    expect(oldFeedResponse.status()).toBe(404);
+      // 4. AC-4: Request with old feed URL immediately returns 404
+      const oldFeedResponse = await unauthFeedContext.request.get(currentUrl);
+      expect(oldFeedResponse.status()).toBe(404);
 
-    // 5. New feed URL immediately works and returns 200
-    const newFeedResponse = await page.request.get(newUrl);
-    expect(newFeedResponse.status()).toBe(200);
-    const newFeedBody = await newFeedResponse.text();
-    expect(newFeedBody).toContain('BEGIN:VCALENDAR');
+      // 5. New feed URL immediately works and returns 200
+      const newFeedResponse = await unauthFeedContext.request.get(newUrl);
+      expect(newFeedResponse.status()).toBe(200);
+      const newFeedBody = await newFeedResponse.text();
+      expect(newFeedBody).toContain('BEGIN:VCALENDAR');
+    } finally {
+      await unauthFeedContext.close();
+    }
   });
 
   test('I1-U01 regression: Focus is restored to revoke-feed-button upon dismissing the revocation dialog', async ({
@@ -323,31 +275,15 @@ test.describe('TASK-0045: Calendar Feed Settings & iCal Endpoint E2E Tests', () 
           .analyze();
         expect(axeResults.violations).toEqual([]);
 
-        // UX Screenshot
-        await page.screenshot({
-          path: path.join(UX_RUN_DIR, `feed-settings-${vp.name}-${theme}.png`),
-          fullPage: true,
-        });
-
         // 2. Open Revoke Modal and scan accessibility
         await page.locator('[data-testid="revoke-feed-button"]').click();
         const dialog = page.locator('[data-testid="revoke-confirmation-dialog"]');
-        await expect(dialog).toBeVisible();
-
-        // Wait 300ms for Radix modal fade-in CSS animation to settle (prevents false-positive contrast issues on CI)
-        await page.waitForTimeout(300);
+        await waitForDialogReady(dialog);
 
         const modalAxeResults = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
           .analyze();
         expect(modalAxeResults.violations).toEqual([]);
-
-        if (vp.name === '1280px') {
-          await page.screenshot({
-            path: path.join(UX_RUN_DIR, `feed-revoke-dialog-${vp.name}-${theme}.png`),
-            fullPage: false,
-          });
-        }
 
         // Close modal
         await page.locator('button:has-text("Cancel")').click();

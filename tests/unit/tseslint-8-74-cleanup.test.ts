@@ -28,9 +28,6 @@ const AFFECTED_REACT_FILES = [
 
 const AFFECTED_E2E_SPECS = [
   'tests/e2e/auth.setup.ts',
-  'tests/e2e/availability-settings.spec.ts',
-  'tests/e2e/caldav-settings.spec.ts',
-  'tests/e2e/calendar-feed-settings.spec.ts',
   'tests/e2e/calendar.spec.ts',
   'tests/e2e/contracts-settings.spec.ts',
   'tests/e2e/epic-e3-journey.spec.ts',
@@ -39,8 +36,6 @@ const AFFECTED_E2E_SPECS = [
   'tests/e2e/leads.spec.ts',
   'tests/e2e/mfa.spec.ts',
   'tests/e2e/packages-settings.spec.ts',
-  'tests/e2e/projects-directory.spec.ts',
-  'tests/e2e/projects-kanban.spec.ts',
   'tests/e2e/proposal-builder.spec.ts',
   'tests/e2e/public-proposal-acceptance.spec.ts',
 ] as const;
@@ -61,6 +56,11 @@ const MIGRATED_E2E_SPECS = [
   'tests/e2e/lead-conversion.spec.ts',
   'tests/e2e/legal-hold.spec.ts',
   'tests/e2e/timeline.spec.ts',
+  'tests/e2e/projects-directory.spec.ts',
+  'tests/e2e/projects-kanban.spec.ts',
+  'tests/e2e/availability-settings.spec.ts',
+  'tests/e2e/calendar-feed-settings.spec.ts',
+  'tests/e2e/caldav-settings.spec.ts',
 ] as const;
 
 describe('TASK-0074 typescript-eslint 8.74 compatibility cleanup', () => {

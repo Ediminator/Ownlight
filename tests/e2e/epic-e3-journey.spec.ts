@@ -1,98 +1,51 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
+import { isVisibleWithin, waitForDialogReady } from '../helpers/e2e-visibility';
 import { E2E_INQUIRY_PUBLISHED_SLUG } from '../helpers/e2e-inquiry-helper';
 import { E2E_PROJECT_INQUIRY_1_ID } from '../helpers/e2e-projects-helper';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-function getLatestRunDir(): string {
-  if (process.env.RUN_DIR) return process.env.RUN_DIR;
-  const runsRoot = path.resolve(import.meta.dirname, '../../../../control/ownlight/runs/TASK-0038');
-  if (fs.existsSync(runsRoot)) {
-    const entries = fs
-      .readdirSync(runsRoot)
-      .filter((d) => d.startsWith('iter-'))
-      .sort();
-    const last = entries[entries.length - 1];
-    if (last) {
-      return last;
-    }
-  }
-  return 'iter-01';
-}
-
-const RUN_DIR_PARAM = getLatestRunDir();
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0038/${RUN_DIR_PARAM}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
 
 const TEST_LEAD_EMAIL = `e3-journey-${String(Date.now())}@example.com`;
 
 test.describe('TASK-0038: Epic E3 Complete Journey & Project Fulfillment E2E', () => {
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
-
   test('AC-7: Complete Epic E3 workflow: public inquiry -> lead conversion -> Kanban -> Booked stage transition -> project detail fulfillment -> client profile projects & timeline -> DSAR export', async ({
     page,
+    browser,
   }) => {
     test.setTimeout(90000);
 
     // -------------------------------------------------------------
-    // Step 1: Client submits public inquiry form
+    // Step 1: Client submits public inquiry form (isolated unauthenticated context)
     // -------------------------------------------------------------
-    await page.setExtraHTTPHeaders({
-      'x-forwarded-for': '198.51.100.99',
+    const visitorContext = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
     });
-    await page.goto(`/en/f/${E2E_INQUIRY_PUBLISHED_SLUG}`);
-    await expect(page.locator('h1')).toBeVisible();
+    const visitorPage = await visitorContext.newPage();
+    try {
+      await visitorPage.setExtraHTTPHeaders({
+        'x-forwarded-for': '198.51.100.99',
+      });
+      await visitorPage.goto(`/en/f/${E2E_INQUIRY_PUBLISHED_SLUG}`);
+      await expect(visitorPage.locator('h1')).toBeVisible();
 
-    await page.fill('#field-given_name', 'Amelia');
-    await page.fill('#field-family_name', 'Earhart');
-    await page.fill('#field-email', TEST_LEAD_EMAIL);
-    await page.fill('#field-phone', '+49 30 11223344');
-    await page.selectOption('#field-event_type', 'wedding');
-    await page.fill('#field-message', 'Inquiry for high altitude scenic wedding shoot.');
-    await page.check('#field-notice_acknowledged');
+      await visitorPage.fill('#field-given_name', 'Amelia');
+      await visitorPage.fill('#field-family_name', 'Earhart');
+      await visitorPage.fill('#field-email', TEST_LEAD_EMAIL);
+      await visitorPage.fill('#field-phone', '+49 30 11223344');
+      await visitorPage.selectOption('#field-event_type', 'wedding');
+      await visitorPage.fill('#field-message', 'Inquiry for high altitude scenic wedding shoot.');
+      await visitorPage.check('#field-notice_acknowledged');
 
-    await page.click('button[type="submit"]');
-    await expect(page).toHaveURL(`/en/f/${E2E_INQUIRY_PUBLISHED_SLUG}/thanks`);
-    await expect(page.locator('h1')).toContainText('Thank you for your inquiry');
-    await page.setExtraHTTPHeaders({});
+      await visitorPage.click('button[type="submit"]');
+      await expect(visitorPage).toHaveURL(`/en/f/${E2E_INQUIRY_PUBLISHED_SLUG}/thanks`);
+      await expect(visitorPage.locator('h1')).toContainText('Thank you for your inquiry');
+    } finally {
+      await visitorContext.close();
+    }
 
     // -------------------------------------------------------------
     // Step 2: Studio reviews lead and converts to client
     // -------------------------------------------------------------
-    await ensureOwnerBootstrappedAndSignedIn(page);
     await page.goto('/en/leads');
 
     // Locate the newly created lead in table
@@ -115,8 +68,7 @@ test.describe('TASK-0038: Epic E3 Complete Journey & Project Fulfillment E2E', (
 
     // In convert dialog, confirm new client
     const convertDialog = page.locator('[data-testid="convert-lead-dialog"]');
-    await expect(convertDialog).toBeVisible();
-    await page.waitForTimeout(300); // Radix fade-in
+    await waitForDialogReady(convertDialog);
 
     const confirmConvertBtn = page.locator('[data-testid="confirm-convert-btn"]');
     await confirmConvertBtn.click();
@@ -175,7 +127,7 @@ test.describe('TASK-0038: Epic E3 Complete Journey & Project Fulfillment E2E', (
     // If advisory warning dialog appears (for incomplete tasks), proceed
     const warningDialog = page.locator('[data-testid="task-warning-dialog"]');
     if (await isVisibleWithin(warningDialog, 1500)) {
-      await page.waitForTimeout(300);
+      await waitForDialogReady(warningDialog);
       await page.click('[data-testid="task-warning-confirm-btn"]');
     }
 
@@ -189,8 +141,7 @@ test.describe('TASK-0038: Epic E3 Complete Journey & Project Fulfillment E2E', (
     await page.click('[data-testid="tab-shoots"]');
     await page.click('[data-testid="add-shoot-btn"]');
     const shootDialog = page.locator('[data-testid="add-shoot-dialog"]');
-    await expect(shootDialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(shootDialog);
 
     await page.fill('#add-shoot-title', 'Full Day Wedding Ceremony & Reception');
     await page.fill('#add-shoot-starts-at', '2027-09-18T13:00');
@@ -207,8 +158,7 @@ test.describe('TASK-0038: Epic E3 Complete Journey & Project Fulfillment E2E', (
     await page.click('[data-testid="tab-locations"]');
     await page.click('[data-testid="add-location-btn"]');
     const locDialog = page.locator('[data-testid="add-location-dialog"]');
-    await expect(locDialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(locDialog);
 
     await page.fill('#add-location-name', 'Jagdschloss Grunewald');
     await page.fill('#add-location-address1', 'Hüttenweg 100');
@@ -225,8 +175,7 @@ test.describe('TASK-0038: Epic E3 Complete Journey & Project Fulfillment E2E', (
     await page.click('[data-testid="tab-timeline"]');
     await page.click('[data-testid="add-timeline-item-btn"]');
     const timelineDialog = page.locator('[data-testid="add-timeline-dialog"]');
-    await expect(timelineDialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(timelineDialog);
 
     await page.fill('#add-timeline-title', '15:00 Ceremony & Ring Exchange');
     await page.fill('#add-timeline-starts-at', '2027-09-18T15:00');
@@ -243,8 +192,7 @@ test.describe('TASK-0038: Epic E3 Complete Journey & Project Fulfillment E2E', (
     await page.click('[data-testid="tab-participants"]');
     await page.click('[data-testid="add-participant-btn"]');
     const partDialog = page.locator('[data-testid="add-participant-dialog"]');
-    await expect(partDialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(partDialog);
 
     await page.click('[data-testid="add-participant-source-vendor"]');
     await page.fill('#add-participant-name', 'Felix Neumann');
@@ -259,8 +207,7 @@ test.describe('TASK-0038: Epic E3 Complete Journey & Project Fulfillment E2E', (
     await page.click('[data-testid="tab-tasks"]');
     await page.click('[data-testid="add-task-btn"]');
     const taskDialog = page.locator('[data-testid="add-task-dialog"]');
-    await expect(taskDialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(taskDialog);
 
     await page.fill('#add-task-title', 'Send consultation questionnaire');
     await page.fill('#add-task-due-date', '2027-09-01');
@@ -304,8 +251,7 @@ test.describe('TASK-0038: Epic E3 Complete Journey & Project Fulfillment E2E', (
     await exportBtn.click();
 
     const exportDialog = page.locator('[data-testid="export-data-dialog"]');
-    await expect(exportDialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(exportDialog);
 
     // Select JSON format
     await page.click('[data-testid="export-format-json-btn"]');
@@ -335,8 +281,7 @@ test.describe('TASK-0038: Epic E3 Complete Journey & Project Fulfillment E2E', (
     await page.goto(projectHref);
     await page.click('[data-testid="delete-project-btn"]');
     const deleteDialog = page.locator('[data-testid="delete-project-dialog"]');
-    await expect(deleteDialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(deleteDialog);
     await page.click('[data-testid="delete-project-confirm-btn"]');
     await expect(page).toHaveURL(/\/en\/projects$/);
   });
@@ -344,8 +289,6 @@ test.describe('TASK-0038: Epic E3 Complete Journey & Project Fulfillment E2E', (
   test('AC-8: German locale /de/projects/[id] renders German UI labels and formatted dates', async ({
     page,
   }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-
     // Use baseline seeded project (E2E_PROJECT_INQUIRY_1_ID)
     await page.goto(`/de/projects/${E2E_PROJECT_INQUIRY_1_ID}`);
 
@@ -367,11 +310,10 @@ test.describe('TASK-0038: Epic E3 Complete Journey & Project Fulfillment E2E', (
     await expect(page.locator('[data-testid="stage-step-booked"]')).toContainText('Gebucht');
   });
 
-  test('AC-9: Accessibility & responsiveness: Zero WCAG 2.2 AA violations across 320px, 768px, 1280px in light/dark modes with UX screenshots', async ({
+  test('AC-9: Accessibility & responsiveness: Zero WCAG 2.2 AA violations across 320px, 768px, 1280px in light/dark modes', async ({
     page,
   }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-
+    test.setTimeout(90000);
     const viewports = [
       { name: '320px', width: 320, height: 640 },
       { name: '768px', width: 768, height: 1024 },
@@ -400,28 +342,16 @@ test.describe('TASK-0038: Epic E3 Complete Journey & Project Fulfillment E2E', (
         const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
         expect(scrollWidth).toBeLessThanOrEqual(clientWidth + 1);
 
-        // Capture UX review screenshots
-        await page.screenshot({
-          path: path.join(UX_RUN_DIR, `project-detail-${vp.name}-${theme}.png`),
-          fullPage: true,
-        });
-
         // 2. Open Add Shoot Dialog at desktop 1280px to audit modal dialog contrast and accessibility
         if (vp.width === 1280 && theme === 'light') {
           await page.click('[data-testid="tab-shoots"]');
           await page.click('[data-testid="add-shoot-btn"]');
-          await page.waitForSelector('[data-testid="add-shoot-dialog"]', { state: 'visible' });
-          await page.waitForTimeout(300); // 300ms CSS animation settling delay for Radix dialog
+          await waitForDialogReady(page.locator('[data-testid="add-shoot-dialog"]'));
 
           const modalAxe = await new AxeBuilder({ page })
             .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
             .analyze();
           expect(modalAxe.violations).toEqual([]);
-
-          await page.screenshot({
-            path: path.join(UX_RUN_DIR, `project-detail-add-shoot-modal-1280px.png`),
-            fullPage: true,
-          });
 
           await page.click('button:has-text("Cancel")');
         }

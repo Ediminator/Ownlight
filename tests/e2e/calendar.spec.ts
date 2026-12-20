@@ -1,73 +1,14 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-function getLatestRunDir(): string {
-  if (process.env.RUN_DIR) return process.env.RUN_DIR;
-  const runsRoot = path.resolve(import.meta.dirname, '../../../../control/ownlight/runs/TASK-0042');
-  if (fs.existsSync(runsRoot)) {
-    const entries = fs
-      .readdirSync(runsRoot)
-      .filter((d) => d.startsWith('iter-'))
-      .sort();
-    const last = entries[entries.length - 1];
-    if (last) {
-      return last;
-    }
-  }
-  return 'iter-01';
-}
-
-const RUN_DIR_PARAM = getLatestRunDir();
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0042/${RUN_DIR_PARAM}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  // Check if initial setup is available
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  // If already set up, check if sign-in is needed
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
+import { isVisibleWithin, waitForDialogReady } from '../helpers/e2e-visibility';
 
 test.describe('TASK-0042: Studio Calendar UI & Modals E2E Tests', () => {
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
-
-  test.beforeEach(async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-  });
-
   test('AC-9: Unauthenticated request to /en/calendar redirects to sign-in', async ({
     browser,
   }) => {
-    const unauthContext = await browser.newContext();
+    const unauthContext = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+    });
     const unauthPage = await unauthContext.newPage();
 
     await unauthPage.goto('/en/calendar');
@@ -180,8 +121,7 @@ test.describe('TASK-0042: Studio Calendar UI & Modals E2E Tests', () => {
     await quickApptBtn.click();
 
     const dialog = page.locator('[role="dialog"]');
-    await expect(dialog).toBeVisible();
-    await page.waitForTimeout(300); // Allow Radix fade-in animation to settle
+    await waitForDialogReady(dialog);
 
     // Fill form fields
     const testTitle = `E2E Consultation ${String(Date.now())}`;
@@ -214,8 +154,7 @@ test.describe('TASK-0042: Studio Calendar UI & Modals E2E Tests', () => {
     const cancelBtn = page.locator('[data-testid="appointment-cancel-btn"]').first();
     if (await isVisibleWithin(cancelBtn, 2000)) {
       await cancelBtn.click();
-      await expect(dialog).toBeVisible();
-      await page.waitForTimeout(300);
+      await waitForDialogReady(dialog);
 
       // Confirm cancellation
       await page.fill(
@@ -239,8 +178,7 @@ test.describe('TASK-0042: Studio Calendar UI & Modals E2E Tests', () => {
     await quickBlockBtn.click();
 
     const dialog = page.locator('[role="dialog"]');
-    await expect(dialog).toBeVisible();
-    await page.waitForTimeout(300); // Allow animation to settle
+    await waitForDialogReady(dialog);
 
     // Fill form for blackout window
     const testTitle = `E2E Studio Maintenance ${String(Date.now())}`;
@@ -266,8 +204,7 @@ test.describe('TASK-0042: Studio Calendar UI & Modals E2E Tests', () => {
     const deleteBtn = page.locator('[data-testid="blocked-time-delete-btn"]').first();
     if (await isVisibleWithin(deleteBtn, 2000)) {
       await deleteBtn.click();
-      await expect(dialog).toBeVisible();
-      await page.waitForTimeout(300);
+      await waitForDialogReady(dialog);
 
       const confirmDeleteBtn = page.locator('[data-testid="blocked-time-confirm-delete-btn"]');
       await confirmDeleteBtn.click();
@@ -302,7 +239,7 @@ test.describe('TASK-0042: Studio Calendar UI & Modals E2E Tests', () => {
     await expect(firstWeekday).toContainText('Mo');
   });
 
-  test('AC-10: Zero WCAG 2.2 AA violations across viewports (320px, 768px, 1280px) in light/dark modes with UX screenshots', async ({
+  test('AC-10: Zero WCAG 2.2 AA violations across viewports (320px, 768px, 1280px) in light/dark modes', async ({
     page,
   }) => {
     test.setTimeout(90000);
@@ -328,12 +265,6 @@ test.describe('TASK-0042: Studio Calendar UI & Modals E2E Tests', () => {
           .analyze();
         expect(axeResults.violations).toEqual([]);
 
-        // Capture UX screenshot
-        await page.screenshot({
-          path: path.join(UX_RUN_DIR, `calendar-month-${vp.name}-${theme}.png`),
-          fullPage: true,
-        });
-
         // Verify Week view accessibility (I1-U01)
         await page.goto('/en/calendar?view=week');
         await expect(page.locator('[data-testid="calendar-week-grid"]')).toBeVisible();
@@ -352,17 +283,12 @@ test.describe('TASK-0042: Studio Calendar UI & Modals E2E Tests', () => {
     // 1. Appointment Modal Axe Scan
     const quickApptBtn = page.locator('[data-testid="calendar-quick-appointment-btn"]');
     await quickApptBtn.click();
-    await page.waitForSelector('[role="dialog"]', { state: 'visible' });
-    await page.waitForTimeout(300);
+    await waitForDialogReady(page.locator('[role="dialog"]'));
 
     const apptDialogAxe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(apptDialogAxe.violations).toEqual([]);
-
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'calendar-appointment-modal-1280px-light.png'),
-    });
 
     const closeApptBtn = page.locator('[data-testid="appointment-modal-close-btn"]');
     await closeApptBtn.click();
@@ -371,17 +297,12 @@ test.describe('TASK-0042: Studio Calendar UI & Modals E2E Tests', () => {
     // 2. Blocked Time Modal Axe Scan
     const quickBlockBtn = page.locator('[data-testid="calendar-quick-block-btn"]');
     await quickBlockBtn.click();
-    await page.waitForSelector('[role="dialog"]', { state: 'visible' });
-    await page.waitForTimeout(300);
+    await waitForDialogReady(page.locator('[role="dialog"]'));
 
     const blockDialogAxe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(blockDialogAxe.violations).toEqual([]);
-
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'calendar-blocked-time-modal-1280px-light.png'),
-    });
 
     const closeBlockBtn = page.locator('[data-testid="blocked-time-modal-close-btn"]');
     await closeBlockBtn.click();

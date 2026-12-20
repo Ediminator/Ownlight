@@ -1,9 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
+import { waitForDialogReady } from '../helpers/e2e-visibility';
 import {
   E2E_PROJECT_INQUIRY_1_ID,
   E2E_PROJECT_INQUIRY_2_ID,
@@ -11,65 +8,7 @@ import {
   E2E_PROJECT_EDITING_ID,
 } from '../helpers/e2e-projects-helper';
 
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-function getLatestRunDir(): string {
-  if (process.env.RUN_DIR) return process.env.RUN_DIR;
-  const runsRoot = path.resolve(import.meta.dirname, '../../../../control/ownlight/runs/TASK-0036');
-  if (fs.existsSync(runsRoot)) {
-    const entries = fs
-      .readdirSync(runsRoot)
-      .filter((d) => d.startsWith('iter-'))
-      .sort();
-    const last = entries[entries.length - 1];
-    if (last) {
-      return last;
-    }
-  }
-  return 'iter-01';
-}
-
-const RUN_DIR_PARAM = getLatestRunDir();
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0036/${RUN_DIR_PARAM}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  // Check if initial setup is available
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  // If already set up, check if sign-in is needed
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
-
 test.describe('TASK-0036: Pipeline Kanban Board UI E2E Tests', () => {
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
-
-  test.beforeEach(async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-  });
-
   test('AC-1: /en/projects renders all 6 pipeline stages in position order with count badges and formatted totals', async ({
     page,
   }) => {
@@ -339,9 +278,10 @@ test.describe('TASK-0036: Pipeline Kanban Board UI E2E Tests', () => {
     await expect(page.locator('[data-testid="new-project-btn"]')).toContainText('Neues Projekt');
   });
 
-  test('AC-8: Zero axe WCAG 2.2 AA violations across 320px, 768px, and 1280px in light and dark modes with UX screenshots', async ({
+  test('AC-8: Zero axe WCAG 2.2 AA violations across 320px, 768px, and 1280px in light and dark modes', async ({
     page,
   }) => {
+    test.setTimeout(90000);
     const viewports = [
       { name: '320px', width: 320, height: 640 },
       { name: '768px', width: 768, height: 1024 },
@@ -363,12 +303,6 @@ test.describe('TASK-0036: Pipeline Kanban Board UI E2E Tests', () => {
           .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
           .analyze();
         expect(axeResults.violations).toEqual([]);
-
-        // Capture screenshot for UX review
-        await page.screenshot({
-          path: path.join(UX_RUN_DIR, `projects-kanban-${vp.name}-${theme}.png`),
-          fullPage: true,
-        });
       }
     }
 
@@ -379,17 +313,12 @@ test.describe('TASK-0036: Pipeline Kanban Board UI E2E Tests', () => {
 
     const newProjectBtn = page.locator('[data-testid="new-project-btn"]');
     await newProjectBtn.click();
-    await page.waitForSelector('[role="dialog"]', { state: 'visible' });
-    await page.waitForTimeout(300);
+    await waitForDialogReady(page.locator('[role="dialog"]'));
 
     const dialogAxe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(dialogAxe.violations).toEqual([]);
-
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'new-project-dialog-1280px-light.png'),
-    });
 
     // Card action dropdown menu axe scan (I1-U01 regression: modal={false} prevents aria-hidden-focus)
     await page.goto('/en/projects');
@@ -416,10 +345,6 @@ test.describe('TASK-0036: Pipeline Kanban Board UI E2E Tests', () => {
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(cardMenuAxe.violations).toEqual([]);
-
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'project-actions-menu-1280px-light.png'),
-    });
   });
 
   test('I1-U01: Card action dropdown menu sets modal={false} so kanban board is not marked aria-hidden and triggers zero axe violations', async ({

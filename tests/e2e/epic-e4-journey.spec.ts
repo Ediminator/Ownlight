@@ -1,33 +1,10 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
+import {
+  isVisibleWithin,
+  waitForDialogReady,
+  waitForRemainingPowDwell,
+} from '../helpers/e2e-visibility';
 
 async function createTestClient(
   page: import('@playwright/test').Page,
@@ -52,9 +29,7 @@ async function createTestClient(
 test.describe('TASK-0047: Epic E4 Automated Journey Regression Test', () => {
   test.setTimeout(120000);
 
-  test('Complete Epic E4 8-step lifecycle journey in English (/en)', async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-
+  test('Complete Epic E4 8-step lifecycle journey in English (/en)', async ({ page, browser }) => {
     const testTimestamp = Date.now();
     const attendeeEmail = `clara.e4.${String(testTimestamp)}@example.com`;
 
@@ -78,8 +53,7 @@ test.describe('TASK-0047: Epic E4 Automated Journey Regression Test', () => {
     if (!(await isVisibleWithin(existingCard, 1500))) {
       await page.locator('[data-testid="new-booking-type-btn"]').click();
       const dialog = page.locator('[role="dialog"]');
-      await expect(dialog).toBeVisible();
-      await page.waitForTimeout(300);
+      await waitForDialogReady(dialog);
 
       await page.locator('[data-testid="booking-type-title-input"]').fill('Discovery Consultation');
       await page.locator('[data-testid="booking-type-duration-input"]').fill('45');
@@ -124,8 +98,7 @@ test.describe('TASK-0047: Epic E4 Automated Journey Regression Test', () => {
     if (await isVisibleWithin(addBlockedBtn, 1500)) {
       await addBlockedBtn.click();
       const blockedDialog = page.locator('[role="dialog"]');
-      await expect(blockedDialog).toBeVisible();
-      await page.waitForTimeout(300);
+      await waitForDialogReady(blockedDialog);
 
       const reasonInput = page.locator('[data-testid="blocked-time-reason-input"]');
       if (await reasonInput.isVisible()) {
@@ -138,74 +111,86 @@ test.describe('TASK-0047: Epic E4 Automated Journey Regression Test', () => {
     }
 
     // -------------------------------------------------------------
-    // Step 3: External visitor visits /book/discovery-consultation, solves PoW, books
+    // Step 3 & Step 4: External visitor visits /book/discovery-consultation (unauthenticated),
+    // solves PoW, books, and verifies slot is removed
     // -------------------------------------------------------------
-    await page.goto('/en/book/discovery-consultation');
-    await expect(page.locator('#booking-title')).toBeVisible({ timeout: 10000 });
+    const visitorContext = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+    });
+    const visitorPage = await visitorContext.newPage();
+    try {
+      await visitorPage.goto('/en/book/discovery-consultation');
+      await expect(visitorPage.locator('#booking-title')).toBeVisible({ timeout: 10000 });
 
-    const slotsList = page.locator('[data-testid="slots-list"]');
-    await expect(slotsList).toBeVisible({ timeout: 10000 });
+      const slotsList = visitorPage.locator('[data-testid="slots-list"]');
+      await expect(slotsList).toBeVisible({ timeout: 10000 });
+      const loadedAt = Date.now();
 
-    const selectedDayBtn = page.locator('button[data-testid^="calendar-day-"].bg-primary');
-    const bookedDayTestId = (await selectedDayBtn.getAttribute('data-testid')) ?? '';
+      const selectedDayBtn = visitorPage.locator('button[data-testid^="calendar-day-"].bg-primary');
+      const bookedDayTestId = (await selectedDayBtn.getAttribute('data-testid')) ?? '';
 
-    const slotButtons = slotsList.locator('button');
-    const firstSlot = slotButtons.first();
-    await expect(firstSlot).toBeVisible();
-    const bookedSlotTestId = (await firstSlot.getAttribute('data-testid')) ?? '';
-    await firstSlot.click();
+      const slotButtons = slotsList.locator('button');
+      const firstSlot = slotButtons.first();
+      await expect(firstSlot).toBeVisible();
+      const bookedSlotTestId = (await firstSlot.getAttribute('data-testid')) ?? '';
+      await firstSlot.click();
 
-    // Fill attendee details
-    const nameInput = page.locator('[data-testid="attendee-name-input"]');
-    const emailInput = page.locator('[data-testid="attendee-email-input"]');
-    const phoneInput = page.locator('[data-testid="attendee-phone-input"]');
-    const notesInput = page.locator('[data-testid="attendee-notes-input"]');
-    const submitBtn = page.locator('[data-testid="confirm-booking-btn"]');
+      // Fill attendee details
+      const nameInput = visitorPage.locator('[data-testid="attendee-name-input"]');
+      const emailInput = visitorPage.locator('[data-testid="attendee-email-input"]');
+      const phoneInput = visitorPage.locator('[data-testid="attendee-phone-input"]');
+      const notesInput = visitorPage.locator('[data-testid="attendee-notes-input"]');
+      const submitBtn = visitorPage.locator('[data-testid="confirm-booking-btn"]');
 
-    await expect(nameInput).toBeVisible();
-    await nameInput.fill('Clara Schumann');
-    await emailInput.fill(attendeeEmail);
-    await phoneInput.fill('+49 170 1234567');
-    await notesInput.fill('Discussing portrait session requirements.');
+      await expect(nameInput).toBeVisible();
+      await nameInput.fill('Clara Schumann');
+      await emailInput.fill(attendeeEmail);
+      await phoneInput.fill('+49 170 1234567');
+      await notesInput.fill('Discussing portrait session requirements.');
 
-    // Wait for PoW timing requirement (POW_MIN_DURATION_MS = 3000ms)
-    await page.waitForTimeout(3200);
+      // Wait only the remaining PoW dwell time toward 3200ms (POW_MIN_DURATION_MS = 3000ms)
+      await waitForRemainingPowDwell(loadedAt, 3200);
 
-    await submitBtn.click();
+      await submitBtn.click();
 
-    // Confirmation view
-    const confirmationHeading = page.locator('#confirmation-heading');
-    await expect(confirmationHeading).toBeVisible({ timeout: 15000 });
-    await expect(confirmationHeading).toContainText('Booking Confirmed!');
+      // Confirmation view
+      const confirmationHeading = visitorPage.locator('#confirmation-heading');
+      await expect(confirmationHeading).toBeVisible({ timeout: 15000 });
+      await expect(confirmationHeading).toContainText('Booking Confirmed!');
 
-    // -------------------------------------------------------------
-    // Step 4: Concurrency check: slot is removed from /book/discovery-consultation
-    // -------------------------------------------------------------
-    await page.goto('/en/book/discovery-consultation');
-    await expect(page.locator('[data-testid="slots-list"]')).toBeVisible({ timeout: 10000 });
-    // Use auto-retrying assertions with timeout to prevent hydration/latency race conditions on CI (I2-C01)
-    if (bookedSlotTestId) {
-      await expect(page.locator(`[data-testid="${bookedSlotTestId}"]`)).toHaveCount(0, {
+      // Concurrency check: slot is removed from /book/discovery-consultation
+      await visitorPage.goto('/en/book/discovery-consultation');
+      await expect(visitorPage.locator('[data-testid="slots-list"]')).toBeVisible({
         timeout: 10000,
       });
+      // Use auto-retrying assertions with timeout to prevent hydration/latency race conditions on CI (I2-C01)
+      if (bookedSlotTestId) {
+        await expect(visitorPage.locator(`[data-testid="${bookedSlotTestId}"]`)).toHaveCount(0, {
+          timeout: 10000,
+        });
 
-      // If the day where the slot was booked still has remaining slots, select it and verify
-      // that the specific booked slot is absent from that day's slot list.
-      if (bookedDayTestId) {
-        const bookedDayBtn = page.locator(`[data-testid="${bookedDayTestId}"]`);
-        if ((await bookedDayBtn.count()) > 0 && (await bookedDayBtn.isEnabled())) {
-          await bookedDayBtn.click();
-          await expect(page.locator(`[data-testid="${bookedSlotTestId}"]`)).toHaveCount(0, {
-            timeout: 10000,
-          });
+        // If the day where the slot was booked still has remaining slots, select it and verify
+        // that the specific booked slot is absent from that day's slot list.
+        if (bookedDayTestId) {
+          const bookedDayBtn = visitorPage.locator(`[data-testid="${bookedDayTestId}"]`);
+          if ((await bookedDayBtn.count()) > 0 && (await bookedDayBtn.isEnabled())) {
+            await bookedDayBtn.click();
+            await expect(visitorPage.locator(`[data-testid="${bookedSlotTestId}"]`)).toHaveCount(
+              0,
+              {
+                timeout: 10000,
+              },
+            );
+          }
         }
       }
+    } finally {
+      await visitorContext.close();
     }
 
     // -------------------------------------------------------------
     // Step 5: Owner checks /calendar, verifies appointment & attendee details
     // -------------------------------------------------------------
-    await ensureOwnerBootstrappedAndSignedIn(page);
     await page.goto('/en/calendar');
     await expect(page.locator('[data-testid="calendar-container"]')).toBeVisible();
     // Verify Clara's booking is visible on the calendar
@@ -234,55 +219,69 @@ test.describe('TASK-0047: Epic E4 Automated Journey Regression Test', () => {
     // If initial token is masked on page load, regenerate once to get active plaintext token URL
     if (feedUrl.includes('••••')) {
       await page.locator('[data-testid="revoke-feed-button"]').click();
+      await waitForDialogReady(page.locator('[data-testid="revoke-confirmation-dialog"]'));
       const confirmBtn = page.locator('[data-testid="confirm-revoke-button"]');
-      await expect(confirmBtn).toBeVisible();
-      await page.waitForTimeout(300);
       await confirmBtn.click();
       await expect(confirmBtn).not.toBeVisible();
       await expect(feedUrlInput).not.toHaveValue(/••••/);
       feedUrl = await feedUrlInput.inputValue();
     }
 
-    // Fetch the .ics feed
-    const feedResponse = await page.request.get(feedUrl);
-    expect(feedResponse.status()).toBe(200);
-    const feedBody = await feedResponse.text();
-    expect(feedBody).toContain('BEGIN:VCALENDAR');
-    expect(feedBody).toContain('VERSION:2.0');
-    expect(feedBody).toContain('PRODID:-//Ownlight//Studio Calendar//EN');
-    expect(feedBody).toContain('END:VCALENDAR');
+    const unauthFeedContext = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+    });
+    try {
+      // Fetch the .ics feed without owner cookies
+      const feedResponse = await unauthFeedContext.request.get(feedUrl);
+      expect(feedResponse.status()).toBe(200);
+      const feedBody = await feedResponse.text();
+      expect(feedBody).toContain('BEGIN:VCALENDAR');
+      expect(feedBody).toContain('VERSION:2.0');
+      expect(feedBody).toContain('PRODID:-//Ownlight//Studio Calendar//EN');
+      expect(feedBody).toContain('END:VCALENDAR');
 
-    // -------------------------------------------------------------
-    // Step 8: Owner revokes iCal feed, verifies old URL returns HTTP 404
-    // -------------------------------------------------------------
-    const revokeBtn = page.locator('[data-testid="revoke-feed-button"]');
-    await revokeBtn.click();
+      // -------------------------------------------------------------
+      // Step 8: Owner revokes iCal feed, verifies old URL returns HTTP 404
+      // -------------------------------------------------------------
+      const revokeBtn = page.locator('[data-testid="revoke-feed-button"]');
+      await revokeBtn.click();
 
-    const revokeConfirmBtn = page.locator('[data-testid="confirm-revoke-button"]');
-    await expect(revokeConfirmBtn).toBeVisible();
-    await page.waitForTimeout(300);
-    await revokeConfirmBtn.click();
+      await waitForDialogReady(page.locator('[data-testid="revoke-confirmation-dialog"]'));
+      const revokeConfirmBtn = page.locator('[data-testid="confirm-revoke-button"]');
+      await revokeConfirmBtn.click();
 
-    // Verify confirmation dialog closes
-    await expect(revokeConfirmBtn).not.toBeVisible();
+      // Verify confirmation dialog closes
+      await expect(revokeConfirmBtn).not.toBeVisible();
 
-    // Old URL must return 404 Not Found
-    const revokedResponse = await page.request.get(feedUrl);
-    expect(revokedResponse.status()).toBe(404);
+      // Old URL must return 404 Not Found
+      const revokedResponse = await unauthFeedContext.request.get(feedUrl);
+      expect(revokedResponse.status()).toBe(404);
+    } finally {
+      await unauthFeedContext.close();
+    }
   });
 
-  test('Complete Epic E4 localized journey verification in German (/de)', async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-
+  test('Complete Epic E4 localized journey verification in German (/de)', async ({
+    page,
+    browser,
+  }) => {
     // 1. Verify German localization of calendar
     await page.goto('/de/calendar');
     const htmlLang = await page.getAttribute('html', 'lang');
     expect(htmlLang).toBe('de');
     await expect(page.locator('[data-testid="calendar-container"]')).toBeVisible();
 
-    // 2. Verify German booking page
-    await page.goto('/de/book/discovery-consultation');
-    await expect(page.locator('#booking-title')).toBeVisible();
+    // 2. Verify German booking page in isolated unauthenticated context
+    const visitorContext = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+    });
+    const visitorPage = await visitorContext.newPage();
+    try {
+      await visitorPage.goto('/de/book/discovery-consultation');
+      await expect(visitorPage.locator('#booking-title')).toBeVisible();
+    } finally {
+      await visitorContext.close();
+    }
 
     // 3. Verify German feed settings page
     await page.goto('/de/settings/calendar/feed');

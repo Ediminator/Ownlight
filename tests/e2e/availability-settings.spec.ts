@@ -1,78 +1,22 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-function getLatestRunDir(): string {
-  if (process.env.RUN_DIR) return process.env.RUN_DIR;
-  const runsRoot = path.resolve(import.meta.dirname, '../../../../control/ownlight/runs/TASK-0043');
-  if (fs.existsSync(runsRoot)) {
-    const entries = fs
-      .readdirSync(runsRoot)
-      .filter((d) => d.startsWith('iter-'))
-      .sort();
-    const last = entries[entries.length - 1];
-    if (last) {
-      return last;
-    }
-  }
-  return 'iter-01';
-}
-
-const RUN_DIR_PARAM = getLatestRunDir();
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0043/${RUN_DIR_PARAM}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  // Check if initial setup is available
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  // If already set up, check if sign-in is needed
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
+import { waitForDialogReady } from '../helpers/e2e-visibility';
 
 test.describe('TASK-0043: Availability Schedules, Date Overrides, & Booking Types Settings E2E', () => {
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
-
   test.beforeEach(async ({ page }) => {
     try {
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     } catch {
       // Ignore if permissions API is unsupported
     }
-    await ensureOwnerBootstrappedAndSignedIn(page);
   });
 
   test('AC-8: Unauthenticated request to /en/settings/calendar/availability redirects to sign-in', async ({
     browser,
   }) => {
-    const unauthContext = await browser.newContext();
+    const unauthContext = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+    });
     const unauthPage = await unauthContext.newPage();
 
     await unauthPage.goto('/en/settings/calendar/availability');
@@ -139,8 +83,7 @@ test.describe('TASK-0043: Availability Schedules, Date Overrides, & Booking Type
     await addBtn.click();
 
     const dialog = page.locator('[role="dialog"]');
-    await expect(dialog).toBeVisible();
-    await page.waitForTimeout(300); // Allow Radix transition to settle
+    await waitForDialogReady(dialog);
 
     // Fill form
     const futureDate = new Date();
@@ -167,8 +110,7 @@ test.describe('TASK-0043: Availability Schedules, Date Overrides, & Booking Type
 
     // Confirm dialog
     const confirmDialog = page.locator('[role="dialog"]');
-    await expect(confirmDialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(confirmDialog);
 
     const confirmDeleteBtn = page.locator('[data-testid="confirm-delete-override-btn"]');
     await confirmDeleteBtn.click();
@@ -195,7 +137,7 @@ test.describe('TASK-0043: Availability Schedules, Date Overrides, & Booking Type
     if (await leftoverCard.isVisible()) {
       const delBtn = page.locator('[data-testid="delete-booking-type-e2e-portrait-consultation"]');
       await delBtn.click();
-      await page.waitForTimeout(300);
+      await waitForDialogReady(page.locator('[role="dialog"]'));
       await page.locator('[data-testid="confirm-delete-booking-type-btn"]').click();
       await expect(leftoverCard).not.toBeVisible();
     }
@@ -205,8 +147,7 @@ test.describe('TASK-0043: Availability Schedules, Date Overrides, & Booking Type
     await newBtn.click();
 
     const dialog = page.locator('[role="dialog"]');
-    await expect(dialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(dialog);
 
     // Title and auto slug generation
     const titleInput = page.locator('[data-testid="booking-type-title-input"]');
@@ -241,8 +182,7 @@ test.describe('TASK-0043: Availability Schedules, Date Overrides, & Booking Type
 
     // Test duplicate slug validation by trying to create another with same slug
     await newBtn.click();
-    await expect(dialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(dialog);
 
     await titleInput.fill('Duplicate Title');
     await slugInput.fill(testSlug);
@@ -265,8 +205,7 @@ test.describe('TASK-0043: Availability Schedules, Date Overrides, & Booking Type
     // Edit booking type
     const editBtn = page.locator(`[data-testid="edit-booking-type-${testSlug}"]`);
     await editBtn.click();
-    await expect(dialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(dialog);
 
     // Change title and deactivate
     await titleInput.fill('E2E Updated Consultation');
@@ -286,8 +225,7 @@ test.describe('TASK-0043: Availability Schedules, Date Overrides, & Booking Type
     await deleteBtn.click();
 
     const confirmDialog = page.locator('[role="dialog"]');
-    await expect(confirmDialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(confirmDialog);
 
     const confirmDeleteBtn = page.locator('[data-testid="confirm-delete-booking-type-btn"]');
     await confirmDeleteBtn.click();
@@ -328,7 +266,7 @@ test.describe('TASK-0043: Availability Schedules, Date Overrides, & Booking Type
     );
   });
 
-  test('AC-10: Zero WCAG 2.2 AA violations across viewports (320px, 768px, 1280px) in light/dark modes with UX screenshots', async ({
+  test('AC-10: Zero WCAG 2.2 AA violations across viewports (320px, 768px, 1280px) in light/dark modes', async ({
     page,
   }) => {
     test.setTimeout(90000);
@@ -354,12 +292,6 @@ test.describe('TASK-0043: Availability Schedules, Date Overrides, & Booking Type
           .analyze();
         expect(axeResults.violations).toEqual([]);
 
-        // Capture UX screenshot
-        await page.screenshot({
-          path: path.join(UX_RUN_DIR, `availability-schedule-${vp.name}-${theme}.png`),
-          fullPage: true,
-        });
-
         // Test Date Overrides Tab accessibility
         const tabOverrides = page.locator('[data-testid="tab-date-overrides"]');
         await tabOverrides.click();
@@ -379,13 +311,6 @@ test.describe('TASK-0043: Availability Schedules, Date Overrides, & Booking Type
           .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
           .analyze();
         expect(bookingTypesAxe.violations).toEqual([]);
-
-        if (vp.name === '1280px' && theme === 'light') {
-          await page.screenshot({
-            path: path.join(UX_RUN_DIR, 'availability-booking-types-1280px-light.png'),
-            fullPage: true,
-          });
-        }
       }
     }
 
@@ -396,17 +321,12 @@ test.describe('TASK-0043: Availability Schedules, Date Overrides, & Booking Type
     // 1. Add Date Override Modal Axe Scan
     await page.locator('[data-testid="tab-date-overrides"]').click();
     await page.locator('[data-testid="add-date-override-btn"]').click();
-    await page.waitForSelector('[role="dialog"]', { state: 'visible' });
-    await page.waitForTimeout(300);
+    await waitForDialogReady(page.locator('[role="dialog"]'));
 
     const overrideDialogAxe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(overrideDialogAxe.violations).toEqual([]);
-
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'availability-override-modal-1280px-light.png'),
-    });
 
     await page.locator('[data-testid="override-cancel-btn"]').click();
     await expect(page.locator('[role="dialog"]')).not.toBeVisible();
@@ -414,17 +334,12 @@ test.describe('TASK-0043: Availability Schedules, Date Overrides, & Booking Type
     // 2. New Booking Type Modal Axe Scan
     await page.locator('[data-testid="tab-booking-types"]').click();
     await page.locator('[data-testid="new-booking-type-btn"]').click();
-    await page.waitForSelector('[role="dialog"]', { state: 'visible' });
-    await page.waitForTimeout(300);
+    await waitForDialogReady(page.locator('[role="dialog"]'));
 
     const bookingTypeDialogAxe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(bookingTypeDialogAxe.violations).toEqual([]);
-
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'availability-booking-type-modal-1280px-light.png'),
-    });
 
     await page.locator('[data-testid="booking-type-cancel-btn"]').click();
     await expect(page.locator('[role="dialog"]')).not.toBeVisible();

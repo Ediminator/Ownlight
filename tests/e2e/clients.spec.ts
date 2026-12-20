@@ -19,17 +19,20 @@ test.describe('TASK-0011: Client Directory & Profile UI E2E', () => {
     const rows = table.locator('tbody tr');
     await expect(rows).toHaveCount(25);
 
-    // Pagination shows Page 1 of 2
+    // Pagination shows Page 1 of N (at least 2 pages from seeded clients)
     const paginationSummary = page.locator('[data-testid="pagination-summary"]');
-    await expect(paginationSummary).toHaveText('Page 1 of 2');
+    await expect(paginationSummary).toHaveText(/^Page 1 of [2-9]\d*$/);
+    const page1Summary = ((await paginationSummary.textContent()) ?? '').trim();
+    const totalPages = /^Page 1 of (\d+)$/.exec(page1Summary)?.[1];
+    expect(totalPages).toBeDefined();
 
     // Activating Next button navigates to page 2
     const nextBtn = page.locator('[data-testid="pagination-next-btn"]');
     await expect(nextBtn).toBeEnabled();
     await nextBtn.click();
 
-    // Page 2 shows remaining 25 clients and Page 2 of 2
-    await expect(paginationSummary).toHaveText('Page 2 of 2');
+    // Page 2 shows remaining clients and Page 2 of N
+    await expect(paginationSummary).toHaveText(`Page 2 of ${totalPages ?? ''}`);
     const prevBtn = page.locator('[data-testid="pagination-prev-btn"]');
     await expect(prevBtn).toBeEnabled();
   });

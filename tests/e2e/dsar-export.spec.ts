@@ -1,7 +1,31 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import fs from 'node:fs';
+import { E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
 import { waitForDialogReady } from '../helpers/e2e-visibility';
+
+async function triggerExportDownload(
+  page: import('@playwright/test').Page,
+): Promise<import('@playwright/test').Download> {
+  const downloadPromise = page.waitForEvent('download');
+  await page.click('[data-testid="export-submit-btn"]');
+  const passwordInput = page.locator('[data-testid="export-password-input"]');
+  const outcome = await Promise.race([
+    downloadPromise.then((download) => ({ type: 'download' as const, download })),
+    passwordInput.waitFor({ state: 'visible', timeout: 5000 }).then(
+      () => ({ type: 'reauth' as const }),
+      () => ({ type: 'timeout' as const }),
+    ),
+  ]);
+  if (outcome.type === 'download') {
+    return outcome.download;
+  }
+  if (outcome.type === 'reauth') {
+    await passwordInput.fill(E2E_OWNER_PASSWORD);
+    await page.click('[data-testid="export-reauth-submit-btn"]');
+  }
+  return await downloadPromise;
+}
 
 async function createTestClient(
   page: import('@playwright/test').Page,
@@ -53,10 +77,7 @@ test.describe('TASK-0015: DSAR Data Export E2E (AC-9 to AC-12)', () => {
     // Trigger JSON download
     await jsonBtn.click();
 
-    const [jsonDownload] = await Promise.all([
-      page.waitForEvent('download'),
-      page.click('[data-testid="export-submit-btn"]'),
-    ]);
+    const jsonDownload = await triggerExportDownload(page);
 
     // Verify downloaded filename structure: ownlight-data-export-<uuid>-<YYYY-MM-DD>.json
     const jsonFilename = jsonDownload.suggestedFilename();
@@ -99,10 +120,7 @@ test.describe('TASK-0015: DSAR Data Export E2E (AC-9 to AC-12)', () => {
     await page.selectOption('[data-testid="export-locale-select"]', 'de');
 
     // Trigger HTML download in German
-    const [htmlDownload] = await Promise.all([
-      page.waitForEvent('download'),
-      page.click('[data-testid="export-submit-btn"]'),
-    ]);
+    const htmlDownload = await triggerExportDownload(page);
 
     const htmlFilename = htmlDownload.suggestedFilename();
     expect(htmlFilename).toMatch(/^ownlight-data-export-[0-9a-f-]{36}-\d{4}-\d{2}-\d{2}\.html$/);
@@ -143,10 +161,7 @@ test.describe('TASK-0015: DSAR Data Export E2E (AC-9 to AC-12)', () => {
     ).toEqual([]);
 
     // Trigger HTML download
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      page.click('[data-testid="export-submit-btn"]'),
-    ]);
+    const download = await triggerExportDownload(page);
 
     const downloadPath = await download.path();
     expect(downloadPath).toBeTruthy();

@@ -1,6 +1,28 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
 import { waitForDialogReady } from '../helpers/e2e-visibility';
+
+async function submitErasureWithOptionalReauth(
+  page: import('@playwright/test').Page,
+  submitSelector: string,
+  settledPromise: Promise<unknown>,
+) {
+  await page.click(submitSelector);
+  const passwordInput = page.locator('[data-testid="erasure-password-input"]');
+  const outcome = await Promise.race([
+    settledPromise.then(() => 'settled' as const),
+    passwordInput.waitFor({ state: 'visible', timeout: 5000 }).then(
+      () => 'reauth' as const,
+      () => 'timeout' as const,
+    ),
+  ]);
+  if (outcome === 'reauth') {
+    await passwordInput.fill(E2E_OWNER_PASSWORD);
+    await page.click('[data-testid="erasure-confirm-password-btn"]');
+    await settledPromise;
+  }
+}
 
 async function createTestClient(
   page: import('@playwright/test').Page,
@@ -60,7 +82,11 @@ test.describe('TASK-0016: Erasure with retention-lock awareness E2E (AC-10 to AC
     await expect(submitBtn).toBeEnabled();
 
     // Execute deletion
-    await submitBtn.click();
+    await submitErasureWithOptionalReauth(
+      page,
+      '[data-testid="erasure-submit-btn"]',
+      page.waitForURL(/\/en\/clients\?deleted=1/),
+    );
 
     // AC-10: Navigates to directory with status banner
     await expect(page).toHaveURL(/\/en\/clients\?deleted=1/);
@@ -106,7 +132,11 @@ test.describe('TASK-0016: Erasure with retention-lock awareness E2E (AC-10 to AC
 
     const submitBtnDe = page.locator('[data-testid="erasure-submit-btn"]');
     await expect(submitBtnDe).toBeEnabled();
-    await submitBtnDe.click();
+    await submitErasureWithOptionalReauth(
+      page,
+      '[data-testid="erasure-submit-btn"]',
+      page.waitForURL(/\/de\/clients\?deleted=1/),
+    );
 
     // Redirection with German localized banner
     await expect(page).toHaveURL(/\/de\/clients\?deleted=1/);
@@ -168,7 +198,11 @@ test.describe('TASK-0016: Erasure with retention-lock awareness E2E (AC-10 to AC
 
     const submitBtn = page.locator('[data-testid="erasure-submit-btn"]');
     await expect(submitBtn).toBeEnabled();
-    await submitBtn.click();
+    await submitErasureWithOptionalReauth(
+      page,
+      '[data-testid="erasure-submit-btn"]',
+      dialog.waitFor({ state: 'hidden' }),
+    );
 
     // Dialog closes and profile remains with 1 contact
     await expect(dialog).not.toBeVisible();

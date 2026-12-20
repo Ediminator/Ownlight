@@ -1,71 +1,12 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-function getLatestRunDir(): string {
-  if (process.env.RUN_DIR) return process.env.RUN_DIR;
-  const runsRoot = path.resolve(import.meta.dirname, '../../../../control/ownlight/runs/TASK-0057');
-  if (fs.existsSync(runsRoot)) {
-    const entries = fs
-      .readdirSync(runsRoot)
-      .filter((d) => d.startsWith('iter-'))
-      .sort();
-    const last = entries[entries.length - 1];
-    if (last) {
-      return last;
-    }
-  }
-  return 'iter-01';
-}
-
-const RUN_DIR_PARAM = getLatestRunDir();
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0057/${RUN_DIR_PARAM}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
+import { waitForDialogReady } from '../helpers/e2e-visibility';
 
 test.describe('TASK-0057: Packages, Catalogue & Studio Tax Settings E2E', () => {
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
-
-  test.beforeEach(async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-  });
-
   test('AC-6: Unauthenticated request to /en/settings/packages redirects to sign-in', async ({
     browser,
   }) => {
-    const unauthContext = await browser.newContext();
+    const unauthContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const unauthPage = await unauthContext.newPage();
 
     await unauthPage.goto('/en/settings/packages');
@@ -93,8 +34,7 @@ test.describe('TASK-0057: Packages, Catalogue & Studio Tax Settings E2E', () => 
     // Open Create Package Modal
     await page.locator('[data-testid="create-package-button"]').click();
     const modal = page.locator('[data-testid="package-modal"]');
-    await expect(modal).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(modal);
 
     // Fill package details
     await page.fill('[data-testid="package-name-input"]', 'Full Day Wedding Coverage');
@@ -145,8 +85,7 @@ test.describe('TASK-0057: Packages, Catalogue & Studio Tax Settings E2E', () => 
     await editBtn.click();
 
     const modal = page.locator('[data-testid="package-modal"]');
-    await expect(modal).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(modal);
 
     // Update package name
     await page.fill('[data-testid="package-name-input"]', 'Luxury Wedding Collection');
@@ -176,8 +115,7 @@ test.describe('TASK-0057: Packages, Catalogue & Studio Tax Settings E2E', () => 
 
     // Verify archive confirmation dialog
     const dialog = page.locator('[data-testid="package-archive-dialog"]');
-    await expect(dialog).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(dialog);
 
     // Confirm archive
     await page.locator('[data-testid="confirm-archive-btn"]').click();
@@ -207,8 +145,7 @@ test.describe('TASK-0057: Packages, Catalogue & Studio Tax Settings E2E', () => 
     // Open Catalogue Item Modal
     await page.locator('[data-testid="create-catalogue-item-btn"]').click();
     const modal = page.locator('[data-testid="catalogue-item-modal"]');
-    await expect(modal).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(modal);
 
     // Fill item details
     await page.fill('[data-testid="catalogue-item-name-input"]', 'Drone Aerial Footage');
@@ -286,8 +223,7 @@ test.describe('TASK-0057: Packages, Catalogue & Studio Tax Settings E2E', () => 
     // 1. Package modal empty required fields
     await page.locator('[data-testid="create-package-button"]').click();
     const packageModal = page.locator('[data-testid="package-modal"]');
-    await expect(packageModal).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(packageModal);
 
     // Clear title and submit
     await page.fill('[data-testid="package-name-input"]', '');
@@ -306,8 +242,7 @@ test.describe('TASK-0057: Packages, Catalogue & Studio Tax Settings E2E', () => 
     await page.locator('[data-testid="tab-catalogue"]').click();
     await page.locator('[data-testid="create-catalogue-item-btn"]').click();
     const catModal = page.locator('[data-testid="catalogue-item-modal"]');
-    await expect(catModal).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(catModal);
 
     await page.fill('[data-testid="catalogue-item-name-input"]', '');
     await page.locator('[data-testid="save-catalogue-item-btn"]').click();
@@ -381,40 +316,28 @@ test.describe('TASK-0057: Packages, Catalogue & Studio Tax Settings E2E', () => 
       .analyze();
     expect(packagesAxeLight.violations).toEqual([]);
 
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'packages-tab-1280px-light.png'),
-    });
-
     // 2. Dark theme scan on Packages tab
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(200);
+    await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
 
     const packagesAxeDark = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(packagesAxeDark.violations).toEqual([]);
 
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'packages-tab-1280px-dark.png'),
-    });
-
     // 3. Open Package Modal Axe Scan
     await page.emulateMedia({ colorScheme: 'light' });
     await page.locator('[data-testid="create-package-button"]').click();
-    await page.waitForSelector('[data-testid="package-modal"]', { state: 'visible' });
-    await page.waitForTimeout(300);
+    const packageModal = page.locator('[data-testid="package-modal"]');
+    await waitForDialogReady(packageModal);
 
     const modalAxeLight = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(modalAxeLight.violations).toEqual([]);
 
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'package-create-modal-1280px-light.png'),
-    });
-
     await page.locator('[data-testid="package-modal-cancel-btn"]').click();
-    await expect(page.locator('[data-testid="package-modal"]')).not.toBeVisible();
+    await expect(packageModal).not.toBeVisible();
 
     // 4. Catalogue tab Axe Scan
     await page.locator('[data-testid="tab-catalogue"]').click();
@@ -425,10 +348,6 @@ test.describe('TASK-0057: Packages, Catalogue & Studio Tax Settings E2E', () => 
       .analyze();
     expect(catalogueAxe.violations).toEqual([]);
 
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'catalogue-tab-1280px-light.png'),
-    });
-
     // 5. Tax settings tab Axe Scan
     await page.locator('[data-testid="tab-tax"]').click();
     await expect(page.locator('[data-testid="tabpanel-tax"]')).toBeVisible();
@@ -437,9 +356,5 @@ test.describe('TASK-0057: Packages, Catalogue & Studio Tax Settings E2E', () => 
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze();
     expect(taxAxe.violations).toEqual([]);
-
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'tax-settings-tab-1280px-light.png'),
-    });
   });
 });

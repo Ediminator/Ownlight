@@ -1,58 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
 import { isVisibleWithin, waitForDialogReady } from '../helpers/e2e-visibility';
 import { E2E_PACKAGE_WEDDING_ID, E2E_CATALOGUE_ITEM_1_ID } from '../helpers/e2e-proposals-helper';
 import { E2E_CONTRACT_TEMPLATE_WEDDING_ID } from '../helpers/e2e-contracts-helper';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-function getLatestRunDir(): string {
-  if (process.env.RUN_DIR) return process.env.RUN_DIR;
-  const runsRoot = path.resolve(import.meta.dirname, '../../../../control/ownlight/runs/TASK-0071');
-  if (fs.existsSync(runsRoot)) {
-    const entries = fs
-      .readdirSync(runsRoot)
-      .filter((d) => d.startsWith('iter-'))
-      .sort();
-    const last = entries[entries.length - 1];
-    if (last) {
-      return last;
-    }
-  }
-  return 'iter-01';
-}
-
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0071/${getLatestRunDir()}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: Page) {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
 
 async function createTestClient(
   page: Page,
@@ -107,15 +57,10 @@ test.describe
   let englishProjectId = '';
   let germanProjectId = '';
 
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
-
   test.afterAll(async ({ browser }) => {
-    const page = await browser.newPage();
+    const ownerContext = await browser.newContext({ storageState: '.auth/owner.json' });
+    const page = await ownerContext.newPage();
     try {
-      await ensureOwnerBootstrappedAndSignedIn(page);
-
       // Restore studio countersignature mode to pre_signed baseline
       await page.goto('/en/settings/contracts');
       if (await isVisibleWithin(page.locator('[data-testid="tab-signing"]'), 3000)) {
@@ -158,7 +103,7 @@ test.describe
         }
       }
     } finally {
-      await page.close();
+      await ownerContext.close();
     }
   });
 
@@ -167,13 +112,11 @@ test.describe
   }) => {
     test.setTimeout(180000);
 
-    const ownerContext = await browser.newContext();
+    const ownerContext = await browser.newContext({ storageState: '.auth/owner.json' });
     await ownerContext.grantPermissions(['clipboard-read', 'clipboard-write']);
     const page = await ownerContext.newPage();
 
     try {
-      await ensureOwnerBootstrappedAndSignedIn(page);
-
       // 1. Studio settings: configure signatory profile & pre_signed countersignature mode
       await page.goto('/en/settings/contracts');
       await expect(page.locator('[data-testid="contracts-settings-view"]')).toBeVisible();
@@ -226,7 +169,9 @@ test.describe
       await page.locator('[data-testid="done-send-modal-btn"]').click();
 
       // Accept proposal in fresh cookieless context
-      const proposalClientCtx = await browser.newContext();
+      const proposalClientCtx = await browser.newContext({
+        storageState: { cookies: [], origins: [] },
+      });
       const proposalClientPage = await proposalClientCtx.newPage();
       await proposalClientPage.goto(proposalTokenUrl);
       await expect(proposalClientPage.locator('[data-testid="public-proposal-view"]')).toBeVisible({
@@ -315,7 +260,10 @@ test.describe
       });
 
       // 6. Cookieless client SES ceremony in non-Europe/Berlin timezone
-      const signingCtx = await browser.newContext({ timezoneId: 'America/New_York' });
+      const signingCtx = await browser.newContext({
+        storageState: { cookies: [], origins: [] },
+        timezoneId: 'America/New_York',
+      });
       const signingPage = await signingCtx.newPage();
       await signingPage.goto(`/en/c/${rawToken}`);
 
@@ -411,13 +359,11 @@ test.describe
     test.setTimeout(180000);
     expect(createdClientId).not.toBe('');
 
-    const ownerContext = await browser.newContext();
+    const ownerContext = await browser.newContext({ storageState: '.auth/owner.json' });
     await ownerContext.grantPermissions(['clipboard-read', 'clipboard-write']);
     const page = await ownerContext.newPage();
 
     try {
-      await ensureOwnerBootstrappedAndSignedIn(page);
-
       // 1. Create fresh Inquiry project (no accepted proposal) so stage starts at 'inquiry'
       germanProjectId = await createTestProject(
         page,
@@ -464,7 +410,7 @@ test.describe
       expect(axeRevokeLight.violations).toEqual([]);
 
       await page.emulateMedia({ colorScheme: 'dark' });
-      await page.waitForTimeout(200);
+      await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
       const axeRevokeDark = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
         .analyze();
@@ -489,7 +435,7 @@ test.describe
       expect(axeVoidLight.violations).toEqual([]);
 
       await page.emulateMedia({ colorScheme: 'dark' });
-      await page.waitForTimeout(200);
+      await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
       const axeVoidDark = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
         .analyze();
@@ -548,7 +494,12 @@ test.describe
       ]) {
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.emulateMedia({ colorScheme: 'light' });
-        await page.waitForTimeout(100);
+        await page.waitForFunction(
+          (expectedWidth) =>
+            window.innerWidth === expectedWidth &&
+            window.matchMedia('(prefers-color-scheme: light)').matches,
+          vp.width,
+        );
 
         const hasOverflow = await page.evaluate(
           () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -561,17 +512,11 @@ test.describe
         expect(axeLight.violations).toEqual([]);
 
         await page.emulateMedia({ colorScheme: 'dark' });
-        await page.waitForTimeout(200);
+        await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
         const axeDark = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
           .analyze();
         expect(axeDark.violations).toEqual([]);
-
-        if (vp.width === 375 || vp.width === 1440) {
-          await page.screenshot({
-            path: path.join(UX_RUN_DIR, `project-contracts-${vp.name}-de-dark.png`),
-          });
-        }
       }
 
       // Check WCAG 2.5.8 >= 24x24 CSS px on interactive contract controls at 375px
@@ -592,7 +537,10 @@ test.describe
       }
 
       // 5. Client signs German contract at /de/c/[token] in cookieless context
-      const deClientCtx = await browser.newContext({ timezoneId: 'UTC' });
+      const deClientCtx = await browser.newContext({
+        storageState: { cookies: [], origins: [] },
+        timezoneId: 'UTC',
+      });
       const deClientPage = await deClientCtx.newPage();
       await deClientPage.goto(`/de/c/${deToken}`);
       await expect(deClientPage.locator('[data-testid="public-contract-view"]')).toBeVisible();

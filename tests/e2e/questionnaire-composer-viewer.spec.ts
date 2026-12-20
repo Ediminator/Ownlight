@@ -1,39 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { waitForDialogReady, isVisibleWithin } from '../helpers/e2e-visibility';
+import { waitForDialogReady } from '../helpers/e2e-visibility';
 import { E2E_PROJECT_BOOKED_ID, E2E_PROJECT_INQUIRY_1_ID } from '../helpers/e2e-projects-helper';
 import {
   E2E_COMPLETED_QUESTIONNAIRE_FILE_ID,
   E2E_COMPLETED_QUESTIONNAIRE_ID,
   E2E_QT_WEDDING_TIMELINE_ID,
 } from '../helpers/e2e-questionnaires-helper';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-async function ensureOwnerBootstrappedAndSignedIn(page: Page): Promise<void> {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
 
 async function expectZeroAxeViolations(page: Page): Promise<void> {
   const results = await new AxeBuilder({ page })
@@ -45,16 +18,12 @@ async function expectZeroAxeViolations(page: Page): Promise<void> {
 test.describe.serial('TASK-0083: Questionnaire Composer & Response Viewer UI E2E', () => {
   let draftedQuestionnaireId = '';
 
-  test.beforeEach(async ({ page }) => {
-    await ensureOwnerBootstrappedAndSignedIn(page);
-  });
-
   test('AC-5: unauthenticated users redirect to sign-in and missing questionnaires return 404', async ({
     browser,
     page,
   }) => {
     test.setTimeout(60000);
-    const unauthContext = await browser.newContext();
+    const unauthContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const unauthPage = await unauthContext.newPage();
 
     await unauthPage.goto(`/en/projects/${E2E_PROJECT_INQUIRY_1_ID}/questionnaires/new`);

@@ -1,58 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
+import { isVisibleWithin, waitForDialogReady } from '../helpers/e2e-visibility';
 import { E2E_PACKAGE_WEDDING_ID, E2E_CATALOGUE_ITEM_1_ID } from '../helpers/e2e-proposals-helper';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-function getLatestRunDir(): string {
-  if (process.env.RUN_DIR) return process.env.RUN_DIR;
-  const runsRoot = path.resolve(import.meta.dirname, '../../../../control/ownlight/runs/TASK-0063');
-  if (fs.existsSync(runsRoot)) {
-    const entries = fs
-      .readdirSync(runsRoot)
-      .filter((d) => d.startsWith('iter-'))
-      .sort();
-    const last = entries[entries.length - 1];
-    if (last) {
-      return last;
-    }
-  }
-  return 'iter-01';
-}
-
-const RUN_DIR_PARAM = getLatestRunDir();
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0063/${RUN_DIR_PARAM}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
 
 async function createTestClient(
   page: import('@playwright/test').Page,
@@ -80,44 +29,44 @@ test.describe('TASK-0063: Epic E5 Complete E2E Journey Spec', () => {
   let proposalRawToken = '';
   let publicProposalUrl = '';
 
-  test.beforeAll(() => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-  });
-
   test.afterAll(async ({ browser }) => {
     // Clean up created project and client to preserve baseline seed counts
-    const page = await browser.newPage();
-    await ensureOwnerBootstrappedAndSignedIn(page);
+    const ownerContext = await browser.newContext({ storageState: '.auth/owner.json' });
+    const page = await ownerContext.newPage();
 
-    if (createdProjectId) {
-      await page.goto('/en/projects?view=list');
-      page.once('dialog', (dialog) => void dialog.accept());
-      const trigger = page.locator(`[data-testid="project-actions-trigger-${createdProjectId}"]`);
-      if (await isVisibleWithin(trigger, 2000)) {
-        await trigger.click();
-        const deleteBtn = page.locator(`[data-testid="project-action-delete-${createdProjectId}"]`);
-        await deleteBtn.click();
-        await expect(
-          page.locator(`[data-testid="project-table-row-${createdProjectId}"]`),
-        ).not.toBeVisible({ timeout: 5000 });
-      }
-    }
-
-    if (createdClientId) {
-      await page.goto(`/en/clients/${createdClientId}`);
-      const deleteBtn = page.locator('[data-testid="delete-client-btn"]');
-      if (await isVisibleWithin(deleteBtn, 2000)) {
-        await deleteBtn.click();
-        const confirmInput = page.locator('[data-testid="erasure-confirmation-input"]');
-        if (await isVisibleWithin(confirmInput, 2000)) {
-          await confirmInput.fill('Clara Journey');
-          await page.locator('[data-testid="erasure-submit-btn"]').click();
-          await expect(page).toHaveURL(/\/en\/clients/, { timeout: 5000 });
+    try {
+      if (createdProjectId) {
+        await page.goto('/en/projects?view=list');
+        page.once('dialog', (dialog) => void dialog.accept());
+        const trigger = page.locator(`[data-testid="project-actions-trigger-${createdProjectId}"]`);
+        if (await isVisibleWithin(trigger, 2000)) {
+          await trigger.click();
+          const deleteBtn = page.locator(
+            `[data-testid="project-action-delete-${createdProjectId}"]`,
+          );
+          await deleteBtn.click();
+          await expect(
+            page.locator(`[data-testid="project-table-row-${createdProjectId}"]`),
+          ).not.toBeVisible({ timeout: 5000 });
         }
       }
-    }
 
-    await page.close();
+      if (createdClientId) {
+        await page.goto(`/en/clients/${createdClientId}`);
+        const deleteBtn = page.locator('[data-testid="delete-client-btn"]');
+        if (await isVisibleWithin(deleteBtn, 2000)) {
+          await deleteBtn.click();
+          const confirmInput = page.locator('[data-testid="erasure-confirmation-input"]');
+          if (await isVisibleWithin(confirmInput, 2000)) {
+            await confirmInput.fill('Clara Journey');
+            await page.locator('[data-testid="erasure-submit-btn"]').click();
+            await expect(page).toHaveURL(/\/en\/clients/, { timeout: 5000 });
+          }
+        }
+      }
+    } finally {
+      await ownerContext.close();
+    }
   });
 
   test('AC-4: Complete Epic E5 Journey (Catalogue -> Proposal -> Link -> Client Acceptance -> Booked Stage & Timeline)', async ({
@@ -127,10 +76,8 @@ test.describe('TASK-0063: Epic E5 Complete E2E Journey Spec', () => {
     test.setTimeout(180000);
 
     // -----------------------------------------------------------------
-    // Step 1: Owner login & Packages Catalogue verification
+    // Step 1: Packages Catalogue verification (owner storageState)
     // -----------------------------------------------------------------
-    await ensureOwnerBootstrappedAndSignedIn(page);
-
     await page.goto('/en/settings/packages');
     await expect(page.locator('[data-testid="packages-settings-view"]')).toBeVisible();
     await expect(page.locator('[data-testid="tab-packages"]')).toBeVisible();
@@ -159,7 +106,7 @@ test.describe('TASK-0063: Epic E5 Complete E2E Journey Spec', () => {
     await newProjectBtn.click();
 
     const newProjectDialog = page.locator('[data-testid="new-project-dialog"]');
-    await expect(newProjectDialog).toBeVisible();
+    await waitForDialogReady(newProjectDialog);
 
     await page.locator('[data-testid="new-project-title-input"]').fill('Epic E5 Commission');
     await page.locator('[data-testid="new-project-client-select"]').selectOption(createdClientId);
@@ -234,8 +181,7 @@ test.describe('TASK-0063: Epic E5 Complete E2E Journey Spec', () => {
     await openSendBtn.click();
 
     const sendModal = page.locator('[data-testid="send-proposal-modal"]');
-    await expect(sendModal).toBeVisible();
-    await page.waitForTimeout(300);
+    await waitForDialogReady(sendModal);
 
     const emailInput = page.locator('[data-testid="send-recipient-email-input"]');
     await emailInput.fill(clientEmail);
@@ -251,11 +197,6 @@ test.describe('TASK-0063: Epic E5 Complete E2E Journey Spec', () => {
     const tokenMatch = /\/p\/([a-zA-Z0-9_-]+)/.exec(publicProposalUrl);
     if (!tokenMatch?.[1]) throw new Error('Could not parse token from proposal URL');
     proposalRawToken = tokenMatch[1];
-
-    // Capture screenshot of proposal builder send notification
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'desktop-proposal-builder-sent.png'),
-    });
 
     // -----------------------------------------------------------------
     // Step 5: Project Detail View - Sent Proposal Card & Copy Public Link
@@ -280,15 +221,10 @@ test.describe('TASK-0063: Epic E5 Complete E2E Journey Spec', () => {
     const linkCopiedFeedback = page.locator('[data-testid="link-copied-feedback"]');
     await expect(linkCopiedFeedback).toBeVisible({ timeout: 5000 });
 
-    // Capture screenshot of project proposals tab
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'desktop-project-detail-proposals-sent.png'),
-    });
-
     // -----------------------------------------------------------------
     // Step 6: Client Experience & Acceptance Ceremony (Fresh Context)
     // -----------------------------------------------------------------
-    const clientContext = await browser.newContext();
+    const clientContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const clientPage = await clientContext.newPage();
 
     await clientPage.goto(`/en/p/${proposalRawToken}`);
@@ -331,8 +267,7 @@ test.describe('TASK-0063: Epic E5 Complete E2E Journey Spec', () => {
     await openAcceptBtn.click();
 
     const acceptModal = clientPage.locator('[data-testid="accept-proposal-dialog"]');
-    await expect(acceptModal).toBeVisible();
-    await clientPage.waitForTimeout(300);
+    await waitForDialogReady(acceptModal);
 
     // Test form validation: empty submit triggers programmatic errors (WCAG 3.3.1)
     const confirmAcceptBtn = clientPage.locator('[data-testid="confirm-accept-btn"]');
@@ -364,11 +299,6 @@ test.describe('TASK-0063: Epic E5 Complete E2E Journey Spec', () => {
     await expect(acceptedBanner).toBeVisible({ timeout: 10000 });
     await expect(acceptedBanner).toContainText('Clara Journey');
 
-    // Capture screenshot of accepted client view
-    await clientPage.screenshot({
-      path: path.join(UX_RUN_DIR, 'desktop-proposal-public-accepted.png'),
-    });
-
     await clientContext.close();
 
     // -----------------------------------------------------------------
@@ -397,11 +327,6 @@ test.describe('TASK-0063: Epic E5 Complete E2E Journey Spec', () => {
     await expect(validityText).toBeVisible();
     await expect(validityText).toContainText('Accepted on');
 
-    // Capture screenshot of accepted proposals tab
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'desktop-project-detail-proposals-accepted.png'),
-    });
-
     // 4. Client timeline contains proposal.accepted event
     await page.goto(`/en/clients/${createdClientId}`);
     await expect(page.locator('[data-testid="timeline-heading"]')).toBeVisible();
@@ -409,11 +334,6 @@ test.describe('TASK-0063: Epic E5 Complete E2E Journey Spec', () => {
     const proposalAcceptedEvent = page.locator('[data-event-type="proposal.accepted"]').first();
     await expect(proposalAcceptedEvent).toBeVisible({ timeout: 10000 });
     await expect(proposalAcceptedEvent).toContainText('Proposal accepted');
-
-    // Capture screenshot of client timeline
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'desktop-client-timeline-proposal-accepted.png'),
-    });
 
     // -----------------------------------------------------------------
     // Step 8: Multi-theme Axe scans across Light & Dark modes
@@ -426,7 +346,7 @@ test.describe('TASK-0063: Epic E5 Complete E2E Journey Spec', () => {
 
     // Scan client timeline in dark mode
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(300);
+    await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
 
     const axeTimelineDark = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])

@@ -59,7 +59,7 @@ function asPatternList(value: unknown): RegExp[] {
 }
 
 describe('TASK-0091: Wave 1 E1-E2 E2E spec migration & Playwright routing', () => {
-  it('AC-1: routes all 14 Wave 1 specs through authenticated storageState and excludes them from authenticated-legacy without weakening guardrails', () => {
+  it('AC-1: routes all 14 Wave 1 specs through authenticated storageState in the 4-project DAG without weakening guardrails', () => {
     expect(playwrightConfig.fullyParallel).toBe(false);
     expect(playwrightConfig.forbidOnly).toBe(true);
     expect(playwrightConfig.retries).toBe(0);
@@ -71,24 +71,26 @@ describe('TASK-0091: Wave 1 E1-E2 E2E spec migration & Playwright routing', () =
     const byName = new Map(projects.map((project) => [project.name, project]));
 
     const authenticated = byName.get('authenticated');
-    const authenticatedLegacy = byName.get('authenticated-legacy');
+    const publicProject = byName.get('public');
 
     expect(authenticated).toBeDefined();
-    expect(authenticatedLegacy).toBeDefined();
+    expect(byName.get('authenticated-legacy')).toBeUndefined();
+    expect(authenticated?.dependencies).toEqual(['setup']);
     expect(authenticated?.use?.storageState).toBe('.auth/owner.json');
+    expect(authenticated?.testMatch).toBeUndefined();
 
-    const authMatch = asPatternList(authenticated?.testMatch);
-    const legacyIgnore = asPatternList(authenticatedLegacy?.testIgnore);
+    const authIgnore = asPatternList(authenticated?.testIgnore);
+    const publicMatch = asPatternList(publicProject?.testMatch);
 
     for (const spec of WAVE_1_SPECS) {
       expect(
-        authMatch.some((pattern) => pattern.test(spec)),
-        `Expected authenticated.testMatch to include ${spec}`,
-      ).toBe(true);
+        authIgnore.some((pattern) => pattern.test(spec)),
+        `Expected authenticated.testIgnore not to exclude ${spec}`,
+      ).toBe(false);
       expect(
-        legacyIgnore.some((pattern) => pattern.test(spec)),
-        `Expected authenticated-legacy.testIgnore to exclude ${spec}`,
-      ).toBe(true);
+        publicMatch.some((pattern) => pattern.test(spec)),
+        `Expected public.testMatch not to match ${spec}`,
+      ).toBe(false);
     }
   });
 

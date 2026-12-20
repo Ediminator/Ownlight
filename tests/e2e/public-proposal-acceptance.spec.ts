@@ -1,58 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import fs from 'node:fs';
-import path from 'node:path';
-import { E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
-import { isVisibleWithin } from '../helpers/e2e-visibility';
+import { isVisibleWithin, waitForDialogReady } from '../helpers/e2e-visibility';
 import { E2E_PACKAGE_WEDDING_ID, E2E_CATALOGUE_ITEM_1_ID } from '../helpers/e2e-proposals-helper';
-
-const VALID_SETUP_TOKEN =
-  process.env.SETUP_TOKEN ?? 'c4d7e8f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9';
-
-function getLatestRunDir(): string {
-  if (process.env.RUN_DIR) return process.env.RUN_DIR;
-  const runsRoot = path.resolve(import.meta.dirname, '../../../../control/ownlight/runs/TASK-0062');
-  if (fs.existsSync(runsRoot)) {
-    const entries = fs
-      .readdirSync(runsRoot)
-      .filter((d) => d.startsWith('iter-'))
-      .sort();
-    const last = entries[entries.length - 1];
-    if (last) {
-      return last;
-    }
-  }
-  return 'iter-01';
-}
-
-const RUN_DIR_PARAM = getLatestRunDir();
-const UX_RUN_DIR = path.resolve(
-  import.meta.dirname,
-  `../../../../control/ownlight/runs/TASK-0062/${RUN_DIR_PARAM}/ux`,
-);
-
-async function ensureOwnerBootstrappedAndSignedIn(page: import('@playwright/test').Page) {
-  await page.goto('/en/setup');
-  const setupForm = page.locator('[data-testid="setup-form"]');
-  if (await isVisibleWithin(setupForm, 1500)) {
-    await page.fill('[data-testid="setup-token-input"]', VALID_SETUP_TOKEN);
-    await page.fill('[data-testid="name-input"]', 'Studio Owner');
-    await page.fill('[data-testid="email-input"]', E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="setup-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/setup/);
-    return;
-  }
-
-  await page.goto('/en/sign-in');
-  const emailInput = page.locator('[data-testid="email-input"]');
-  if (await isVisibleWithin(emailInput, 1500)) {
-    await emailInput.fill(E2E_OWNER_EMAIL);
-    await page.fill('[data-testid="password-input"]', E2E_OWNER_PASSWORD);
-    await page.click('[data-testid="signin-submit-btn"]');
-    await expect(page).not.toHaveURL(/\/sign-in$/);
-  }
-}
 
 test.describe('TASK-0062: Public Interactive Proposal Acceptance E2E Tests', () => {
   let createdProjectId = '';
@@ -60,126 +9,137 @@ test.describe('TASK-0062: Public Interactive Proposal Acceptance E2E Tests', () 
   let publicProposalUrl = '';
 
   test.beforeAll(async ({ browser }) => {
-    fs.mkdirSync(UX_RUN_DIR, { recursive: true });
-
     // 1. Setup owner page to compose and send a test proposal
-    const page = await browser.newPage();
-    await ensureOwnerBootstrappedAndSignedIn(page);
+    const ownerContext = await browser.newContext({ storageState: '.auth/owner.json' });
+    const page = await ownerContext.newPage();
 
-    // 2. Create isolated project via New Project modal
-    await page.goto('/en/projects?view=list');
-    const newProjectBtn = page.locator('[data-testid="new-project-btn"]').first();
-    await expect(newProjectBtn).toBeVisible({ timeout: 10000 });
-    await newProjectBtn.click();
+    try {
+      // 2. Create isolated project via New Project modal
+      await page.goto('/en/projects?view=list');
+      const newProjectBtn = page.locator('[data-testid="new-project-btn"]').first();
+      await expect(newProjectBtn).toBeVisible({ timeout: 10000 });
+      await newProjectBtn.click();
 
-    const dialog = page.locator('[data-testid="new-project-dialog"]');
-    await expect(dialog).toBeVisible();
+      const dialog = page.locator('[data-testid="new-project-dialog"]');
+      await waitForDialogReady(dialog);
 
-    await page.locator('[data-testid="new-project-title-input"]').fill('Acceptance E2E Commission');
-    await page.locator('[data-testid="new-project-type-select"]').selectOption('commercial');
-    await page.locator('[data-testid="new-project-price-input"]').fill('2800.00');
+      await page
+        .locator('[data-testid="new-project-title-input"]')
+        .fill('Acceptance E2E Commission');
+      await page.locator('[data-testid="new-project-type-select"]').selectOption('commercial');
+      await page.locator('[data-testid="new-project-price-input"]').fill('2800.00');
 
-    await page.locator('[data-testid="new-project-submit-btn"]').click();
-    await expect(page).toHaveURL(/\/en\/projects\/[0-9a-f-]{36}/, { timeout: 10000 });
+      await page.locator('[data-testid="new-project-submit-btn"]').click();
+      await expect(page).toHaveURL(/\/en\/projects\/[0-9a-f-]{36}/, { timeout: 10000 });
 
-    const createdUrl = page.url();
-    const parsedId = createdUrl.split('/').pop()?.split('?')[0];
-    if (parsedId) {
-      createdProjectId = parsedId;
+      const createdUrl = page.url();
+      const parsedId = createdUrl.split('/').pop()?.split('?')[0];
+      if (parsedId) {
+        createdProjectId = parsedId;
+      }
+      expect(createdProjectId).not.toBe('');
+
+      // 3. Compose a proposal with base package and optional add-on
+      await page.goto(`/en/projects/${createdProjectId}/proposals/new`);
+      await expect(page.locator('[data-testid="proposal-builder-view"]')).toBeVisible({
+        timeout: 10000,
+      });
+
+      // Select base package
+      const packageSelect = page.locator('[data-testid="package-select"]');
+      await expect(packageSelect).toBeVisible();
+      await packageSelect.selectOption(E2E_PACKAGE_WEDDING_ID);
+
+      // Add optional add-on
+      const addonSelect = page.locator('[data-testid="catalogue-addon-select"]');
+      await addonSelect.selectOption(E2E_CATALOGUE_ITEM_1_ID);
+      await page.locator('[data-testid="add-catalogue-addon-btn"]').click();
+
+      // Configure add-on as optional with max quantity = 2
+      const optionalToggle = page.locator('[data-testid="addon-optional-toggle-0"]');
+      await optionalToggle.check();
+      const maxQtyInput = page.locator('[data-testid="addon-max-quantity-0"]');
+      await maxQtyInput.fill('2');
+
+      // Save draft
+      await page.locator('[data-testid="save-draft-btn"]').click();
+      await expect(page).toHaveURL(
+        new RegExp(`.*/projects/${createdProjectId}/proposals/[0-9a-f-]{36}`),
+        { timeout: 10000 },
+      );
+
+      // Send proposal to client
+      const openSendBtn = page.locator('[data-testid="open-send-proposal-btn"]');
+      await expect(openSendBtn).toBeVisible({ timeout: 10000 });
+      await openSendBtn.click();
+
+      const sendModal = page.locator('[data-testid="send-proposal-modal"]');
+      await waitForDialogReady(sendModal);
+
+      const emailInput = page.locator('[data-testid="send-recipient-email-input"]');
+      await emailInput.fill('emma.watson@example.com');
+
+      await page.locator('[data-testid="submit-send-proposal-btn"]').click();
+
+      // Read generated proposal URL
+      const tokenUrlElement = page.locator('[data-testid="proposal-token-url"]');
+      await expect(tokenUrlElement).toBeVisible({ timeout: 10000 });
+      publicProposalUrl = await tokenUrlElement.inputValue();
+      expect(publicProposalUrl).toContain('/p/');
+
+      const tokenMatch = /\/p\/([a-zA-Z0-9_-]+)/.exec(publicProposalUrl);
+      if (tokenMatch?.[1]) {
+        proposalRawToken = tokenMatch[1];
+      }
+      expect(proposalRawToken).not.toBe('');
+    } finally {
+      await ownerContext.close();
     }
-    expect(createdProjectId).not.toBe('');
-
-    // 3. Compose a proposal with base package and optional add-on
-    await page.goto(`/en/projects/${createdProjectId}/proposals/new`);
-    await expect(page.locator('[data-testid="proposal-builder-view"]')).toBeVisible({
-      timeout: 10000,
-    });
-
-    // Select base package
-    const packageSelect = page.locator('[data-testid="package-select"]');
-    await expect(packageSelect).toBeVisible();
-    await packageSelect.selectOption(E2E_PACKAGE_WEDDING_ID);
-
-    // Add optional add-on
-    const addonSelect = page.locator('[data-testid="catalogue-addon-select"]');
-    await addonSelect.selectOption(E2E_CATALOGUE_ITEM_1_ID);
-    await page.locator('[data-testid="add-catalogue-addon-btn"]').click();
-
-    // Configure add-on as optional with max quantity = 2
-    const optionalToggle = page.locator('[data-testid="addon-optional-toggle-0"]');
-    await optionalToggle.check();
-    const maxQtyInput = page.locator('[data-testid="addon-max-quantity-0"]');
-    await maxQtyInput.fill('2');
-
-    // Save draft
-    await page.locator('[data-testid="save-draft-btn"]').click();
-    await expect(page).toHaveURL(
-      new RegExp(`.*/projects/${createdProjectId}/proposals/[0-9a-f-]{36}`),
-      { timeout: 10000 },
-    );
-
-    // Send proposal to client
-    const openSendBtn = page.locator('[data-testid="open-send-proposal-btn"]');
-    await expect(openSendBtn).toBeVisible({ timeout: 10000 });
-    await openSendBtn.click();
-
-    const sendModal = page.locator('[data-testid="send-proposal-modal"]');
-    await expect(sendModal).toBeVisible();
-    await page.waitForTimeout(300);
-
-    const emailInput = page.locator('[data-testid="send-recipient-email-input"]');
-    await emailInput.fill('emma.watson@example.com');
-
-    await page.locator('[data-testid="submit-send-proposal-btn"]').click();
-
-    // Read generated proposal URL
-    const tokenUrlElement = page.locator('[data-testid="proposal-token-url"]');
-    await expect(tokenUrlElement).toBeVisible({ timeout: 10000 });
-    publicProposalUrl = await tokenUrlElement.inputValue();
-    expect(publicProposalUrl).toContain('/p/');
-
-    const tokenMatch = /\/p\/([a-zA-Z0-9_-]+)/.exec(publicProposalUrl);
-    if (tokenMatch?.[1]) {
-      proposalRawToken = tokenMatch[1];
-    }
-    expect(proposalRawToken).not.toBe('');
-
-    await page.close();
   });
 
   test.afterAll(async ({ browser }) => {
     // Clean up created project to preserve test isolation across pipeline Kanban tests
     if (createdProjectId) {
-      const page = await browser.newPage();
-      await ensureOwnerBootstrappedAndSignedIn(page);
-      await page.goto('/en/projects?view=list');
+      const ownerContext = await browser.newContext({ storageState: '.auth/owner.json' });
+      const page = await ownerContext.newPage();
+      try {
+        await page.goto('/en/projects?view=list');
 
-      page.once('dialog', (dialog) => void dialog.accept());
-      const trigger = page.locator(`[data-testid="project-actions-trigger-${createdProjectId}"]`);
-      if (await isVisibleWithin(trigger, 2000)) {
-        await trigger.click();
-        const deleteBtn = page.locator(`[data-testid="project-action-delete-${createdProjectId}"]`);
-        await deleteBtn.click();
-        await expect(
-          page.locator(`[data-testid="project-table-row-${createdProjectId}"]`),
-        ).not.toBeVisible({ timeout: 5000 });
+        page.once('dialog', (dialog) => void dialog.accept());
+        const trigger = page.locator(`[data-testid="project-actions-trigger-${createdProjectId}"]`);
+        if (await isVisibleWithin(trigger, 2000)) {
+          await trigger.click();
+          const deleteBtn = page.locator(
+            `[data-testid="project-action-delete-${createdProjectId}"]`,
+          );
+          await deleteBtn.click();
+          await expect(
+            page.locator(`[data-testid="project-table-row-${createdProjectId}"]`),
+          ).not.toBeVisible({ timeout: 5000 });
+        }
+      } finally {
+        await ownerContext.close();
       }
-      await page.close();
     }
   });
 
   test('AC-1: Cookieless protection & security headers on public proposal route', async ({
-    request,
+    browser,
   }) => {
     expect(proposalRawToken).toBeDefined();
-    const response = await request.get(`/en/p/${proposalRawToken}`);
-    expect(response.status()).toBe(200);
+    const clientContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    try {
+      const response = await clientContext.request.get(`/en/p/${proposalRawToken}`);
+      expect(response.status()).toBe(200);
 
-    const headers = response.headers();
-    // Verify X-Robots-Tag prevents search engine indexing
-    expect(headers['x-robots-tag']).toBe('noindex, nofollow, noarchive');
-    // Verify set-cookie is stripped
-    expect(headers['set-cookie']).toBeUndefined();
+      const headers = response.headers();
+      // Verify X-Robots-Tag prevents search engine indexing
+      expect(headers['x-robots-tag']).toBe('noindex, nofollow, noarchive');
+      // Verify set-cookie is stripped
+      expect(headers['set-cookie']).toBeUndefined();
+    } finally {
+      await clientContext.close();
+    }
   });
 
   test('AC-2 & AC-3: Public proposal client acceptance journey, reactive calculation, modal validation, and acceptance confirmation', async ({
@@ -189,7 +149,7 @@ test.describe('TASK-0062: Public Interactive Proposal Acceptance E2E Tests', () 
     expect(proposalRawToken).toBeDefined();
 
     // Client visits in a fresh unauthenticated browser context
-    const clientContext = await browser.newContext();
+    const clientContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await clientContext.newPage();
 
     await page.goto(`/en/p/${proposalRawToken}`);
@@ -232,25 +192,13 @@ test.describe('TASK-0062: Public Interactive Proposal Acceptance E2E Tests', () 
     await decreaseBtn.click();
     await expect(totalDisplay).toContainText('3,050.00');
 
-    // Capture desktop proposal screenshot for UX review
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'desktop-proposal-public-en.png'),
-      fullPage: true,
-    });
-
     // 5. Open Accept Proposal modal (WCAG 2.4.3 focus restoration check)
     const openAcceptBtn = page.locator('[data-testid="accept-proposal-btn"]');
     await expect(openAcceptBtn).toBeVisible();
     await openAcceptBtn.click();
 
     const acceptModal = page.locator('[data-testid="accept-proposal-dialog"]');
-    await expect(acceptModal).toBeVisible();
-    await page.waitForTimeout(300); // Wait for modal fade-in animation
-
-    // Capture modal screenshot for UX review
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'desktop-proposal-public-modal.png'),
-    });
+    await waitForDialogReady(acceptModal);
 
     // 6. Test form validation on empty submit (WCAG 3.3.1 error association)
     const submitBtn = page.locator('[data-testid="confirm-accept-btn"]');
@@ -302,12 +250,6 @@ test.describe('TASK-0062: Public Interactive Proposal Acceptance E2E Tests', () 
     // Verify add-on controls are now disabled
     await expect(addonToggle).toBeDisabled();
 
-    // Capture accepted state screenshot for UX review
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'desktop-proposal-public-accepted.png'),
-      fullPage: true,
-    });
-
     await clientContext.close();
   });
 
@@ -315,7 +257,7 @@ test.describe('TASK-0062: Public Interactive Proposal Acceptance E2E Tests', () 
     test.setTimeout(60000);
     expect(proposalRawToken).toBeDefined();
 
-    const clientContext = await browser.newContext();
+    const clientContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await clientContext.newPage();
 
     await page.goto(`/de/p/${proposalRawToken}`);
@@ -330,12 +272,6 @@ test.describe('TASK-0062: Public Interactive Proposal Acceptance E2E Tests', () 
     await expect(acceptedBanner).toBeVisible();
     await expect(acceptedBanner).toContainText('Angebot angenommen');
 
-    // Capture German view screenshot for UX review
-    await page.screenshot({
-      path: path.join(UX_RUN_DIR, 'desktop-proposal-public-de.png'),
-      fullPage: true,
-    });
-
     await clientContext.close();
   });
 
@@ -345,7 +281,7 @@ test.describe('TASK-0062: Public Interactive Proposal Acceptance E2E Tests', () 
     test.setTimeout(90000);
     expect(proposalRawToken).toBeDefined();
 
-    const clientContext = await browser.newContext();
+    const clientContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await clientContext.newPage();
 
     // 1. Light Mode Axe Scan on accepted view
@@ -359,7 +295,7 @@ test.describe('TASK-0062: Public Interactive Proposal Acceptance E2E Tests', () 
 
     // 2. Dark Mode Axe Scan
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(300);
+    await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
 
     const axeDark = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -369,10 +305,13 @@ test.describe('TASK-0062: Public Interactive Proposal Acceptance E2E Tests', () 
     await clientContext.close();
   });
 
-  test('AC-4: Non-existent proposal token renders 404 Not Found', async ({ page }) => {
+  test('AC-4: Non-existent proposal token renders 404 Not Found', async ({ browser }) => {
+    const clientContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const page = await clientContext.newPage();
     const response = await page.goto(
       '/en/p/0000000000000000000000000000000000000000000000000000000000000000',
     );
     expect(response?.status()).toBe(404);
+    await clientContext.close();
   });
 });

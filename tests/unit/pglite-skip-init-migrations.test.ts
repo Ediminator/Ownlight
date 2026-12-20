@@ -55,7 +55,7 @@ describe('TASK-0089: Playwright 4-project DAG, auth state & PGLITE_SKIP_INIT_MIG
     vi.restoreAllMocks();
   });
 
-  it('AC-1: playwright.config.ts defines the transitional 5-project DAG without weakening guardrails', () => {
+  it('AC-1: playwright.config.ts defines the clean 4-project DAG without weakening guardrails', () => {
     expect(playwrightConfig.fullyParallel).toBe(false);
     expect(playwrightConfig.forbidOnly).toBe(true);
     expect(playwrightConfig.retries).toBe(0);
@@ -76,20 +76,15 @@ describe('TASK-0089: Playwright 4-project DAG, auth state & PGLITE_SKIP_INIT_MIG
     expect(webServer?.env?.PGLITE_SKIP_INIT_MIGRATIONS).toBe('true');
 
     const projects = playwrightConfig.projects ?? [];
-    expect(projects.map((p) => p.name)).toEqual([
-      'first-run',
-      'setup',
-      'authenticated-legacy',
-      'authenticated',
-      'public',
-    ]);
+    expect(projects.map((p) => p.name)).toEqual(['first-run', 'setup', 'authenticated', 'public']);
 
     const byName = new Map(projects.map((p) => [p.name, p]));
     const firstRun = byName.get('first-run');
     const setup = byName.get('setup');
     const authenticated = byName.get('authenticated');
     const publicProject = byName.get('public');
-    const authenticatedLegacy = byName.get('authenticated-legacy');
+
+    expect(byName.get('authenticated-legacy')).toBeUndefined();
 
     expect(firstRun?.dependencies).toBeUndefined();
     expect(firstRun?.testMatch).toEqual(/auth\.spec\.ts/);
@@ -99,31 +94,14 @@ describe('TASK-0089: Playwright 4-project DAG, auth state & PGLITE_SKIP_INIT_MIG
     expect(setup?.testMatch).toEqual(/auth\.setup\.ts/);
 
     expect(authenticated?.dependencies).toEqual(['setup']);
-    expect(authenticated?.testMatch).toEqual([
-      /clients\.upsert\.spec\.ts/,
-      /mfa\.spec\.ts/,
-      /clients\.spec\.ts/,
-      /consent\.spec\.ts/,
-      /dsar-export\.spec\.ts/,
-      /erasure\.spec\.ts/,
-      /legal-hold\.spec\.ts/,
-      /timeline\.spec\.ts/,
-      /google-calendar-settings\.spec\.ts/,
-      /google-contacts-sync-toggle\.spec\.ts/,
-      /google-integration\.spec\.ts/,
-      /inquiry-forms\.spec\.ts/,
-      /inquiry-embed-and-share\.spec\.ts/,
-      /leads\.spec\.ts/,
-      /lead-conversion\.spec\.ts/,
-      /epic-e2-smoke\.spec\.ts/,
-      /projects-directory\.spec\.ts/,
-      /projects-kanban\.spec\.ts/,
-      /epic-e3-journey\.spec\.ts/,
-      /availability-settings\.spec\.ts/,
-      /calendar\.spec\.ts/,
-      /calendar-feed-settings\.spec\.ts/,
-      /caldav-settings\.spec\.ts/,
-      /epic-e4-journey\.spec\.ts/,
+    expect(authenticated?.testMatch).toBeUndefined();
+    expect(authenticated?.testIgnore).toEqual([
+      /auth\.spec\.ts/,
+      /auth\.setup\.ts/,
+      /app-shell\.spec\.ts/,
+      /health-and-home\.spec\.ts/,
+      /hosted-inquiry-form\.spec\.ts/,
+      /public-booking\.spec\.ts/,
     ]);
     expect(authenticated?.use?.storageState).toBe('.auth/owner.json');
 
@@ -135,41 +113,6 @@ describe('TASK-0089: Playwright 4-project DAG, auth state & PGLITE_SKIP_INIT_MIG
       /public-booking\.spec\.ts/,
     ]);
     expect(publicProject?.use?.storageState).toEqual({ cookies: [], origins: [] });
-
-    expect(authenticatedLegacy?.dependencies).toEqual(['setup']);
-    expect(authenticatedLegacy?.use?.storageState).toEqual({ cookies: [], origins: [] });
-    expect(authenticatedLegacy?.testIgnore).toEqual([
-      /auth\.spec\.ts/,
-      /auth\.setup\.ts/,
-      /clients\.upsert\.spec\.ts/,
-      /mfa\.spec\.ts/,
-      /clients\.spec\.ts/,
-      /consent\.spec\.ts/,
-      /dsar-export\.spec\.ts/,
-      /erasure\.spec\.ts/,
-      /legal-hold\.spec\.ts/,
-      /timeline\.spec\.ts/,
-      /google-calendar-settings\.spec\.ts/,
-      /google-contacts-sync-toggle\.spec\.ts/,
-      /google-integration\.spec\.ts/,
-      /inquiry-forms\.spec\.ts/,
-      /inquiry-embed-and-share\.spec\.ts/,
-      /leads\.spec\.ts/,
-      /lead-conversion\.spec\.ts/,
-      /epic-e2-smoke\.spec\.ts/,
-      /projects-directory\.spec\.ts/,
-      /projects-kanban\.spec\.ts/,
-      /epic-e3-journey\.spec\.ts/,
-      /availability-settings\.spec\.ts/,
-      /calendar\.spec\.ts/,
-      /calendar-feed-settings\.spec\.ts/,
-      /caldav-settings\.spec\.ts/,
-      /epic-e4-journey\.spec\.ts/,
-      /app-shell\.spec\.ts/,
-      /health-and-home\.spec\.ts/,
-      /hosted-inquiry-form\.spec\.ts/,
-      /public-booking\.spec\.ts/,
-    ]);
   });
 
   it('AC-2: getDb() skips drizzle/*.sql replay when PGLITE_SKIP_INIT_MIGRATIONS=true', () => {

@@ -23,6 +23,9 @@ import {
   Send,
   XCircle,
   Ban,
+  ClipboardList,
+  ClipboardCheck,
+  RotateCcw,
 } from 'lucide-react';
 import type { ResolvedTimelineItem } from '@/server/timeline/repo';
 import { formatDateTime } from '@/lib/formatters';
@@ -386,6 +389,24 @@ export function ClientTimeline({
                       {event.type === 'contract.voided' && (
                         <FileSignature className="h-4 w-4 text-red-600 dark:text-red-400" />
                       )}
+                      {event.type === 'questionnaire.sent' && (
+                        <ClipboardList
+                          className="h-4 w-4 text-blue-600 dark:text-blue-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {event.type === 'questionnaire.submitted' && (
+                        <ClipboardCheck
+                          className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {event.type === 'questionnaire.reopened' && (
+                        <RotateCcw
+                          className="h-4 w-4 text-amber-600 dark:text-amber-400"
+                          aria-hidden="true"
+                        />
+                      )}
                       {isNote && <FileText className="h-4 w-4 text-blue-600 dark:text-blue-400" />}
                     </span>
 
@@ -410,6 +431,15 @@ export function ClientTimeline({
                         )}
                         {event.type === 'contract.voided' && (
                           <span>{t('events.contract_voided')}</span>
+                        )}
+                        {event.type === 'questionnaire.sent' && (
+                          <span>{t('events.questionnaire_sent')}</span>
+                        )}
+                        {event.type === 'questionnaire.submitted' && (
+                          <span>{t('events.questionnaire_submitted')}</span>
+                        )}
+                        {event.type === 'questionnaire.reopened' && (
+                          <span>{t('events.questionnaire_reopened')}</span>
                         )}
                         {event.type === 'client.created' && (
                           <span>{t('events.client_created')}</span>

@@ -211,4 +211,20 @@ Bonus token: {{custom_namespace.invalid_field}}.
     expect(result.renderedText).toBe('Client: Jane, Company: ');
     expect(result.evaluatedValues['client.company']).toBe('');
   });
+
+  it('I1-S02 regression: resolveContractMergeFields and resolveContractMergePreview handle unclosed merge tokens in linear time', () => {
+    const unclosedSpaces = '{{' + ' '.repeat(20000);
+    const repeatedOpenTokens = '{{   '.repeat(5000);
+
+    const start = Date.now();
+    const resFields = resolveContractMergeFields(unclosedSpaces, { client: { name: 'Bob' } });
+    const resRepeated = resolveContractMergeFields(repeatedOpenTokens, { client: { name: 'Bob' } });
+    const elapsedMs = Date.now() - start;
+
+    expect(elapsedMs).toBeLessThan(500);
+    expect(resFields.renderedText).toBe(unclosedSpaces);
+    expect(resFields.unmappedTokens).toEqual([]);
+    expect(resRepeated.renderedText).toBe(repeatedOpenTokens);
+    expect(resRepeated.unmappedTokens).toEqual([]);
+  });
 });

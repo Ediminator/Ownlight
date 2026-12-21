@@ -190,6 +190,13 @@
       "when": 1797878069814,
       "tag": "0026_quiet_kinsey_walden",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797887770544,
+      "tag": "0027_concerned_pepper_potts",
+      "breakpoints": true
     }
   ]
 }

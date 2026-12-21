@@ -23,99 +23,13 @@ import {
   type TimelineSyncMode,
 } from './schema';
 
-const TIME_24H_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+import {
+  formatShootDateInTimezone,
+  resolveShootLocalTimeToUtc,
+  TIME_24H_PATTERN,
+} from '@/lib/datetime/timezone';
 
-function normalizeHour(hourStr: string): string {
-  const h = Number(hourStr);
-  if (h === 24) return '00';
-  return String(h).padStart(2, '0');
-}
-
-/**
- * Formats a UTC Date as a local calendar date (`YYYY-MM-DD`) in the target IANA timezone.
- */
-export function formatShootDateInTimezone(date: Date, timeZone: string): string {
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
-  const parts = formatter.formatToParts(date);
-  let year = '';
-  let month = '';
-  let day = '';
-  for (const part of parts) {
-    if (part.type === 'year') year = part.value;
-    else if (part.type === 'month') month = part.value;
-    else if (part.type === 'day') day = part.value;
-  }
-  return `${year}-${month}-${day}`;
-}
-
-/**
- * Resolves a local `HH:MM` wall-clock time on the shoot's calendar date in `timeZone`
- * into an accurate UTC `Date`, handling DST transitions identically to E3 calendar utilities.
- */
-export function resolveShootLocalTimeToUtc(
-  shootStartsAt: Date,
-  timeHHMM: string,
-  timeZone: string,
-): Date {
-  if (!TIME_24H_PATTERN.test(timeHHMM)) {
-    throw new Error(`Invalid 24-hour HH:MM time: "${timeHHMM}"`);
-  }
-
-  const dateStr = formatShootDateInTimezone(shootStartsAt, timeZone);
-  const [yearStr, monthStr, dayStr] = dateStr.split('-');
-  const [hourStr, minuteStr] = timeHHMM.split(':');
-  const year = Number(yearStr);
-  const month = Number(monthStr);
-  const day = Number(dayStr);
-  const hour = Number(hourStr);
-  const minute = Number(minuteStr);
-
-  let utcMs = Date.UTC(year, month - 1, day, hour, minute, 0);
-
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  });
-
-  const getTzDiff = (ms: number): number => {
-    const parts = formatter.formatToParts(new Date(ms));
-    const partMap = new Map<string, string>();
-    for (const part of parts) {
-      partMap.set(part.type, part.value);
-    }
-    const localHour = Number(normalizeHour(partMap.get('hour') ?? '00'));
-    const localMs = Date.UTC(
-      Number(partMap.get('year')),
-      Number(partMap.get('month')) - 1,
-      Number(partMap.get('day')),
-      localHour,
-      Number(partMap.get('minute')),
-      Number(partMap.get('second')),
-    );
-    return localMs - ms;
-  };
-
-  const diff = getTzDiff(utcMs);
-  utcMs -= diff;
-
-  const secondDiff = getTzDiff(utcMs);
-  if (secondDiff !== diff) {
-    utcMs += diff - secondDiff;
-  }
-
-  return new Date(utcMs);
-}
+export { formatShootDateInTimezone, resolveShootLocalTimeToUtc };
 
 /**
  * Normalizes a location name for case-insensitive whitespace-collapsed matching against `shoot_locations`.

@@ -8,6 +8,10 @@ import {
   seedQuestionnaireTemplates,
   type SeedQuestionnaireTemplatesResult,
 } from '@/server/questionnaires/seed-templates';
+import {
+  seedEmailTemplates,
+  type SeedEmailTemplatesResult,
+} from '@/server/db/seeds/email-templates';
 
 export {
   seedPackagesAndCatalogue,
@@ -16,6 +20,7 @@ export {
   seedProposals,
   seedContracts,
   seedQuestionnaireTemplates,
+  seedEmailTemplates,
 };
 
 /**
@@ -28,6 +33,7 @@ export async function seedAll(tx: DbClient = defaultDb): Promise<{
   proposalsResult: SeedProposalsResult;
   contractsResult: SeedContractTemplatesResult;
   questionnairesResult: SeedQuestionnaireTemplatesResult;
+  emailTemplatesResult: SeedEmailTemplatesResult;
 }> {
   await seedDefaultPipelineStages(tx);
   await seedDefaultCalendarData(tx);
@@ -35,7 +41,14 @@ export async function seedAll(tx: DbClient = defaultDb): Promise<{
   const proposalsResult = await seedProposals(tx);
   const contractsResult = await seedContracts(tx);
   const questionnairesResult = await seedQuestionnaireTemplates(tx);
-  return { packagesResult, proposalsResult, contractsResult, questionnairesResult };
+  const emailTemplatesResult = await seedEmailTemplates(tx);
+  return {
+    packagesResult,
+    proposalsResult,
+    contractsResult,
+    questionnairesResult,
+    emailTemplatesResult,
+  };
 }
 
 export const seedDatabase = seedAll;

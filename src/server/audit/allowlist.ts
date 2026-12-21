@@ -338,6 +338,23 @@ export const ACTION_METADATA_ALLOWLIST = new Map<string, readonly string[]>([
     'smtp_settings.tested',
     ['host', 'port', 'security_mode', 'is_enabled', 'test_status', 'error_class'],
   ],
+  [
+    'email_template.created',
+    ['template_id', 'slug', 'category', 'version', 'include_html_part', 'is_active'],
+  ],
+  [
+    'email_template.updated',
+    [
+      'template_id',
+      'slug',
+      'category',
+      'version',
+      'include_html_part',
+      'is_active',
+      'changed_fields',
+    ],
+  ],
+  ['email_template.archived', ['template_id', 'slug', 'category', 'version']],
 ]);
 
 /**

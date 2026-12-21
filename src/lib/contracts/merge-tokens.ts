@@ -17,6 +17,7 @@ export const ALLOWLISTED_MERGE_TOKENS = [
   // project namespace
   'project.title',
   'project.type',
+  'project.stage',
   'project.price',
   'project.currency',
   'project.notes',
@@ -49,6 +50,10 @@ export const ALLOWLISTED_MERGE_TOKENS = [
   'contract.number',
   'contract.issue_date',
   'contract.valid_until',
+
+  // questionnaire namespace
+  'questionnaire.title',
+  'questionnaire.due_date',
 ] as const;
 
 export type AllowlistedMergeToken = (typeof ALLOWLISTED_MERGE_TOKENS)[number];
@@ -71,6 +76,7 @@ export interface ContractMergeData {
   project?: {
     title?: string | null;
     type?: string | null;
+    stage?: string | null;
     price?: string | null;
     currency?: string | null;
     notes?: string | null;
@@ -103,6 +109,10 @@ export interface ContractMergeData {
     number?: string | null;
     issue_date?: string | null;
     valid_until?: string | null;
+  };
+  questionnaire?: {
+    title?: string | null;
+    due_date?: string | null;
   };
   [key: string]: unknown;
 }

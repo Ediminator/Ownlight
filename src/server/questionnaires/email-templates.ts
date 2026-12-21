@@ -4,6 +4,8 @@ import { generateUuidV7 } from '@/lib/id';
 import { logger } from '@/server/log';
 import { formatDate } from '@/lib/formatters';
 import { emailOutbox, type EmailOutboxItem } from '@/server/db/schema/email-outbox';
+import { escapeHtml } from '@/lib/contracts/merge-tokens';
+import { sanitizeSingleLine, wrapEmailHtml } from '@/lib/email/template-renderer';
 import { sanitizeStudioName, type RenderedEmail } from '@/server/email/templates';
 import enMessages from '@/../messages/en.json';
 import deMessages from '@/../messages/de.json';
@@ -23,22 +25,6 @@ export function getQuestionnaireEmailHeaders(): Record<string, string> {
     Precedence: 'bulk',
     'X-Auto-Response-Suppress': 'All',
   };
-}
-
-function sanitizeSingleLine(input?: string | null, fallback = ''): string {
-  if (!input || typeof input !== 'string') {
-    return fallback;
-  }
-  return input.replaceAll(/[\r\n\x00]+/g, ' ').trim() || fallback;
-}
-
-function escapeHtml(input: string): string {
-  return input
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }
 
 function isAbsoluteHttpUrl(url: string): boolean {
@@ -94,38 +80,6 @@ function formatLocalizedDate(value: Date | string | null | undefined, locale: 'e
     month: 'long',
     day: 'numeric',
   });
-}
-
-function wrapEmailHtml(params: {
-  locale: 'en' | 'de';
-  subject: string;
-  studioName: string;
-  bodyHtml: string;
-  footer: string;
-}): string {
-  return `<!DOCTYPE html>
-<html lang="${params.locale}">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(params.subject)}</title>
-</head>
-<body style="margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; color: #1e293b;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0; overflow: hidden;">
-    <tr>
-      <td style="padding: 32px 32px 16px 32px;">
-        <h2 style="margin: 0 0 16px 0; font-size: 20px; font-weight: 600; color: #0f172a;">${escapeHtml(params.studioName)}</h2>
-        ${params.bodyHtml}
-      </td>
-    </tr>
-    <tr>
-      <td style="padding: 16px 32px 24px 32px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b; text-align: center;">
-        ${escapeHtml(params.footer)}
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
 }
 
 export interface QuestionnaireClientEmailPayload {

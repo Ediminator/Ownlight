@@ -14,6 +14,7 @@ import type { DnsLookupFn } from '@/server/email/smtp-ssrf';
 let testTransporterOverride: Transporter | null = null;
 let cachedTransporter: Transporter | null = null;
 let cachedFingerprint: string | null = null;
+let cachedPass: string | undefined;
 
 export interface GetMailTransporterOptions {
   dbClient?: DbClient;
@@ -45,7 +46,7 @@ export function computeSmtpConfigFingerprint(
         port: config.port,
         securityMode: config.securityMode,
         user: config.user ?? null,
-        pass: config.pass ?? null,
+        hasPassword: Boolean(config.pass),
         fromEmail: config.fromEmail,
         fromName: config.fromName ?? null,
         replyToEmail: config.replyToEmail ?? null,
@@ -211,7 +212,7 @@ export async function getMailTransporter(
   const allowPrivateHosts = isSmtpPrivateHostsAllowedFromEnv();
 
   const fingerprint = computeSmtpConfigFingerprint(config, isProd, allowPrivateHosts);
-  if (cachedTransporter && cachedFingerprint === fingerprint) {
+  if (cachedTransporter && cachedFingerprint === fingerprint && cachedPass === config.pass) {
     return cachedTransporter;
   }
 
@@ -223,6 +224,7 @@ export async function getMailTransporter(
   );
   cachedTransporter = nodemailer.createTransport(transportOptions);
   cachedFingerprint = fingerprint;
+  cachedPass = config.pass;
   return cachedTransporter;
 }
 
@@ -232,6 +234,7 @@ export async function getMailTransporter(
 export function resetMailTransporter(): void {
   cachedTransporter = null;
   cachedFingerprint = null;
+  cachedPass = undefined;
 }
 
 export function setTestTransporter(transporter: Transporter | null): void {

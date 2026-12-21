@@ -12,6 +12,7 @@ import {
   sendEmail,
   validateHeaderValue,
   buildNodemailerTransportOptions,
+  computeSmtpConfigFingerprint,
   type SendEmailOptions,
 } from '@/server/auth/email';
 import { resolveEnvSmtpConfig } from '@/server/email/smtp-resolver';
@@ -74,6 +75,27 @@ describe('TASK-0096 AC-1 & AC-4: Hardened Mail Transport, Fingerprint Cache & He
     resetMailTransporter();
     const t4 = await getMailTransporter();
     expect(t4).not.toBe(t3);
+  });
+
+  it('AC-1 / CodeQL-56: changing SMTP_PASSWORD invalidates and rebuilds getMailTransporter() without hashing passwords in computeSmtpConfigFingerprint()', async () => {
+    process.env.SMTP_USER = 'studio-user';
+    process.env.SMTP_PASSWORD = 'initial-smtp-password-1';
+
+    const fp1 = computeSmtpConfigFingerprint(resolveEnvSmtpConfig(), false, false);
+    const t1 = await getMailTransporter();
+    const t1Cached = await getMailTransporter();
+    expect(t1Cached).toBe(t1);
+
+    process.env.SMTP_PASSWORD = 'rotated-smtp-password-2';
+    const fp2 = computeSmtpConfigFingerprint(resolveEnvSmtpConfig(), false, false);
+    expect(fp2).toBe(fp1);
+
+    const t2 = await getMailTransporter();
+    expect(t2).not.toBe(t1);
+
+    delete process.env.SMTP_PASSWORD;
+    const t3 = await getMailTransporter();
+    expect(t3).not.toBe(t2);
   });
 
   it('AC-4: buildNodemailerTransportOptions enforces timeouts, TLS policy, and rejects none mode in production', () => {

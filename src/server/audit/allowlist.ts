@@ -332,6 +332,12 @@ export const ACTION_METADATA_ALLOWLIST = new Map<string, readonly string[]>([
     'questionnaire.file_deleted',
     ['questionnaire_id', 'project_id', 'client_id', 'file_id', 'field_id'],
   ],
+  ['smtp_settings.updated', ['host', 'port', 'security_mode', 'is_enabled']],
+  ['smtp_settings.cleared', ['host', 'port', 'security_mode', 'is_enabled']],
+  [
+    'smtp_settings.tested',
+    ['host', 'port', 'security_mode', 'is_enabled', 'test_status', 'error_class'],
+  ],
 ]);
 
 /**

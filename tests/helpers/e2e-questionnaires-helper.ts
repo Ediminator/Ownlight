@@ -14,6 +14,10 @@ export const E2E_QT_PORTRAIT_PREFS_ID = '01920000-0000-7000-8000-000000000403';
 
 export const E2E_COMPLETED_QUESTIONNAIRE_ID = '01920000-0000-7000-8000-000000000451';
 export const E2E_COMPLETED_QUESTIONNAIRE_FILE_ID = '01920000-0000-7000-8000-000000000461';
+export const E2E_EXPIRED_QUESTIONNAIRE_ID = '01920000-0000-7000-8000-000000000453';
+export const E2E_EXPIRED_QUESTIONNAIRE_TOKEN = 'e2e-expired-questionnaire-token-0453';
+export const E2E_ARCHIVED_QUESTIONNAIRE_ID = '01920000-0000-7000-8000-000000000454';
+export const E2E_ARCHIVED_QUESTIONNAIRE_TOKEN = 'e2e-archived-questionnaire-token-0454';
 
 interface SeedTemplateRow {
   id: string;
@@ -322,4 +326,100 @@ export async function seedCompletedE2eQuestionnaire(pglite: PGlite): Promise<voi
       now,
     ],
   );
+}
+
+export async function seedPublicStateE2eQuestionnaires(pglite: PGlite): Promise<void> {
+  const projectRes = await pglite.query<{ client_id: string }>(
+    'SELECT client_id FROM projects WHERE id = $1 LIMIT 1',
+    [E2E_PROJECT_BOOKED_ID],
+  );
+  const clientId = projectRes.rows[0]?.client_id;
+  const template = E2E_SEED_TEMPLATES[0];
+  if (!clientId || !template) return;
+
+  const schemaSnapshot = template.schemaJson;
+  const schemaSha256 = createHash('sha256')
+    .update(JSON.stringify(schemaSnapshot), 'utf8')
+    .digest('hex');
+  const now = new Date().toISOString();
+
+  const expiredExisting = await pglite.query<{ id: string }>(
+    'SELECT id FROM questionnaires WHERE id = $1 LIMIT 1',
+    [E2E_EXPIRED_QUESTIONNAIRE_ID],
+  );
+  if (expiredExisting.rows.length === 0) {
+    const expiredHash = createHash('sha256')
+      .update(E2E_EXPIRED_QUESTIONNAIRE_TOKEN, 'utf8')
+      .digest('hex');
+    await pglite.query(
+      `INSERT INTO questionnaires (
+        id, project_id, client_id, template_id, template_version, title, description,
+        locale, status, schema_snapshot, schema_sha256, valid_until,
+        token_hash, sent_at, internal_notes, created_at, updated_at
+      ) VALUES (
+        $1, $2, $3, $4, 1, 'Expired Public Questionnaire',
+        'Should never appear when expired.',
+        'en', 'sent', $5::jsonb, $6, '2020-01-01T00:00:00.000Z',
+        $7, $8, 'SECRET_EXPIRED_INTERNAL_NOTE', $8, $8
+      )`,
+      [
+        E2E_EXPIRED_QUESTIONNAIRE_ID,
+        E2E_PROJECT_BOOKED_ID,
+        clientId,
+        E2E_QT_WEDDING_TIMELINE_ID,
+        JSON.stringify(schemaSnapshot),
+        schemaSha256,
+        expiredHash,
+        now,
+      ],
+    );
+    await pglite.query(
+      `INSERT INTO questionnaire_responses (
+        id, questionnaire_id, draft_answers, draft_revision, submission_count, created_at, updated_at
+      ) VALUES (
+        '01920000-0000-7000-8000-000000000455', $1, '{}'::jsonb, 0, 0, $2, $2
+      )`,
+      [E2E_EXPIRED_QUESTIONNAIRE_ID, now],
+    );
+  }
+
+  const archivedExisting = await pglite.query<{ id: string }>(
+    'SELECT id FROM questionnaires WHERE id = $1 LIMIT 1',
+    [E2E_ARCHIVED_QUESTIONNAIRE_ID],
+  );
+  if (archivedExisting.rows.length === 0) {
+    const archivedHash = createHash('sha256')
+      .update(E2E_ARCHIVED_QUESTIONNAIRE_TOKEN, 'utf8')
+      .digest('hex');
+    await pglite.query(
+      `INSERT INTO questionnaires (
+        id, project_id, client_id, template_id, template_version, title, description,
+        locale, status, schema_snapshot, schema_sha256,
+        token_hash, sent_at, internal_notes, created_at, updated_at
+      ) VALUES (
+        $1, $2, $3, $4, 1, 'Archived Public Questionnaire',
+        'Should never appear when archived.',
+        'en', 'archived', $5::jsonb, $6,
+        $7, $8, 'SECRET_ARCHIVED_INTERNAL_NOTE', $8, $8
+      )`,
+      [
+        E2E_ARCHIVED_QUESTIONNAIRE_ID,
+        E2E_PROJECT_BOOKED_ID,
+        clientId,
+        E2E_QT_WEDDING_TIMELINE_ID,
+        JSON.stringify(schemaSnapshot),
+        schemaSha256,
+        archivedHash,
+        now,
+      ],
+    );
+    await pglite.query(
+      `INSERT INTO questionnaire_responses (
+        id, questionnaire_id, draft_answers, draft_revision, submission_count, created_at, updated_at
+      ) VALUES (
+        '01920000-0000-7000-8000-000000000456', $1, '{}'::jsonb, 0, 0, $2, $2
+      )`,
+      [E2E_ARCHIVED_QUESTIONNAIRE_ID, now],
+    );
+  }
 }

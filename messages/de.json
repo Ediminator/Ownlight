@@ -3539,5 +3539,130 @@
         "generic": "Die angeforderte Aktion konnte nicht ausgeführt werden."
       }
     }
+  },
+  "publicQuestionnaire": {
+    "pageTitle": "Fragebogen",
+    "status": {
+      "sent": "Offen",
+      "in_progress": "In Bearbeitung",
+      "completed": "Eingereicht"
+    },
+    "dueAtLabel": "Gewünscht bis {date}",
+    "validUntilLabel": "Link gültig bis {date}",
+    "rateLimit": {
+      "title": "Zu viele Anfragen",
+      "message": "Bitte warten Sie einen Moment, bevor Sie diese Fragebogen-Seite erneut laden."
+    },
+    "serviceUnavailable": {
+      "title": "Dienst vorübergehend nicht erreichbar",
+      "message": "Dieser Fragebogen konnte gerade nicht geladen werden. Bitte versuchen Sie es gleich erneut."
+    },
+    "unavailable": {
+      "title": "Dieser Fragebogen-Link ist nicht verfügbar",
+      "message": "Dieser Link ist möglicherweise ungültig, abgelaufen, widerrufen oder archiviert. Bitte kontaktieren Sie {studioName}, falls Sie einen aktuellen Link benötigen.",
+      "contactStudio": "Kontakt zu {studioName}: {email}"
+    },
+    "art9Banner": {
+      "title": "Datenschutz- & Diskretionshinweis (DSGVO Art. 9 / Art. 15 Abs. 4)",
+      "body": "Bitte teilen Sie nur für das Shooting relevante Planungsdetails. Verzichten Sie auf unnötige sensible Angaben (z. B. medizinische, gesundheitliche oder religiöse Informationen) sowie unnötige Daten Dritter, sofern sie für die Begleitung nicht zwingend erforderlich sind."
+    },
+    "sections": {
+      "navAriaLabel": "Fragebogen-Abschnitte",
+      "stepCounter": "Abschnitt {current} von {total}",
+      "previousButton": "Vorheriger Abschnitt",
+      "nextButton": "Nächster Abschnitt"
+    },
+    "fields": {
+      "requiredIndicator": "*",
+      "requiredAriaLabel": "erforderlich",
+      "otherOptionLabel": "Sonstiges",
+      "otherTextLabel": "Bitte angeben",
+      "otherTextPlaceholder": "Details eingeben...",
+      "selectOptionPlaceholder": "Option auswählen...",
+      "maxLengthHint": "Max. {max} Zeichen"
+    },
+    "autosave": {
+      "idle": "Änderungen werden während der Eingabe automatisch gespeichert.",
+      "saving": "Entwurf wird gespeichert…",
+      "saved": "Entwurf gespeichert",
+      "savedAt": "Gespeichert um {time}",
+      "unsaved": "Ungespeicherte Änderungen",
+      "error": "Automatisches Speichern fehlgeschlagen. Bitte nutzen Sie „Entwurf speichern“.",
+      "conflict": "In einem anderen Tab wurde ein neuerer Entwurf gespeichert."
+    },
+    "conflictBanner": {
+      "title": "Neuerer Entwurf erkannt (Revision {serverRevision})",
+      "message": "Ein anderer Tab oder ein anderes Gerät hat neuere Änderungen gespeichert (Ihre Ansicht zeigt Revision {clientRevision}). Um neuere Eingaben nicht zu überschreiben, laden Sie bitte zuerst den aktuellen Stand.",
+      "reloadButton": "Aktuellen Stand laden"
+    },
+    "actions": {
+      "saveDraft": "Entwurf speichern",
+      "savingDraft": "Wird gespeichert…",
+      "submit": "Fragebogen absenden",
+      "submitting": "Wird abgesendet…",
+      "submitLockHint": "Mit dem Absenden werden Ihre Antworten festgeschrieben und für weitere Änderungen gesperrt, bis das Studio den Fragebogen wieder öffnet."
+    },
+    "completed": {
+      "title": "Vielen Dank — Ihr Fragebogen wurde eingereicht",
+      "message": "Ihre Antworten wurden am {date} übermittelt und sind für die Shooting-Planung festgeschrieben. Falls Änderungen nötig sind, kontaktieren Sie bitte {studioName}.",
+      "summaryHeading": "Zusammenfassung der eingereichten Antworten",
+      "noAnswer": "Keine Angabe",
+      "noRows": "Keine Einträge hinzugefügt",
+      "noFiles": "Keine Dateien hochgeladen"
+    },
+    "repeatable": {
+      "presetTimeline": "Tagesablauf",
+      "presetShotList": "Wunschliste",
+      "presetCustom": "Wiederholbare Einträge",
+      "itemCount": "{count} / {max} Einträge",
+      "rowLabel": "Eintrag #{index}",
+      "addRow": "Zeile hinzufügen",
+      "addTimelineRow": "Programmpunkt hinzufügen",
+      "addShotListRow": "Gruppe hinzufügen",
+      "moveUpAria": "Eintrag #{index} nach oben verschieben",
+      "moveDownAria": "Eintrag #{index} nach unten verschieben",
+      "removeRowAria": "Eintrag #{index} entfernen",
+      "emptyHint": "Noch keine Einträge vorhanden. Über die Schaltfläche unten können Sie einen Eintrag hinzufügen."
+    },
+    "fileUpload": {
+      "limitsHint": "Erlaubt: {types} · Max. {maxFiles} Dateien · Max. {maxSizeMb} MB je Datei",
+      "selectFileLabel": "Datei zum Hochladen auswählen",
+      "uploading": "Wird hochgeladen…",
+      "deleting": "Wird entfernt…",
+      "downloadLink": "Herunterladen",
+      "removeButton": "Entfernen",
+      "removeFileAria": "{filename} entfernen",
+      "uploadedCount": "{count} / {max} hochgeladen",
+      "unsupportedType": "Nicht unterstützter Dateityp. Erlaubte Formate: {types}.",
+      "fileTooLarge": "Die Datei überschreitet die maximale Größe von {maxSizeMb} MB.",
+      "maxFilesReached": "Für diese Frage wurden bereits maximal {maxFiles} Dateien hochgeladen.",
+      "uploadFailed": "Datei konnte nicht hochgeladen werden. Bitte prüfen Sie Dateityp und -größe.",
+      "deleteFailed": "Datei konnte nicht entfernt werden. Bitte versuchen Sie es erneut."
+    },
+    "validation": {
+      "required": "Dieses Feld ist erforderlich.",
+      "maxLength": "Darf maximal {max} Zeichen lang sein.",
+      "otherRequired": "Bitte geben Sie Details an, wenn Sie „Sonstiges“ auswählen.",
+      "minSelections": "Bitte wählen Sie mindestens {min} Option(en).",
+      "maxSelections": "Bitte wählen Sie höchstens {max} Option(en).",
+      "invalidDate": "Bitte geben Sie ein gültiges Datum ein (JJJJ-MM-TT).",
+      "dateTooEarly": "Das Datum darf nicht vor dem {minDate} liegen.",
+      "dateTooLate": "Das Datum darf nicht nach dem {maxDate} liegen.",
+      "invalidTime": "Bitte geben Sie eine gültige Uhrzeit ein (SS:MM).",
+      "minItems": "Bitte fügen Sie mindestens {min} Eintrag hinzu.",
+      "requiredFiles": "Bitte laden Sie mindestens eine Datei hoch.",
+      "summaryError": "Bitte prüfen Sie vor dem Absenden die markierten Felder."
+    },
+    "errors": {
+      "CONFLICT": "Neuere Änderungen wurden an anderer Stelle gespeichert. Bitte laden Sie den aktuellen Stand.",
+      "ALREADY_COMPLETED": "Dieser Fragebogen wurde bereits eingereicht und kann nicht mehr bearbeitet werden.",
+      "REVOKED": "Dieser Fragebogen-Link wurde widerrufen.",
+      "EXPIRED": "Dieser Fragebogen-Link ist abgelaufen.",
+      "RATE_LIMITED": "Zu viele Anfragen. Bitte warten Sie einen Moment und versuchen Sie es erneut.",
+      "SERVICE_UNAVAILABLE": "Der Dienst ist vorübergehend nicht erreichbar. Bitte versuchen Sie es gleich erneut.",
+      "VALIDATION_FAILED": "Bitte prüfen Sie Ihre Angaben und füllen Sie alle Pflichtfelder aus.",
+      "GENERIC": "Ein Fehler ist aufgetreten. Bitte versuchen Sie es erneut."
+    },
+    "studioFooter": "Fragen? Kontaktieren Sie {studioName}."
   }
 }

@@ -3539,5 +3539,130 @@
         "generic": "Could not complete the requested action."
       }
     }
+  },
+  "publicQuestionnaire": {
+    "pageTitle": "Questionnaire",
+    "status": {
+      "sent": "Open",
+      "in_progress": "In Progress",
+      "completed": "Completed"
+    },
+    "dueAtLabel": "Requested by {date}",
+    "validUntilLabel": "Link valid until {date}",
+    "rateLimit": {
+      "title": "Too many requests",
+      "message": "Please wait a minute before refreshing this questionnaire page."
+    },
+    "serviceUnavailable": {
+      "title": "Service temporarily unavailable",
+      "message": "We could not load this questionnaire right now. Please try again in a moment."
+    },
+    "unavailable": {
+      "title": "This questionnaire link is unavailable",
+      "message": "This link may be invalid, expired, revoked, or archived. Please contact {studioName} if you need an updated link.",
+      "contactStudio": "Contact {studioName}: {email}"
+    },
+    "art9Banner": {
+      "title": "Privacy & Discretion Notice (GDPR Art. 9 / Art. 15(4))",
+      "body": "Please share only shoot-relevant planning logistics. Avoid entering unnecessary sensitive details (such as medical, health, or religious information) or third-party personal data unless strictly needed to coordinate your shoot."
+    },
+    "sections": {
+      "navAriaLabel": "Questionnaire sections",
+      "stepCounter": "Section {current} of {total}",
+      "previousButton": "Previous Section",
+      "nextButton": "Next Section"
+    },
+    "fields": {
+      "requiredIndicator": "*",
+      "requiredAriaLabel": "required",
+      "otherOptionLabel": "Other",
+      "otherTextLabel": "Please specify",
+      "otherTextPlaceholder": "Enter details...",
+      "selectOptionPlaceholder": "Select an option...",
+      "maxLengthHint": "Max {max} characters"
+    },
+    "autosave": {
+      "idle": "Changes auto-save automatically as you type.",
+      "saving": "Saving draft…",
+      "saved": "Draft saved",
+      "savedAt": "Saved at {time}",
+      "unsaved": "Unsaved changes",
+      "error": "Could not save draft automatically. You can try again with Save Draft.",
+      "conflict": "A newer draft was saved in another tab or session."
+    },
+    "conflictBanner": {
+      "title": "Newer draft detected (Revision {serverRevision})",
+      "message": "Another tab or device saved newer changes (your view is at revision {clientRevision}). To avoid overwriting newer answers, reload the latest saved version before continuing.",
+      "reloadButton": "Reload Latest Version"
+    },
+    "actions": {
+      "saveDraft": "Save Draft",
+      "savingDraft": "Saving…",
+      "submit": "Submit Questionnaire",
+      "submitting": "Submitting…",
+      "submitLockHint": "Submitting finalizes your answers and locks further edits until reopened by the studio."
+    },
+    "completed": {
+      "title": "Thank you — your questionnaire has been submitted",
+      "message": "Your responses were submitted on {date} and are now locked for shoot planning. If you need to update anything, please contact {studioName}.",
+      "summaryHeading": "Submitted Responses Summary",
+      "noAnswer": "No response provided",
+      "noRows": "No entries added",
+      "noFiles": "No files uploaded"
+    },
+    "repeatable": {
+      "presetTimeline": "Timeline",
+      "presetShotList": "Shot List",
+      "presetCustom": "Repeatable Items",
+      "itemCount": "{count} / {max} entries",
+      "rowLabel": "Entry #{index}",
+      "addRow": "Add Row",
+      "addTimelineRow": "Add Timeline Entry",
+      "addShotListRow": "Add Shot / Group",
+      "moveUpAria": "Move entry #{index} up",
+      "moveDownAria": "Move entry #{index} down",
+      "removeRowAria": "Remove entry #{index}",
+      "emptyHint": "No entries added yet. Use the button below to add one."
+    },
+    "fileUpload": {
+      "limitsHint": "Allowed: {types} · Max {maxFiles} files · Max {maxSizeMb} MB each",
+      "selectFileLabel": "Choose file to upload",
+      "uploading": "Uploading…",
+      "deleting": "Removing…",
+      "downloadLink": "Download",
+      "removeButton": "Remove",
+      "removeFileAria": "Remove {filename}",
+      "uploadedCount": "{count} / {max} uploaded",
+      "unsupportedType": "Unsupported file type. Allowed formats: {types}.",
+      "fileTooLarge": "File exceeds maximum size of {maxSizeMb} MB.",
+      "maxFilesReached": "Maximum of {maxFiles} files already uploaded for this question.",
+      "uploadFailed": "Failed to upload file. Please check the file type and size and try again.",
+      "deleteFailed": "Failed to remove file. Please try again."
+    },
+    "validation": {
+      "required": "This field is required.",
+      "maxLength": "Must not exceed {max} characters.",
+      "otherRequired": "Please specify details when selecting Other.",
+      "minSelections": "Please select at least {min} option(s).",
+      "maxSelections": "Please select at most {max} option(s).",
+      "invalidDate": "Please enter a valid date (YYYY-MM-DD).",
+      "dateTooEarly": "Date must not be earlier than {minDate}.",
+      "dateTooLate": "Date must not be later than {maxDate}.",
+      "invalidTime": "Please enter a valid time (HH:MM).",
+      "minItems": "Please add at least {min} entry.",
+      "requiredFiles": "Please upload at least one file.",
+      "summaryError": "Please review the highlighted fields before submitting."
+    },
+    "errors": {
+      "CONFLICT": "Newer edits were saved elsewhere. Please reload the latest version before continuing.",
+      "ALREADY_COMPLETED": "This questionnaire has already been submitted and can no longer be edited.",
+      "REVOKED": "This questionnaire access link has been revoked.",
+      "EXPIRED": "This questionnaire access link has expired.",
+      "RATE_LIMITED": "Too many requests. Please wait a moment and try again.",
+      "SERVICE_UNAVAILABLE": "Service is temporarily unavailable. Please try again in a moment.",
+      "VALIDATION_FAILED": "Please check your entries and complete all required fields.",
+      "GENERIC": "Something went wrong. Please try again."
+    },
+    "studioFooter": "Questions? Contact {studioName}."
   }
 }

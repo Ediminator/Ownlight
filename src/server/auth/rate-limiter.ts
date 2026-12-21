@@ -688,3 +688,19 @@ export async function consumeQuestionnaireRateLimit(
     kind === 'upload' ? QUESTIONNAIRE_UPLOAD_MAX_ATTEMPTS : QUESTIONNAIRE_GENERAL_MAX_ATTEMPTS;
   return await consumeRateLimit(key, max, QUESTIONNAIRE_RATE_LIMIT_WINDOW_MS, client);
 }
+
+/**
+ * Read-only check whether public questionnaire access is currently throttled for a client IP.
+ * Fail-closed: throws RateLimitUnavailableError on database error (used in SSR metadata lookup).
+ */
+export async function checkQuestionnaireRateLimit(
+  ip: string,
+  kind: QuestionnaireRateLimitKind = 'general',
+  client: DbClient = defaultDb,
+): Promise<RateLimitCheckResult> {
+  const anon = anonymizeIp(ip);
+  const key = kind === 'upload' ? `questionnaire_upload:${anon}` : `questionnaire:${anon}`;
+  const max =
+    kind === 'upload' ? QUESTIONNAIRE_UPLOAD_MAX_ATTEMPTS : QUESTIONNAIRE_GENERAL_MAX_ATTEMPTS;
+  return await checkRateLimit(key, max, QUESTIONNAIRE_RATE_LIMIT_WINDOW_MS, client);
+}

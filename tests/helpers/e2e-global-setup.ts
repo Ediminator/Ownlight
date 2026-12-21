@@ -12,6 +12,7 @@ import { seedAllE2eContracts } from './e2e-contracts-helper';
 import {
   seedAllE2eQuestionnaireTemplates,
   seedCompletedE2eQuestionnaire,
+  seedPublicStateE2eQuestionnaires,
 } from './e2e-questionnaires-helper';
 
 export const E2E_OWNER_EMAIL = 'owner@example.com';
@@ -65,6 +66,7 @@ export default async function globalSetup() {
   // Seed built-in questionnaire templates for settings UI E2E tests (TASK-0082)
   await seedAllE2eQuestionnaireTemplates(pglite);
   await seedCompletedE2eQuestionnaire(pglite);
+  await seedPublicStateE2eQuestionnaires(pglite);
 
   await pglite.close();
 }

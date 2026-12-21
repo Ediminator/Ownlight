@@ -32,6 +32,7 @@ const AUTH_PATH_SEGMENTS = [
   'book',
   'p',
   'c',
+  'q',
 ];
 
 export default async function LocaleLayout({ children, params }: LocaleLayoutProps) {

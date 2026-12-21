@@ -74,6 +74,7 @@ export function SyncTimelineModal({
     previewError,
     isApplying,
     applyError,
+    handleClose,
     handleOpenChange,
     handleCloseAutoFocus,
     handleShootChange,
@@ -164,7 +165,10 @@ export function SyncTimelineModal({
                   {tSync('modeLegend')}
                 </legend>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div className="flex items-start gap-2.5 rounded-lg border border-border bg-background p-3 hover:border-primary/60 min-w-0">
+                  <label
+                    htmlFor="sync-mode-append-radio"
+                    className="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-0.5 items-start rounded-lg border border-border bg-background p-3 cursor-pointer hover:border-primary/60 min-w-0 min-h-[44px]"
+                  >
                     <input
                       id="sync-mode-append-radio"
                       type="radio"
@@ -174,22 +178,20 @@ export function SyncTimelineModal({
                       onChange={handleModeAppend}
                       disabled={isApplying}
                       data-testid="sync-mode-append"
-                      className="mt-0.5 h-4 w-4 accent-primary shrink-0"
+                      className="mt-0.5 h-4 w-4 accent-primary shrink-0 row-span-2"
                     />
-                    <label
-                      htmlFor="sync-mode-append-radio"
-                      className="space-y-0.5 min-w-0 cursor-pointer"
-                    >
-                      <span className="block text-xs font-semibold text-foreground">
-                        {tSync('modeAppend')}
-                      </span>
-                      <span className="block text-xs text-muted-foreground leading-relaxed">
-                        {tSync('modeAppendHint')}
-                      </span>
-                    </label>
-                  </div>
+                    <span className="text-xs font-semibold text-foreground min-w-0">
+                      {tSync('modeAppend')}
+                    </span>
+                    <span className="text-xs text-muted-foreground leading-relaxed min-w-0">
+                      {tSync('modeAppendHint')}
+                    </span>
+                  </label>
 
-                  <div className="flex items-start gap-2.5 rounded-lg border border-border bg-background p-3 hover:border-primary/60 min-w-0">
+                  <label
+                    htmlFor="sync-mode-replace-radio"
+                    className="grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-0.5 items-start rounded-lg border border-border bg-background p-3 cursor-pointer hover:border-primary/60 min-w-0 min-h-[44px]"
+                  >
                     <input
                       id="sync-mode-replace-radio"
                       type="radio"
@@ -199,20 +201,15 @@ export function SyncTimelineModal({
                       onChange={handleModeReplaceAll}
                       disabled={isApplying}
                       data-testid="sync-mode-replace-all"
-                      className="mt-0.5 h-4 w-4 accent-primary shrink-0"
+                      className="mt-0.5 h-4 w-4 accent-primary shrink-0 row-span-2"
                     />
-                    <label
-                      htmlFor="sync-mode-replace-radio"
-                      className="space-y-0.5 min-w-0 cursor-pointer"
-                    >
-                      <span className="block text-xs font-semibold text-foreground">
-                        {tSync('modeReplaceAll')}
-                      </span>
-                      <span className="block text-xs text-muted-foreground leading-relaxed">
-                        {tSync('modeReplaceAllHint')}
-                      </span>
-                    </label>
-                  </div>
+                    <span className="text-xs font-semibold text-foreground min-w-0">
+                      {tSync('modeReplaceAll')}
+                    </span>
+                    <span className="text-xs text-muted-foreground leading-relaxed min-w-0">
+                      {tSync('modeReplaceAllHint')}
+                    </span>
+                  </label>
                 </div>
               </fieldset>
 
@@ -233,14 +230,25 @@ export function SyncTimelineModal({
               )}
 
               {/* Errors */}
-              {(previewError ?? applyError) && (
+              {previewError && (
                 <div
                   role="alert"
-                  data-testid={applyError ? 'sync-apply-error' : 'sync-preview-error'}
+                  data-testid="sync-preview-error"
                   className="rounded-md border border-destructive/20 bg-destructive/10 p-3 text-xs font-medium text-red-700 dark:text-red-300 flex items-center gap-2"
                 >
                   <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{applyError ?? previewError}</span>
+                  <span>{previewError}</span>
+                </div>
+              )}
+
+              {applyError && (
+                <div
+                  role="alert"
+                  data-testid="sync-apply-error"
+                  className="rounded-md border border-destructive/20 bg-destructive/10 p-3 text-xs font-medium text-red-700 dark:text-red-300 flex items-center gap-2"
+                >
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{applyError}</span>
                 </div>
               )}
 
@@ -359,7 +367,7 @@ export function SyncTimelineModal({
             type="button"
             variant="outline"
             data-testid="sync-timeline-cancel-btn"
-            onClick={onClose}
+            onClick={handleClose}
             disabled={isApplying}
             className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] whitespace-normal"
           >

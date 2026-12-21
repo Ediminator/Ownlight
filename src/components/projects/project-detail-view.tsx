@@ -41,7 +41,10 @@ import { TaskWarningDialog, type IncompleteTaskItem } from './task-warning-dialo
 import { ProposalsSection } from './proposals-section';
 import { ContractsSection } from './contracts-section';
 import { QuestionnairesSection } from './questionnaires-section';
-import type { TimelineSyncedPayload } from './project-detail-questionnaires-helpers';
+import {
+  reconcileProjectTimelineItems,
+  type TimelineSyncedPayload,
+} from './project-detail-questionnaires-helpers';
 import { ShootsSection } from './shoots-section';
 import { LocationsSection } from './locations-section';
 import { TimelineScheduleSection } from './timeline-schedule-section';
@@ -121,6 +124,20 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
   // Delete Project dialog state
   const [isDeleteOpen, setIsDeleteOpen] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
+  const [prevInitialTimelineItems, setPrevInitialTimelineItems] = React.useState<
+    ProjectDetailTimelineItem[]
+  >(initialData.timelineItems);
+
+  if (prevInitialTimelineItems !== initialData.timelineItems) {
+    setPrevInitialTimelineItems(initialData.timelineItems);
+    setTimelineItems((current) =>
+      reconcileProjectTimelineItems({
+        prevInitial: prevInitialTimelineItems,
+        nextInitial: initialData.timelineItems,
+        current,
+      }),
+    );
+  }
 
   const handleQuestionnairesTimelineSynced = (payload: TimelineSyncedPayload) => {
     setTimelineItems((prev) => {

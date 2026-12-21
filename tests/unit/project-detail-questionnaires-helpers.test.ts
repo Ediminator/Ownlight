@@ -527,6 +527,8 @@ describe('TASK-0085: project-detail-questionnaires-helpers', () => {
     } as React.ChangeEvent<HTMLSelectElement>);
     modalCtrl.handleModeAppend();
     modalCtrl.handleModeReplaceAll();
+    modalCtrl.handleClose();
+    expect(onClose).toHaveBeenCalledTimes(2);
 
     vi.mocked(syncQuestionnaireToShootTimelineAction).mockResolvedValueOnce({
       success: true,

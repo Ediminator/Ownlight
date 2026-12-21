@@ -327,6 +327,24 @@ test.describe
     await expectZeroAxeViolations(page);
     await page.emulateMedia({ colorScheme: 'light' });
 
+    // I1-U01: verify sync mode label cards meet >= 44x44px touch target
+    const appendLabelBox = await page.locator('label[for="sync-mode-append-radio"]').boundingBox();
+    const replaceLabelBox = await page
+      .locator('label[for="sync-mode-replace-radio"]')
+      .boundingBox();
+    expect(appendLabelBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(replaceLabelBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    // I1-V02: switching to replace_all then cancelling resets mode to append on reopen
+    await page.locator('[data-testid="sync-mode-replace-all"]').check();
+    await page.locator('[data-testid="sync-timeline-cancel-btn"]').click();
+    await expect(syncModal).not.toBeVisible({ timeout: 5000 });
+    await page
+      .locator(`[data-testid="questionnaire-sync-timeline-btn-${questionnaireId}"]`)
+      .click();
+    await waitForDialogReady(syncModal);
+    await expect(page.locator('[data-testid="sync-mode-append"]')).toBeChecked();
+
     // Apply in 'append' mode
     await page.locator('[data-testid="sync-timeline-confirm-btn"]').click();
     await expect(syncModal).not.toBeVisible({ timeout: 10000 });
@@ -334,11 +352,29 @@ test.describe
       '2 timeline items synced',
     );
 
-    // Switch to Shoot Timeline tab -> verify items immediately rendered
+    // Switch to Shoot Timeline tab -> verify items immediately rendered and reconciled to real DB UUIDs (I1-V01)
     await page.locator('[data-testid="tab-timeline"]').click();
     await expect(page.locator('[data-testid="timeline-list"]')).toContainText('Outdoor Ceremony');
     await expect(page.locator('[data-testid="timeline-list"]')).toContainText('Rose Garden');
     await expect(page.locator('[data-testid="timeline-list"]')).toContainText('Sunset Portraits');
+
+    // I1-V01 regression check: edit a newly synced item immediately without reloading the page
+    const firstEditBtn = page.locator('[data-testid^="edit-timeline-item-btn-"]').first();
+    await expect(firstEditBtn).toHaveAttribute(
+      'data-testid',
+      /^edit-timeline-item-btn-[0-9a-f-]{36}$/,
+    );
+    await firstEditBtn.click();
+    const editTimelineDialog = page.locator('[data-testid="edit-timeline-dialog"]');
+    await waitForDialogReady(editTimelineDialog);
+    await page
+      .locator('[data-testid="edit-timeline-title-input"]')
+      .fill('Outdoor Ceremony (Edited)');
+    await page.locator('[data-testid="edit-timeline-submit-btn"]').click();
+    await expect(editTimelineDialog).not.toBeVisible({ timeout: 10000 });
+    await expect(page.locator('[data-testid="timeline-list"]')).toContainText(
+      'Outdoor Ceremony (Edited)',
+    );
 
     // Switch back to questionnaires tab -> verify replace_all warning & apply
     await page.locator('[data-testid="tab-questionnaires"]').click();

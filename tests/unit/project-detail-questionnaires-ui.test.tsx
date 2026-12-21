@@ -98,9 +98,10 @@ import { QuestionnairesSection } from '@/components/projects/questionnaires-sect
 import { SyncTimelineModal } from '@/components/projects/sync-timeline-modal';
 import { ProjectDetailView } from '@/components/projects/project-detail-view';
 import { ClientTimeline } from '@/components/clients/client-timeline';
-import type {
-  QuestionnairesSectionController,
-  SyncTimelineModalController,
+import {
+  reconcileProjectTimelineItems,
+  type QuestionnairesSectionController,
+  type SyncTimelineModalController,
 } from '@/components/projects/project-detail-questionnaires-helpers';
 import type { ProjectDetailData, ProjectDetailQuestionnaire } from '@/server/projects/service';
 import type { Shoot } from '@/server/db/schema/projects';
@@ -359,6 +360,7 @@ describe('TASK-0085: Project Detail Questionnaires & Client Timeline UI', () => 
         isApplying: false,
         applyError: null,
         handleOpenChange: vi.fn(),
+        handleClose: vi.fn(),
         handleCloseAutoFocus: vi.fn(),
         handleShootChange: vi.fn(),
         handleModeAppend: vi.fn(),
@@ -412,8 +414,14 @@ describe('TASK-0085: Project Detail Questionnaires & Client Timeline UI', () => 
           }}
         />,
       );
+      expect(errorAndEmptyHtml).toContain('data-testid="sync-preview-error"');
+      expect(errorAndEmptyHtml).toContain('Preview failed');
       expect(errorAndEmptyHtml).toContain('data-testid="sync-apply-error"');
+      expect(errorAndEmptyHtml).toContain('Apply failed');
       expect(errorAndEmptyHtml).toContain('Unmatched Barn');
+      // I1-U01: radio input and card text are wrapped inside the >= 44px <label>
+      expect(errorAndEmptyHtml).toContain('for="sync-mode-append-radio"');
+      expect(errorAndEmptyHtml).toContain('min-h-[44px]');
 
       const emptyPreviewHtml = renderToStaticMarkup(
         <SyncTimelineModal
@@ -498,6 +506,77 @@ describe('TASK-0085: Project Detail Questionnaires & Client Timeline UI', () => 
     expect(html).toContain('data-testid="questionnaire-reopened-at-' + qRevoked.id + '"');
     expect(html).toContain('data-testid="revoke-questionnaire-dialog"');
     expect(html).toContain('data-testid="revoke-questionnaire-dialog-error"');
+
+    // I1-U02: German revokeDialog title uses gender-inclusive Kund:innen phrasing
+    currentLocale = 'de';
+    const deHtml = renderToStaticMarkup(
+      <QuestionnairesSection
+        projectId={PROJECT_ID}
+        initialQuestionnaires={[qDraft, Q_SENT, qRevoked, Q_COMPLETED]}
+        shoots={[SHOOT_1]}
+        locale="de"
+        controllerOverride={overrideCtrl}
+      />,
+    );
+    expect(deHtml).toContain('Zugangslink für Kund:innen widerrufen');
+  });
+
+  it('AC-2 (I1-V01): reconciles ProjectDetailView timelineItems when initialData.timelineItems updates with real server UUIDs', () => {
+    const initialBeforeSync = MOCK_PROJECT_DETAIL.timelineItems;
+    const optimisticSynced = [
+      {
+        id: `pending-sync-${SHOOT_1.id}-0-1`,
+        shootId: SHOOT_1.id,
+        locationId: null,
+        startsAt: new Date('2027-06-19T12:30:00Z'),
+        endsAt: null,
+        title: 'Outdoor Ceremony',
+        description: null,
+        order: 1,
+        shootTitle: SHOOT_1.title,
+        locationName: null,
+        createdAt: new Date('2027-06-19T12:00:00Z'),
+        updatedAt: new Date('2027-06-19T12:00:00Z'),
+      },
+    ];
+
+    // Before router.refresh() returns new server props, optimistic items are preserved
+    expect(
+      reconcileProjectTimelineItems({
+        prevInitial: initialBeforeSync,
+        nextInitial: initialBeforeSync,
+        current: optimisticSynced,
+      }),
+    ).toBe(optimisticSynced);
+
+    // Once router.refresh() delivers real DB UUIDs, pending-sync-... items are replaced
+    const firstOptimistic = optimisticSynced[0];
+    if (!firstOptimistic) {
+      throw new Error('Expected optimistic synced item');
+    }
+    const realServerUuid = '01920000-0000-7000-8000-000000000777';
+    const refreshedServerItems = [
+      {
+        ...firstOptimistic,
+        id: realServerUuid,
+      },
+    ];
+    const reconciled = reconcileProjectTimelineItems({
+      prevInitial: initialBeforeSync,
+      nextInitial: refreshedServerItems,
+      current: optimisticSynced,
+    });
+    expect(reconciled).toBe(refreshedServerItems);
+    expect(reconciled[0]?.id).toBe(realServerUuid);
+
+    const viewHtml = renderToStaticMarkup(
+      <ProjectDetailView
+        initialData={{ ...MOCK_PROJECT_DETAIL, timelineItems: reconciled }}
+        locale="en"
+      />,
+    );
+    expect(viewHtml).toContain(`data-testid="timeline-item-${realServerUuid}"`);
+    expect(viewHtml).not.toContain('pending-sync-');
   });
 
   it('AC-4 & AC-6: ClientTimeline renders non-blank localized labels and aria-hidden icons for questionnaire.sent, questionnaire.submitted, and questionnaire.reopened in EN and DE', () => {

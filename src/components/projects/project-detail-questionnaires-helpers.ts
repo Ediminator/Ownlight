@@ -328,6 +328,21 @@ export function buildSyncedTimelineItemsFromPreview(
   }));
 }
 
+/**
+ * Reconciles `ProjectDetailView` local `timelineItems` state with updated server props
+ * after `router.refresh()`, replacing optimistic `pending-sync-...` entries with real DB UUIDs.
+ */
+export function reconcileProjectTimelineItems(params: {
+  prevInitial: ProjectDetailTimelineItem[];
+  nextInitial: ProjectDetailTimelineItem[];
+  current: ProjectDetailTimelineItem[];
+}): ProjectDetailTimelineItem[] {
+  if (params.prevInitial !== params.nextInitial) {
+    return params.nextInitial;
+  }
+  return params.current;
+}
+
 export interface TimelineSyncedPayload {
   questionnaireId: string;
   shootId: string;
@@ -741,10 +756,20 @@ export function useSyncTimelineModalController({
     });
   }, [isOpen, questionnaire, effectiveShootId, mode, initialPreviewOverride, previewErrorFallback]);
 
+  const resetModalState = () => {
+    setApplyError(null);
+    setMode(initialPreviewOverride?.mode ?? 'append');
+  };
+
+  const handleClose = () => {
+    if (isApplying) return;
+    resetModalState();
+    onClose();
+  };
+
   const handleOpenChange = (open: boolean) => {
-    if (!open && !isApplying) {
-      setApplyError(null);
-      onClose();
+    if (!open) {
+      handleClose();
     }
   };
 
@@ -788,6 +813,7 @@ export function useSyncTimelineModalController({
         shootObj?.title ?? preview.shootTitle,
       );
 
+      resetModalState();
       onSuccess(
         {
           questionnaireId: questionnaire.id,
@@ -817,6 +843,7 @@ export function useSyncTimelineModalController({
     previewError,
     isApplying,
     applyError,
+    handleClose,
     handleOpenChange,
     handleCloseAutoFocus,
     handleShootChange,

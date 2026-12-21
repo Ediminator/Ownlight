@@ -2461,7 +2461,7 @@
           "reopenError": "Fragebogen konnte nicht wiedereröffnet werden."
         },
         "revokeDialog": {
-          "title": "Kunden-Link widerrufen",
+          "title": "Zugangslink für Kund:innen widerrufen",
           "description": "Möchten Sie den Zugangslink für „{title}“ wirklich widerrufen? Die Kund:in verliert sofort den Zugriff.",
           "cancel": "Abbrechen",
           "confirm": "Link widerrufen",

@@ -115,7 +115,7 @@ services:
       start_period: 5s
 
   mailpit:
-    image: axllent/mailpit:v1.34.1
+    image: axllent/mailpit:v1.35.1
     restart: unless-stopped
     profiles:
       - mailpit

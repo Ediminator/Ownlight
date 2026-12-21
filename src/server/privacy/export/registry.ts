@@ -22,6 +22,7 @@ import { appointmentsExportProvider } from './appointments';
 import { proposalsExportProvider } from '@/server/proposals/privacy/export-provider';
 import { contractsExportProvider } from '@/server/contracts/privacy/export-provider';
 import { questionnairesExportProvider } from '@/server/questionnaires/privacy/export-provider';
+import { automationsExportProvider } from '@/server/automations/privacy';
 
 const providerRegistry = new Map<string, ExportProvider>();
 
@@ -381,6 +382,7 @@ export const DEFAULT_PROVIDERS: ExportProvider[] = [
   proposalsExportProvider,
   contractsExportProvider,
   questionnairesExportProvider,
+  automationsExportProvider,
 ];
 
 function initDefaultProviders(): void {

@@ -136,6 +136,21 @@ const INITIAL_EVENT_TYPES: TimelineEventTypeDefinition[] = [
     dataKeys: ['questionnaire_id'],
     messageKey: 'clients.timeline.events.questionnaire_reopened',
   },
+  {
+    type: 'email.sent',
+    dataKeys: ['email_message_id', 'template_id', 'category'],
+    messageKey: 'clients.timeline.events.email_sent',
+  },
+  {
+    type: 'automation.executed',
+    dataKeys: ['automation_id', 'automation_run_id', 'trigger_type'],
+    messageKey: 'clients.timeline.events.automation_executed',
+  },
+  {
+    type: 'automation.failed',
+    dataKeys: ['automation_id', 'automation_run_id', 'trigger_type'],
+    messageKey: 'clients.timeline.events.automation_failed',
+  },
 ];
 
 const registry = new Map<string, TimelineEventTypeDefinition>();

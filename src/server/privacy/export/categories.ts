@@ -588,6 +588,39 @@ export const INITIAL_CATEGORIES: readonly CategoryDefinition[] = [
       de: 'Direkt von der betroffenen Person über das Fragebogen-Formular bereitgestellt.',
     },
   },
+  {
+    id: 'emails_automations',
+    titleKey: 'privacy.export.categories.emails_automations.title',
+    purposeKey: 'privacy.export.categories.emails_automations.purpose',
+    lawfulBasisKey: 'privacy.export.categories.emails_automations.lawful_basis',
+    retentionKey: 'privacy.export.categories.emails_automations.retention',
+    recipientsKey: 'privacy.export.categories.emails_automations.recipients',
+    sourceKey: 'privacy.export.categories.emails_automations.source',
+    title: {
+      en: 'Emails & Workflow Automations',
+      de: 'E-Mails & Workflow-Automatisierungen',
+    },
+    purpose: {
+      en: 'Dispatching booking confirmations, shoot reminders, questionnaire follow-ups, and opt-in studio updates, as well as logging delivery metadata and automation execution history.',
+      de: 'Versand von Buchungsbestätigungen, Shooting-Erinnerungen, Fragebogen-Erinnerungen und eingewilligten Studio-Informationen sowie Protokollierung von Zustell-Metadaten und Automatisierungsabläufen.',
+    },
+    lawfulBasis: {
+      en: 'Art. 6(1)(b) GDPR (Performance of a contract for transactional notifications), Art. 6(1)(a) GDPR & § 7 UWG (Explicit opt-in consent for marketing communications), and Art. 5(2) GDPR (Accountability logging).',
+      de: 'Art. 6 Abs. 1 lit. b DSGVO (Vertragserfüllung für transaktionale Benachrichtigungen), Art. 6 Abs. 1 lit. a DSGVO & § 7 UWG (ausdrückliche Einwilligung für Marketing-Mitteilungen) sowie Art. 5 Abs. 2 DSGVO (Rechenschaftspflicht).',
+    },
+    retention: {
+      en: 'Completed automation runs are purged after 12 months; email delivery metadata logs are purged after up to 24 months (configurable 1–36 months via EMAIL_LOG_RETENTION_MONTHS) or immediately upon erasure.',
+      de: 'Abgeschlossene Automatisierungsdurchläufe werden nach 12 Monaten gelöscht; E-Mail-Zustellungsmetadaten werden nach bis zu 24 Monaten (konfigurierbar 1–36 Monate via EMAIL_LOG_RETENTION_MONTHS) oder unmittelbar bei Löschung entfernt.',
+    },
+    recipients: {
+      en: 'The studio’s configured SMTP email relay provider (when external SMTP is enabled) for message transmission; delivery metadata itself is stored locally on the self-hosted studio instance.',
+      de: 'Der vom Studio konfigurierte SMTP-E-Mail-Provider (sofern externer SMTP aktiviert ist) zum Nachrichtenversand; die Zustell-Metadaten selbst werden ausschließlich lokal auf der selbst gehosteten Studio-Instanz gespeichert.',
+    },
+    source: {
+      en: 'Automatically generated upon workflow triggers, shoot milestones, and studio email dispatches.',
+      de: 'Automatisch erzeugt durch Workflow-Auslöser, Shooting-Meilensteine und Studio-E-Mail-Versand.',
+    },
+  },
 ];
 
 const categoryRegistry = new Map<string, CategoryDefinition>();

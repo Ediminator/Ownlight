@@ -355,6 +355,103 @@ export const ACTION_METADATA_ALLOWLIST = new Map<string, readonly string[]>([
     ],
   ],
   ['email_template.archived', ['template_id', 'slug', 'category', 'version']],
+  [
+    'automation.created',
+    ['automation_id', 'trigger_type', 'project_type_filter', 'action_count', 'is_enabled'],
+  ],
+  [
+    'automation.updated',
+    ['automation_id', 'trigger_type', 'changed_fields', 'action_count', 'is_enabled'],
+  ],
+  ['automation.enabled', ['automation_id', 'trigger_type', 'resumed_run_count']],
+  ['automation.paused', ['automation_id', 'trigger_type', 'held_run_count']],
+  ['automation.deleted', ['automation_id', 'trigger_type', 'cancelled_run_count']],
+  [
+    'automation.executed',
+    [
+      'automation_id',
+      'automation_run_id',
+      'project_id',
+      'client_id',
+      'trigger_type',
+      'chain_depth',
+      'action_count',
+    ],
+  ],
+  [
+    'automation.skipped',
+    [
+      'automation_id',
+      'automation_run_id',
+      'project_id',
+      'client_id',
+      'trigger_type',
+      'skip_reason',
+      'chain_depth',
+    ],
+  ],
+  [
+    'automation.failed',
+    [
+      'automation_id',
+      'automation_run_id',
+      'project_id',
+      'client_id',
+      'trigger_type',
+      'error_code',
+      'error_class',
+      'attempts',
+    ],
+  ],
+  [
+    'automation.run_cancelled',
+    ['automation_id', 'automation_run_id', 'project_id', 'client_id', 'reason'],
+  ],
+  [
+    'automation.run_retried',
+    ['automation_id', 'automation_run_id', 'project_id', 'client_id', 'attempts'],
+  ],
+  [
+    'email.sent',
+    [
+      'email_message_id',
+      'email_template_id',
+      'template_version',
+      'automation_run_id',
+      'project_id',
+      'client_id',
+      'recipient_role',
+      'category',
+      'locale',
+    ],
+  ],
+  [
+    'email.suppressed',
+    [
+      'email_message_id',
+      'email_template_id',
+      'automation_run_id',
+      'project_id',
+      'client_id',
+      'recipient_role',
+      'category',
+      'suppression_reason',
+    ],
+  ],
+  [
+    'email.failed',
+    [
+      'email_message_id',
+      'email_template_id',
+      'automation_run_id',
+      'project_id',
+      'client_id',
+      'recipient_role',
+      'category',
+      'error_class',
+      'attempts',
+    ],
+  ],
 ]);
 
 /**

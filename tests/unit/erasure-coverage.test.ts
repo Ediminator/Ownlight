@@ -114,6 +114,22 @@ describe('TASK-0016: Erasure schema coverage (AC-8)', () => {
     expect(questionnaireExemptions).toHaveLength(0);
   });
 
+  it('AC-2: automation_runs and email_messages pass full erasure verification with zero exemptions', () => {
+    const providers = getErasureProviders();
+    const coveredTables = new Set(providers.flatMap((p) => p.coveredTables));
+    expect(coveredTables.has('automation_runs')).toBe(true);
+    expect(coveredTables.has('email_messages')).toBe(true);
+
+    const automationExemptions = ERASURE_COVERAGE_ALLOWLIST.filter(
+      (e) => e.tableName === 'automation_runs' || e.tableName === 'email_messages',
+    );
+    expect(automationExemptions).toHaveLength(0);
+
+    const ids = providers.map((p) => p.id);
+    expect(ids.indexOf('automations')).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf('automations')).toBeLessThan(ids.indexOf('projects'));
+  });
+
   it('AC-8: fails naming the unmapped table when a fixture table with client_id is not covered', () => {
     // Define a test-only fixture table with a client_id column
     const fixtureUnmappedTable = pgTable('fixture_unmapped_erasure_client', {

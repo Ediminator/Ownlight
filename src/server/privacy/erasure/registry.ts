@@ -13,6 +13,7 @@ import { appointmentsErasureProvider } from './appointments';
 import { proposalsErasureProvider, proposalsHoldProvider } from '@/server/proposals/privacy';
 import { contractsErasureProvider, contractsHoldProvider } from '@/server/contracts/privacy';
 import { questionnairesErasureProvider } from '@/server/questionnaires/privacy';
+import { automationsErasureProvider } from '@/server/automations/privacy';
 
 const erasureProviders = new Map<string, ErasureProvider>();
 const holdProviders = new Map<string, ErasureHoldProvider>();
@@ -286,6 +287,7 @@ export const DEFAULT_ERASURE_PROVIDERS: ErasureProvider[] = [
   contractsErasureProvider,
   proposalsErasureProvider,
   questionnairesErasureProvider,
+  automationsErasureProvider,
   projectsErasureProvider,
   appointmentsErasureProvider,
   {

@@ -197,6 +197,13 @@
       "when": 1797887770544,
       "tag": "0027_concerned_pepper_potts",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797891100720,
+      "tag": "0028_strong_enchantress",
+      "breakpoints": true
     }
   ]
 }

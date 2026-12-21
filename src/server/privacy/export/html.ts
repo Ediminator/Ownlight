@@ -98,6 +98,18 @@ const GERMAN_COLUMN_HEADERS: Record<string, string> = {
   byte_size: 'Dateigröße (Bytes)',
   sha256: 'Prüfsumme (SHA-256)',
   exif_stripped: 'EXIF/GPS entfernt',
+  record_type: 'Eintragstyp',
+  template_name: 'E-Mail-Vorlage',
+  template_version: 'Vorlagenversion',
+  recipient_role: 'Empfängerrolle',
+  category: 'Kategorie',
+  subject_preview: 'Betreff-Vorschau',
+  suppression_reason: 'Unterdrückungsgrund',
+  automation_name: 'Automatisierung',
+  trigger_type: 'Auslöser',
+  scheduled_for: 'Geplant für',
+  executed_at: 'Ausgeführt am',
+  skip_reason: 'Übersprungsgrund',
 };
 
 /**

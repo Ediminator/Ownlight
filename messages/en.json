@@ -1527,6 +1527,9 @@
         "questionnaire_sent": "Questionnaire sent",
         "questionnaire_submitted": "Questionnaire submitted",
         "questionnaire_reopened": "Questionnaire reopened",
+        "email_sent": "Automated email sent",
+        "automation_executed": "Workflow automation executed",
+        "automation_failed": "Workflow automation failed",
         "deleted_item": "Deleted item"
       },
       "note": {

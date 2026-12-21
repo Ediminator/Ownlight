@@ -87,7 +87,7 @@ describe('Retention policy utility and definition branches', () => {
 
   it('createDefaultPolicies constructs policies that exercise getCandidates and deleteBatch branches', async () => {
     const policies = createDefaultPolicies();
-    expect(policies).toHaveLength(11);
+    expect(policies).toHaveLength(13);
 
     const [
       auditPolicy,
@@ -101,6 +101,8 @@ describe('Retention policy utility and definition branches', () => {
       failedEmailOutboxPolicy,
       unacceptedProposalsPolicy,
       staleQuestionnairesPolicy,
+      automationRunsPolicy,
+      emailMessagesPolicy,
     ] = policies;
     expect(auditPolicy).toBeDefined();
     expect(sessionPolicy).toBeDefined();
@@ -113,6 +115,8 @@ describe('Retention policy utility and definition branches', () => {
     expect(failedEmailOutboxPolicy).toBeDefined();
     expect(unacceptedProposalsPolicy).toBeDefined();
     expect(staleQuestionnairesPolicy).toBeDefined();
+    expect(automationRunsPolicy).toBeDefined();
+    expect(emailMessagesPolicy).toBeDefined();
 
     // Mock DB client
     let deletedCount = 0;
@@ -439,6 +443,27 @@ describe('Retention policy utility and definition branches', () => {
       } as unknown as DbClient;
       await staleQuestionnairesPolicy.deleteBatch(mockNoFilesClient, ['q-1']);
     }
+
+    if (automationRunsPolicy) {
+      expect(automationRunsPolicy.id).toBe('automation-runs-retention');
+      const c1 = await automationRunsPolicy.getCandidates(mockClient, now, 10, ['ex-1']);
+      expect(c1).toHaveLength(1);
+      const c2 = await automationRunsPolicy.getCandidates(mockClient, now, 10, []);
+      expect(c2).toHaveLength(1);
+      await automationRunsPolicy.deleteBatch(mockClient, []);
+      await automationRunsPolicy.deleteBatch(mockClient, ['run-1']);
+    }
+
+    if (emailMessagesPolicy) {
+      expect(emailMessagesPolicy.id).toBe('email-messages-retention');
+      expect(emailMessagesPolicy.after?.months).toBe(24);
+      const c1 = await emailMessagesPolicy.getCandidates(mockClient, now, 10, ['ex-1']);
+      expect(c1).toHaveLength(1);
+      const c2 = await emailMessagesPolicy.getCandidates(mockClient, now, 10, []);
+      expect(c2).toHaveLength(1);
+      await emailMessagesPolicy.deleteBatch(mockClient, []);
+      await emailMessagesPolicy.deleteBatch(mockClient, ['msg-1']);
+    }
   });
 
   it('manages policy registry via registerPolicy, getPolicies, and resetPolicies', () => {
@@ -508,6 +533,33 @@ describe('Retention policy utility and definition branches', () => {
         process.env.LEAD_RETENTION_MONTHS = origLead;
       } else {
         delete process.env.LEAD_RETENTION_MONTHS;
+      }
+    }
+  });
+
+  it('getEmailLogRetentionMonths returns integer 1-36 and falls back to 24 on invalid values', async () => {
+    const { getEmailLogRetentionMonths } = await import('@/server/retention/policy');
+    const origEmailLog = process.env.EMAIL_LOG_RETENTION_MONTHS;
+    try {
+      process.env.EMAIL_LOG_RETENTION_MONTHS = 'invalid-months';
+      expect(getEmailLogRetentionMonths()).toBe(24);
+
+      process.env.EMAIL_LOG_RETENTION_MONTHS = '12.5';
+      expect(getEmailLogRetentionMonths()).toBe(24);
+
+      process.env.EMAIL_LOG_RETENTION_MONTHS = '0';
+      expect(getEmailLogRetentionMonths()).toBe(24);
+
+      process.env.EMAIL_LOG_RETENTION_MONTHS = '37';
+      expect(getEmailLogRetentionMonths()).toBe(24);
+
+      process.env.EMAIL_LOG_RETENTION_MONTHS = '18';
+      expect(getEmailLogRetentionMonths()).toBe(18);
+    } finally {
+      if (origEmailLog !== undefined) {
+        process.env.EMAIL_LOG_RETENTION_MONTHS = origEmailLog;
+      } else {
+        delete process.env.EMAIL_LOG_RETENTION_MONTHS;
       }
     }
   });

@@ -37,6 +37,7 @@ import {
   groupFieldsBySection,
   hydrateInitialAnswers,
   resolvePublicUploadBasePath,
+  syncPublicQuestionnaireRuntime,
   type AutosaveStatus,
   type ClientValidationErrors,
   type DraftConflictState,
@@ -663,8 +664,8 @@ export function PublicQuestionnaireForm({
   );
 
   React.useEffect(() => {
-    runtime.isDirty = isDirty;
-  }, [runtime, isDirty]);
+    syncPublicQuestionnaireRuntime(runtime, { answers, status, revision, isDirty });
+  }, [runtime, answers, status, revision, isDirty]);
 
   const handlers = React.useMemo(
     () =>

@@ -47,18 +47,27 @@ async function createAndSendQuestionnaireAsOwner(
     .locator('[data-testid="questionnaire-internal-notes-input"]')
     .fill(SECRET_INTERNAL_NOTE);
 
-  // Also ensure a date field exists so all field types are exercised in E2E
+  // Add a second section with a long German compound title (I1-U01 regression), plus date and long_text fields
+  await ownerPage.locator('[data-testid="composer-add-field-select"]').selectOption('section');
+  await ownerPage.locator('[data-testid="composer-add-field-btn"]').click();
+  await ownerPage
+    .locator('[data-testid="composer-field-title-en-4"]')
+    .fill('Schedule, Rehearsal & Special Notes');
+  await ownerPage
+    .locator('[data-testid="composer-field-title-de-4"]')
+    .fill('Tagesablaufplanung, Gruppenfoto-Wunschliste & Raumpläne');
+
   await ownerPage.locator('[data-testid="composer-add-field-select"]').selectOption('date');
   await ownerPage.locator('[data-testid="composer-add-field-btn"]').click();
-  await ownerPage.locator('[data-testid="composer-field-id-4"]').fill('rehearsal_date');
-  await ownerPage.locator('[data-testid="composer-field-label-en-4"]').fill('Rehearsal Date');
-  await ownerPage.locator('[data-testid="composer-field-label-de-4"]').fill('Probetermin');
+  await ownerPage.locator('[data-testid="composer-field-id-5"]').fill('rehearsal_date');
+  await ownerPage.locator('[data-testid="composer-field-label-en-5"]').fill('Rehearsal Date');
+  await ownerPage.locator('[data-testid="composer-field-label-de-5"]').fill('Probetermin');
 
   await ownerPage.locator('[data-testid="composer-add-field-select"]').selectOption('long_text');
   await ownerPage.locator('[data-testid="composer-add-field-btn"]').click();
-  await ownerPage.locator('[data-testid="composer-field-id-5"]').fill('special_notes');
-  await ownerPage.locator('[data-testid="composer-field-label-en-5"]').fill('Special Notes');
-  await ownerPage.locator('[data-testid="composer-field-label-de-5"]').fill('Besondere Hinweise');
+  await ownerPage.locator('[data-testid="composer-field-id-6"]').fill('special_notes');
+  await ownerPage.locator('[data-testid="composer-field-label-en-6"]').fill('Special Notes');
+  await ownerPage.locator('[data-testid="composer-field-label-de-6"]').fill('Besondere Hinweise');
 
   await ownerPage.locator('[data-testid="save-questionnaire-draft-btn"]').click();
   await expect(ownerPage).toHaveURL(
@@ -222,6 +231,18 @@ test.describe.serial('TASK-0084: Cookieless Public Questionnaire Completion Page
       await expect(pageA.locator('[data-testid="save-draft-btn"]')).toContainText(
         'Entwurf speichern',
       );
+      // I1-U02: localized German file selection button (no browser-English 'Choose File')
+      await expect(pageA.locator('[data-testid="file-trigger-venue_floorplan"]')).toContainText(
+        'Datei zum Hochladen auswählen',
+      );
+      // I1-U03: submit lock helper note visible in German
+      await expect(pageA.locator('[data-testid="submit-lock-hint"]')).toContainText('gesperrt');
+
+      // I1-U01: verify long German compound section tab wraps cleanly within 375px mobile viewport
+      await expectNoHorizontalOverflow(pageA);
+      await pageA.locator('[data-testid="section-tab-1"]').click();
+      await expectNoHorizontalOverflow(pageA);
+      await pageA.locator('[data-testid="section-tab-0"]').click();
 
       // Submit empty form to trigger German inline validation errors (AC-6)
       await pageA.locator('[data-testid="submit-questionnaire-btn"]').click();
@@ -268,12 +289,9 @@ test.describe.serial('TASK-0084: Cookieless Public Questionnaire Completion Page
         timeout: 10000,
       });
 
-      // Fill remaining required fields & repeatable timeline rows
+      // Fill remaining required fields & repeatable timeline rows in section 1
       await pageA.locator('[data-testid="q-day_timeline-0-time"]').fill('14:00');
       await pageA.locator('[data-testid="q-day_timeline-0-title"]').fill('Garden Ceremony');
-      await pageA
-        .locator('[data-testid="input-special_notes"]')
-        .fill('Acoustic duo during cocktail hour');
 
       // Add a second timeline row and reorder it up then down
       await pageA.locator('[data-testid="repeatable-add-day_timeline"]').click();
@@ -319,8 +337,12 @@ test.describe.serial('TASK-0084: Cookieless Public Questionnaire Completion Page
       });
       await expect(uploadedList).toContainText('final-floorplan.png', { timeout: 10000 });
 
-      // Fill date field and manually click Save Draft
+      // Switch to section 2, fill date & notes fields, and manually click Save Draft
+      await pageA.locator('[data-testid="section-tab-1"]').click();
       await pageA.locator('[data-testid="input-rehearsal_date"]').fill('2027-06-14');
+      await pageA
+        .locator('[data-testid="input-special_notes"]')
+        .fill('Acoustic duo during cocktail hour');
       await pageA.locator('[data-testid="save-draft-btn"]').click();
       await expect(pageA.locator('[data-testid="autosave-status"]')).toContainText('Saved at', {
         timeout: 10000,
@@ -335,6 +357,9 @@ test.describe.serial('TASK-0084: Cookieless Public Questionnaire Completion Page
       await expect(pageA.locator('[data-testid="file-list-venue_floorplan"]')).toContainText(
         'final-floorplan.png',
       );
+      await pageA.locator('[data-testid="section-tab-1"]').click();
+      await expect(pageA.locator('[data-testid="input-rehearsal_date"]')).toHaveValue('2027-06-14');
+      await pageA.locator('[data-testid="section-tab-0"]').click();
 
       // 3. AC-4: Optimistic revision conflict handling across two tabs
       const pageB = await clientContext.newPage();

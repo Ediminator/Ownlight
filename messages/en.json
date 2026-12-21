@@ -3599,7 +3599,8 @@
       "saveDraft": "Save Draft",
       "savingDraft": "Saving…",
       "submit": "Submit Questionnaire",
-      "submitting": "Submitting…"
+      "submitting": "Submitting…",
+      "submitLockHint": "Submitting finalizes your answers and locks further edits until reopened by the studio."
     },
     "completed": {
       "title": "Thank you — your questionnaire has been submitted",

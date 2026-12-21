@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useTranslations } from 'next-intl';
-import { Download, Loader2, Paperclip, Trash2 } from 'lucide-react';
+import { Download, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
 import type { QuestionnaireField } from '@/lib/questionnaires/schema';
 import { Button } from '@/components/ui/button';
 import {
@@ -81,6 +81,7 @@ export function FileUploadField({
       : '';
   const typesHint = formatAllowedTypesHint(field.allowedMimeTypes);
   const inputId = `q-file-${field.id}`;
+  const labelId = `${inputId}-label`;
   const hintId = `${inputId}-hint`;
   const errorId = `${inputId}-error`;
   const activeError = localError ?? error;
@@ -92,14 +93,14 @@ export function FileUploadField({
       className="rounded-lg border border-border bg-card p-3 sm:p-4 space-y-3 min-w-0"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-        <label htmlFor={inputId} className="text-sm font-semibold text-foreground break-words">
+        <span id={labelId} className="text-sm font-semibold text-foreground break-words">
           {label}
           {field.required && (
             <span className="ml-1 text-red-600 dark:text-red-400" aria-hidden="true">
               {t('fields.requiredIndicator')}
             </span>
           )}
-        </label>
+        </span>
         <span className="text-xs text-muted-foreground">
           {t('fileUpload.uploadedCount', { count: fieldFiles.length, max: field.maxFiles })}
         </span>
@@ -124,11 +125,22 @@ export function FileUploadField({
             accept={getAcceptAttribute(field.allowedMimeTypes)}
             disabled={uploadDisabled}
             onChange={handlers.handleFileInputChange}
+            aria-labelledby={labelId}
             aria-required={field.required}
             aria-invalid={Boolean(activeError)}
             aria-describedby={activeError ? `${hintId} ${errorId}` : hintId}
-            className="block w-full text-xs text-foreground file:mr-3 file:min-h-[36px] file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-2 file:text-xs file:font-semibold file:text-primary-foreground hover:file:bg-primary/90 disabled:opacity-50"
+            className="peer sr-only"
           />
+          <label
+            htmlFor={inputId}
+            data-testid={`file-trigger-${field.id}`}
+            className={`inline-flex items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 min-h-[36px] w-full sm:w-auto peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 ring-offset-background ${
+              uploadDisabled ? 'pointer-events-none opacity-50' : 'cursor-pointer'
+            }`}
+          >
+            <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{t('fileUpload.selectFileLabel')}</span>
+          </label>
           {isUploading && (
             <span
               role="status"

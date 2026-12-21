@@ -318,6 +318,15 @@ describe('TASK-0084: PublicQuestionnaireForm, RepeatableGroupInput & FileUploadF
     expect(htmlDe).toContain('Fragebogen absenden');
     expect(htmlDe).toContain('Zeitplan &amp; Dateien');
     expect(htmlDe).toContain('Datenschutz');
+    // I1-U02: localized German file-select trigger label
+    expect(htmlDe).toContain('Datei zum Hochladen auswählen');
+    // I1-U03: submit lock helper caption
+    expect(htmlDe).toContain('submit-lock-hint');
+    expect(htmlDe).toContain('gesperrt');
+
+    // I1-U01: section navigation buttons wrap cleanly with max-w-full & whitespace-normal
+    expect(htmlEn).toContain('submit-lock-hint');
+    expect(htmlEn).toContain('max-w-full whitespace-normal');
   });
 
   it('AC-4: renders explicit localized CONFLICT alert banner without overwriting edits', () => {
@@ -698,18 +707,16 @@ describe('TASK-0084: PublicQuestionnaireForm, RepeatableGroupInput & FileUploadF
     await vi.advanceTimersByTimeAsync(0);
     expect(sectionIdx).toBe(1);
 
-    // 3. CONFLICT and error branches on saveDraftNow
+    // 3. Transient error branches on saveDraftNow before testing CONFLICT
+    onSaveDraft.mockRejectedValueOnce(new Error('Network down'));
+    await controller.saveDraftNow();
+    expect(autosaveStatus).toBe('error');
+
     onSaveDraft.mockResolvedValueOnce({
       success: false,
-      code: 'CONFLICT',
-      error: 'Conflict',
-      serverRevision: 7,
+      code: 'RATE_LIMITED',
+      error: 'Too many requests',
     });
-    await controller.saveDraftNow();
-    expect(autosaveStatus).toBe('conflict');
-    expect(conflict).toEqual({ clientRevision: 3, serverRevision: 7 });
-
-    onSaveDraft.mockRejectedValueOnce(new Error('Network down'));
     await controller.saveDraftNow();
     expect(autosaveStatus).toBe('error');
 
@@ -720,17 +727,8 @@ describe('TASK-0084: PublicQuestionnaireForm, RepeatableGroupInput & FileUploadF
     expect(sectionIdx).toBe(0);
     expect(onSubmit).not.toHaveBeenCalled();
 
-    // 5. Submit CONFLICT + VALIDATION_FAILED + error branches before succeeding
+    // 5. Submit VALIDATION_FAILED + error + ALREADY_COMPLETED + DOM handler tests
     controller.updateFieldAnswer('couple_names', 'Emma & Liam');
-    onSubmit.mockResolvedValueOnce({
-      success: false,
-      code: 'CONFLICT',
-      error: 'Conflict',
-      serverRevision: 9,
-    });
-    await controller.submitForm();
-    expect(conflict).toEqual({ clientRevision: 3, serverRevision: 9 });
-
     onSubmit.mockResolvedValueOnce({
       success: false,
       code: 'VALIDATION_FAILED',
@@ -741,6 +739,13 @@ describe('TASK-0084: PublicQuestionnaireForm, RepeatableGroupInput & FileUploadF
     expect(errors.couple_names).toBeTruthy();
 
     onSubmit.mockRejectedValueOnce(new Error('Network fail'));
+    await controller.submitForm();
+
+    onSubmit.mockResolvedValueOnce({
+      success: false,
+      code: 'ALREADY_COMPLETED',
+      error: 'Already done',
+    });
     await controller.submitForm();
 
     // Test remaining DOM handlers: multi uncheck, single non-other, save action, reload action
@@ -769,28 +774,93 @@ describe('TASK-0084: PublicQuestionnaireForm, RepeatableGroupInput & FileUploadF
     } as unknown as React.MouseEvent<HTMLButtonElement>);
     await vi.advanceTimersByTimeAsync(0);
 
-    // Non-conflict server error on saveDraftNow & submitForm
-    onSaveDraft.mockResolvedValueOnce({
-      success: false,
-      code: 'RATE_LIMITED',
-      error: 'Too many requests',
-    });
-    await controller.saveDraftNow();
-    expect(autosaveStatus).toBe('error');
-
-    onSubmit.mockResolvedValueOnce({
-      success: false,
-      code: 'ALREADY_COMPLETED',
-      error: 'Already done',
-    });
-    await controller.submitForm();
-
+    // Final submit via DOM handler succeeds
     domHandlers.handleFormSubmit({
       preventDefault: vi.fn(),
     } as unknown as React.SyntheticEvent<HTMLFormElement>);
     await vi.advanceTimersByTimeAsync(0);
-    expect(onSubmit).toHaveBeenCalledTimes(5);
+    expect(onSubmit).toHaveBeenCalledTimes(4);
     expect(status).toBe('completed');
+
+    // 6. CONFLICT on saveDraftNow locks controller, and CONFLICT on submit sets conflict state
+    let conflictState2: { clientRevision: number; serverRevision: number } | null = null;
+    const conflictCtrl = createPublicQuestionnaireController({
+      token: 'tok-123',
+      schema: FULL_SCHEMA,
+      locale: 'en',
+      t: tEn,
+      getAnswers: () => answersRef.current,
+      getStatus: () => 'in_progress',
+      getRevision: () => 3,
+      getIsDirty: () => true,
+      setAnswers: vi.fn(),
+      setSavedSnapshot: vi.fn(),
+      setRevision: vi.fn(),
+      setStatus: vi.fn(),
+      setSubmittedAt: vi.fn(),
+      setLastSavedAt: vi.fn(),
+      setAutosaveStatus: (s) => {
+        autosaveStatus = s;
+      },
+      setAutosaveMessage: vi.fn(),
+      setConflict: (c) => {
+        conflictState2 = c;
+      },
+      setErrors: vi.fn(),
+      setSectionIndex: vi.fn(),
+      setIsSubmitting: vi.fn(),
+      setSubmitError: vi.fn(),
+      onSaveDraft: vi.fn().mockResolvedValueOnce({
+        success: false,
+        code: 'CONFLICT',
+        error: 'Conflict',
+        serverRevision: 7,
+      }),
+      onSubmit: vi.fn(),
+    });
+    await expect(conflictCtrl.saveDraftNow()).resolves.toBe(false);
+    expect(autosaveStatus).toBe('conflict');
+    expect(conflictState2).toEqual({ clientRevision: 3, serverRevision: 7 });
+    await expect(conflictCtrl.saveDraftNow()).resolves.toBe(false);
+    conflictCtrl.dispose();
+
+    let conflictOnSubmitState: { clientRevision: number; serverRevision: number } | null = null;
+    const submitConflictCtrl = createPublicQuestionnaireController({
+      token: 'tok-123',
+      schema: FULL_SCHEMA,
+      locale: 'en',
+      t: tEn,
+      getAnswers: () => answersRef.current,
+      getStatus: () => 'in_progress',
+      getRevision: () => 3,
+      getIsDirty: () => true,
+      setAnswers: vi.fn(),
+      setSavedSnapshot: vi.fn(),
+      setRevision: vi.fn(),
+      setStatus: vi.fn(),
+      setSubmittedAt: vi.fn(),
+      setLastSavedAt: vi.fn(),
+      setAutosaveStatus: vi.fn(),
+      setAutosaveMessage: vi.fn(),
+      setConflict: (c) => {
+        conflictOnSubmitState = c;
+      },
+      setErrors: vi.fn(),
+      setSectionIndex: vi.fn(),
+      setIsSubmitting: vi.fn(),
+      setSubmitError: vi.fn(),
+      onSaveDraft,
+      onSubmit: vi.fn().mockResolvedValueOnce({
+        success: false,
+        code: 'CONFLICT',
+        error: 'Conflict',
+        serverRevision: 9,
+      }),
+    });
+    await submitConflictCtrl.submitForm();
+    expect(conflictOnSubmitState).toEqual({ clientRevision: 3, serverRevision: 9 });
+    submitConflictCtrl.dispose();
+    expect(conflict).toBeNull();
 
     controller.dispose();
   });
@@ -1069,6 +1139,205 @@ describe('TASK-0084: PublicQuestionnaireForm, RepeatableGroupInput & FileUploadF
     } as unknown as React.MouseEvent<HTMLButtonElement>);
     await bundle.controller.submitForm();
     expect(runtime.answers.floorplan).toEqual([]);
+    expect(bundle.controller).toBeDefined();
     bundle.controller.dispose();
+  });
+
+  it('I1-V01: controller coalesces overlapping immediate saves and awaits in-flight draft save before submitForm reads expectedRevision', async () => {
+    const tEn = createStrictTranslator(enMessages, 'publicQuestionnaire');
+
+    let resolveFirstSave!: (val: {
+      success: true;
+      data: {
+        questionnaireId: string;
+        status: string;
+        draftRevision: number;
+        draftSavedAt: string;
+        startedAt: string;
+      };
+    }) => void;
+
+    const firstSavePromise = new Promise<{
+      success: true;
+      data: {
+        questionnaireId: string;
+        status: string;
+        draftRevision: number;
+        draftSavedAt: string;
+        startedAt: string;
+      };
+    }>((resolve) => {
+      resolveFirstSave = resolve;
+    });
+
+    const onSaveDraft = vi
+      .fn()
+      .mockImplementationOnce(() => firstSavePromise)
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          questionnaireId: 'q-1',
+          status: 'in_progress',
+          draftRevision: 2,
+          draftSavedAt: '2026-12-21T12:00:02.000Z',
+          startedAt: '2026-12-21T12:00:00.000Z',
+        },
+      });
+
+    const onSubmit = vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        questionnaireId: 'q-1',
+        status: 'completed',
+        submittedAt: '2026-12-21T12:00:03.000Z',
+        submissionCount: 1,
+        completedTaskCount: 0,
+      },
+    });
+
+    let status: 'sent' | 'in_progress' | 'completed' = 'sent';
+    const revisionRef = { current: 0 };
+    const answersRef: { current: Record<string, unknown> } = {
+      current: {
+        couple_names: 'Emma & Liam',
+        ceremony_style: { selected: 'civil' },
+        day_timeline: [{ time: '14:00', title: 'Ceremony' }],
+        floorplan: [],
+      },
+    };
+
+    const controller = createPublicQuestionnaireController({
+      token: 'tok-123',
+      schema: FULL_SCHEMA,
+      locale: 'en',
+      t: tEn,
+      getAnswers: () => answersRef.current,
+      getStatus: () => status,
+      getRevision: () => revisionRef.current,
+      getIsDirty: () => true,
+      setAnswers: (next) => {
+        answersRef.current = next;
+      },
+      setSavedSnapshot: vi.fn(),
+      setRevision: (rev) => {
+        revisionRef.current = rev;
+      },
+      setStatus: (s) => {
+        status = s;
+      },
+      setSubmittedAt: vi.fn(),
+      setLastSavedAt: vi.fn(),
+      setAutosaveStatus: vi.fn(),
+      setAutosaveMessage: vi.fn(),
+      setConflict: vi.fn(),
+      setErrors: vi.fn(),
+      setSectionIndex: vi.fn(),
+      setIsSubmitting: vi.fn(),
+      setSubmitError: vi.fn(),
+      onSaveDraft,
+      onSubmit,
+    });
+
+    // 1. Start first save (revision 0 -> 1)
+    const pSave1 = controller.saveDraftNow();
+    expect(onSaveDraft).toHaveBeenCalledTimes(1);
+
+    // 2. While first save is in flight, a file upload / immediate edit arrives
+    controller.updateFieldAnswer('floorplan', ['01920000-0000-7000-8000-000000000777'], true);
+    // 3. And user immediately clicks Submit before either save finishes
+    const pSubmit = controller.submitForm();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    // Resolve first save (revision 0 -> 1)
+    resolveFirstSave({
+      success: true,
+      data: {
+        questionnaireId: 'q-1',
+        status: 'in_progress',
+        draftRevision: 1,
+        draftSavedAt: '2026-12-21T12:00:01.000Z',
+        startedAt: '2026-12-21T12:00:00.000Z',
+      },
+    });
+
+    await pSave1;
+    await pSubmit;
+
+    // Coalesced second save MUST have flushed with revision 1 -> 2 and latest floorplan ID
+    expect(onSaveDraft).toHaveBeenCalledTimes(2);
+    const secondPayload = onSaveDraft.mock.calls[1]?.[0] as {
+      expectedRevision: number;
+      answers: Record<string, unknown>;
+    };
+    expect(secondPayload.expectedRevision).toBe(1);
+    expect(secondPayload.answers.floorplan).toEqual(['01920000-0000-7000-8000-000000000777']);
+
+    // Submit MUST have waited for both saves and sent expectedRevision: 2 (no false CONFLICT!)
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    const submitPayload = onSubmit.mock.calls[0]?.[0] as { expectedRevision: number };
+    expect(submitPayload.expectedRevision).toBe(2);
+    expect(status).toBe('completed');
+
+    // Also verify submitForm aborts if an in-flight save ends in CONFLICT
+    let resolveConflictSave!: (val: {
+      success: false;
+      code: string;
+      error: string;
+      serverRevision: number;
+    }) => void;
+    const conflictPromise = new Promise<{
+      success: false;
+      code: string;
+      error: string;
+      serverRevision: number;
+    }>((resolve) => {
+      resolveConflictSave = resolve;
+    });
+
+    const onSaveConflict = vi.fn().mockImplementationOnce(() => conflictPromise);
+    const onSubmitBlocked = vi.fn();
+    let status2: 'sent' | 'in_progress' | 'completed' = 'in_progress';
+    const ctrl2 = createPublicQuestionnaireController({
+      token: 'tok-123',
+      schema: FULL_SCHEMA,
+      locale: 'en',
+      t: tEn,
+      getAnswers: () => answersRef.current,
+      getStatus: () => status2,
+      getRevision: () => 2,
+      getIsDirty: () => true,
+      setAnswers: vi.fn(),
+      setSavedSnapshot: vi.fn(),
+      setRevision: vi.fn(),
+      setStatus: (s) => {
+        status2 = s;
+      },
+      setSubmittedAt: vi.fn(),
+      setLastSavedAt: vi.fn(),
+      setAutosaveStatus: vi.fn(),
+      setAutosaveMessage: vi.fn(),
+      setConflict: vi.fn(),
+      setErrors: vi.fn(),
+      setSectionIndex: vi.fn(),
+      setIsSubmitting: vi.fn(),
+      setSubmitError: vi.fn(),
+      onSaveDraft: onSaveConflict,
+      onSubmit: onSubmitBlocked,
+    });
+
+    const pConflictSave = ctrl2.saveDraftNow();
+    const pBlockedSubmit = ctrl2.submitForm();
+    resolveConflictSave({
+      success: false,
+      code: 'CONFLICT',
+      error: 'Conflict',
+      serverRevision: 5,
+    });
+    await pConflictSave;
+    await pBlockedSubmit;
+    expect(onSubmitBlocked).not.toHaveBeenCalled();
+
+    controller.dispose();
+    ctrl2.dispose();
   });
 });

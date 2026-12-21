@@ -3599,7 +3599,8 @@
       "saveDraft": "Entwurf speichern",
       "savingDraft": "Wird gespeichert…",
       "submit": "Fragebogen absenden",
-      "submitting": "Wird abgesendet…"
+      "submitting": "Wird abgesendet…",
+      "submitLockHint": "Mit dem Absenden werden Ihre Antworten festgeschrieben und für weitere Änderungen gesperrt, bis das Studio den Fragebogen wieder öffnet."
     },
     "completed": {
       "title": "Vielen Dank — Ihr Fragebogen wurde eingereicht",

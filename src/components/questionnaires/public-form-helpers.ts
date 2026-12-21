@@ -320,16 +320,9 @@ export function hydrateInitialAnswers(
       continue;
     }
 
-    // file_upload
-    const knownFieldFiles = filesByField.get(field.id);
-    if (knownFieldFiles && knownFieldFiles.length > 0) {
-      hydratedEntries.push([field.id, knownFieldFiles.slice(0, field.maxFiles)]);
-    } else if (Array.isArray(rawVal)) {
-      const validIds = rawVal.filter((id): id is string => typeof id === 'string');
-      hydratedEntries.push([field.id, validIds]);
-    } else {
-      hydratedEntries.push([field.id, []]);
-    }
+    // file_upload: reconcile strictly against verified initialFiles so deleted attachments never linger as stale draft IDs
+    const knownFieldFiles = filesByField.get(field.id) ?? [];
+    hydratedEntries.push([field.id, knownFieldFiles.slice(0, field.maxFiles)]);
   }
 
   return Object.fromEntries(hydratedEntries);
@@ -755,7 +748,18 @@ export function createPublicQuestionnaireController(
   params: CreatePublicQuestionnaireControllerParams,
 ) {
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-  let inFlightSave = false;
+  const queueState: {
+    inFlightPromise: Promise<boolean> | null;
+    pendingResave: boolean;
+    endedInConflict: boolean;
+  } = {
+    inFlightPromise: null,
+    pendingResave: false,
+    endedInConflict: false,
+  };
+
+  const isConflictLocked = () => queueState.endedInConflict;
+  const hasPendingResave = () => queueState.pendingResave;
 
   const clearDebounce = () => {
     if (debounceTimer !== null) {
@@ -764,12 +768,9 @@ export function createPublicQuestionnaireController(
     }
   };
 
-  const saveDraftNow = async (overrideAnswers?: Record<string, unknown>): Promise<boolean> => {
-    clearDebounce();
-    if (params.getStatus() === 'completed' || inFlightSave) {
-      return false;
-    }
-    inFlightSave = true;
+  const executeSaveRequest = async (
+    overrideAnswers?: Record<string, unknown>,
+  ): Promise<boolean> => {
     params.setAutosaveStatus('saving');
     params.setAutosaveMessage(params.t('autosave.saving'));
 
@@ -784,6 +785,7 @@ export function createPublicQuestionnaireController(
       });
 
       if (result.success) {
+        queueState.endedInConflict = false;
         params.setRevision(result.data.draftRevision);
         params.setStatus('in_progress');
         params.setLastSavedAt(result.data.draftSavedAt);
@@ -799,6 +801,8 @@ export function createPublicQuestionnaireController(
       }
 
       if (result.code === 'CONFLICT') {
+        queueState.endedInConflict = true;
+        queueState.pendingResave = false;
         params.setAutosaveStatus('conflict');
         params.setAutosaveMessage(params.t('autosave.conflict'));
         params.setConflict({
@@ -815,8 +819,42 @@ export function createPublicQuestionnaireController(
       params.setAutosaveStatus('error');
       params.setAutosaveMessage(params.t('autosave.error'));
       return false;
+    }
+  };
+
+  const saveDraftNow = async (overrideAnswers?: Record<string, unknown>): Promise<boolean> => {
+    clearDebounce();
+    if (params.getStatus() === 'completed' || queueState.endedInConflict) {
+      return false;
+    }
+
+    if (queueState.inFlightPromise !== null) {
+      queueState.pendingResave = true;
+      const prevOk = await queueState.inFlightPromise;
+      if (params.getStatus() === 'completed' || isConflictLocked()) {
+        return false;
+      }
+      return prevOk;
+    }
+
+    const activePromise = (async () => {
+      let lastOutcome = false;
+      let nextOverride = overrideAnswers;
+      do {
+        queueState.pendingResave = false;
+        lastOutcome = await executeSaveRequest(nextOverride);
+        nextOverride = undefined;
+      } while (hasPendingResave() && params.getStatus() !== 'completed' && !isConflictLocked());
+      return lastOutcome;
+    })();
+
+    queueState.inFlightPromise = activePromise;
+    try {
+      return await activePromise;
     } finally {
-      inFlightSave = false;
+      if (queueState.inFlightPromise === activePromise) {
+        queueState.inFlightPromise = null;
+      }
     }
   };
 
@@ -841,16 +879,26 @@ export function createPublicQuestionnaireController(
   };
 
   const switchSection = async (nextIndex: number) => {
-    if (params.getIsDirty() && params.getStatus() !== 'completed') {
+    if (queueState.inFlightPromise !== null) {
+      await queueState.inFlightPromise;
+    }
+    if (params.getIsDirty() && params.getStatus() !== 'completed' && !queueState.endedInConflict) {
       await saveDraftNow();
     }
     params.setSectionIndex(nextIndex);
   };
 
   const submitForm = async () => {
-    if (params.getStatus() === 'completed') return;
+    if (params.getStatus() === 'completed' || queueState.endedInConflict) return;
     clearDebounce();
     params.setSubmitError(null);
+
+    if (queueState.inFlightPromise !== null) {
+      await queueState.inFlightPromise;
+      if (params.getStatus() === 'completed' || isConflictLocked()) {
+        return;
+      }
+    }
 
     const currentAnswers = params.getAnswers();
     const validation = validateAnswersForSubmit(
@@ -887,6 +935,7 @@ export function createPublicQuestionnaireController(
       }
 
       if (result.code === 'CONFLICT') {
+        queueState.endedInConflict = true;
         params.setAutosaveStatus('conflict');
         params.setAutosaveMessage(params.t('autosave.conflict'));
         params.setConflict({
@@ -1070,62 +1119,6 @@ export function createPublicQuestionnaireDomHandlers(params: {
   onFilesUpdated: (nextAllFiles: PublicQuestionnaireFileDto[]) => void;
 }) {
   return {
-    handleTextChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      const fieldId = e.currentTarget.dataset.fieldId;
-      if (!fieldId) return;
-      params.getController().updateFieldAnswer(fieldId, e.currentTarget.value);
-    },
-    handleSingleChoiceChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-      const fieldId = e.currentTarget.dataset.fieldId;
-      if (!fieldId) return;
-      const current = getAnswerValue(params.getAnswers(), fieldId) as
-        { selected?: string; otherText?: string } | undefined;
-      const selected = e.currentTarget.value;
-      const next =
-        selected === OTHER_SENTINEL
-          ? { selected, otherText: current?.otherText ?? '' }
-          : { selected };
-      params.getController().updateFieldAnswer(fieldId, next);
-    },
-    handleSingleOtherTextChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-      const fieldId = e.currentTarget.dataset.fieldId;
-      if (!fieldId) return;
-      params.getController().updateFieldAnswer(fieldId, {
-        selected: OTHER_SENTINEL,
-        otherText: e.currentTarget.value,
-      });
-    },
-    handleMultiChoiceChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-      const fieldId = e.currentTarget.dataset.fieldId;
-      if (!fieldId) return;
-      const optionValue = e.currentTarget.value;
-      const checked = e.currentTarget.checked;
-      const current = getAnswerValue(params.getAnswers(), fieldId) as
-        { selected?: string[]; otherText?: string } | undefined;
-      const existing = Array.isArray(current?.selected) ? current.selected : [];
-      const nextSelected = checked
-        ? Array.from(new Set([...existing, optionValue]))
-        : existing.filter((v) => v !== optionValue);
-      const next =
-        nextSelected.includes(OTHER_SENTINEL) && typeof current?.otherText === 'string'
-          ? { selected: nextSelected, otherText: current.otherText }
-          : { selected: nextSelected };
-      params.getController().updateFieldAnswer(fieldId, next);
-    },
-    handleMultiOtherTextChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-      const fieldId = e.currentTarget.dataset.fieldId;
-      if (!fieldId) return;
-      const current = getAnswerValue(params.getAnswers(), fieldId) as
-        { selected?: string[] } | undefined;
-      const existing = Array.isArray(current?.selected) ? current.selected : [];
-      const nextSelected = existing.includes(OTHER_SENTINEL)
-        ? existing
-        : [...existing, OTHER_SENTINEL];
-      params.getController().updateFieldAnswer(fieldId, {
-        selected: nextSelected,
-        otherText: e.currentTarget.value,
-      });
-    },
     handleRepeatableChange: (fieldId: string, rows: Record<string, string>[]) => {
       params.getController().updateFieldAnswer(fieldId, rows);
     },
@@ -1136,18 +1129,6 @@ export function createPublicQuestionnaireDomHandlers(params: {
     ) => {
       params.onFilesUpdated(nextAllFiles);
       params.getController().updateFieldAnswer(fieldId, nextIds, true);
-    },
-    handleSectionButtonClick: (e: React.MouseEvent<HTMLButtonElement>) => {
-      const idx = Number(e.currentTarget.dataset.sectionIndex);
-      if (Number.isInteger(idx) && idx >= 0 && idx < params.sectionCount) {
-        void params.getController().switchSection(idx);
-      }
-    },
-    handleSaveDraftClick: () => {
-      void params.getController().saveDraftNow();
-    },
-    handleReloadPage: () => {
-      window.location.reload();
     },
     handleFormSubmit: (e: React.SyntheticEvent<HTMLFormElement>) => {
       e.preventDefault();

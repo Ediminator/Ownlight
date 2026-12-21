@@ -395,12 +395,12 @@ export async function seedPublicStateE2eQuestionnaires(pglite: PGlite): Promise<
       `INSERT INTO questionnaires (
         id, project_id, client_id, template_id, template_version, title, description,
         locale, status, schema_snapshot, schema_sha256,
-        token_hash, token_revoked_at, sent_at, internal_notes, created_at, updated_at
+        token_hash, sent_at, internal_notes, created_at, updated_at
       ) VALUES (
         $1, $2, $3, $4, 1, 'Archived Public Questionnaire',
         'Should never appear when archived.',
         'en', 'archived', $5::jsonb, $6,
-        $7, $8, $8, 'SECRET_ARCHIVED_INTERNAL_NOTE', $8, $8
+        $7, $8, 'SECRET_ARCHIVED_INTERNAL_NOTE', $8, $8
       )`,
       [
         E2E_ARCHIVED_QUESTIONNAIRE_ID,

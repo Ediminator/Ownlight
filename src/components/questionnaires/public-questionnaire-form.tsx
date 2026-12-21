@@ -907,7 +907,7 @@ export function PublicQuestionnaireForm({
 
           {/* Section Navigation */}
           {sections.length > 1 && (
-            <nav aria-label={t('sections.navAriaLabel')} className="flex flex-wrap gap-2">
+            <nav aria-label={t('sections.navAriaLabel')} className="flex flex-wrap gap-2 min-w-0">
               {sections.map((sec, idx) => {
                 const isActive = idx === safeSectionIdx;
                 return (
@@ -920,7 +920,7 @@ export function PublicQuestionnaireForm({
                     data-section-index={idx}
                     aria-current={isActive ? 'step' : undefined}
                     onClick={handlers.handleActionClick}
-                    className={`min-h-[36px] ${
+                    className={`max-w-full whitespace-normal text-left h-auto py-2 min-h-[36px] ${
                       isActive ? 'bg-primary text-primary-foreground' : ''
                     }`}
                   >
@@ -1037,6 +1037,10 @@ export function PublicQuestionnaireForm({
               </Button>
             </div>
           </div>
+
+          <p data-testid="submit-lock-hint" className="text-xs text-muted-foreground sm:text-right">
+            {t('actions.submitLockHint')}
+          </p>
         </form>
       )}
 

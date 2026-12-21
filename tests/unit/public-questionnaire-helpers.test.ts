@@ -244,6 +244,19 @@ describe('TASK-0084: Public Questionnaire Middleware & Form Helpers', () => {
     );
     expect(completed.couple_names).toBe('Final Couple');
     expect(completed.floorplan).toEqual(['01920000-0000-7000-8000-000000000999']);
+
+    // I1-V03: stale file UUIDs in draftAnswers are reconciled against initialFiles when files were deleted out-of-band
+    const staleReconciled = hydrateInitialAnswers(
+      SAMPLE_SCHEMA,
+      'in_progress',
+      {
+        couple_names: 'Emma & Liam',
+        floorplan: ['01920000-0000-7000-8000-000000000111'],
+      },
+      null,
+      [],
+    );
+    expect(staleReconciled.floorplan).toEqual([]);
   });
 
   it('AC-3: groupFieldsBySection groups fields by section headings in EN and DE', () => {

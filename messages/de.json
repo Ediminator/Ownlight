@@ -1527,6 +1527,9 @@
         "questionnaire_sent": "Fragebogen gesendet",
         "questionnaire_submitted": "Fragebogen eingereicht",
         "questionnaire_reopened": "Fragebogen wieder geöffnet",
+        "email_sent": "Automatisierte E-Mail gesendet",
+        "automation_executed": "Workflow-Automatisierung ausgeführt",
+        "automation_failed": "Workflow-Automatisierung fehlgeschlagen",
         "deleted_item": "Gelöschter Eintrag"
       },
       "note": {

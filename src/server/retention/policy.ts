@@ -14,6 +14,7 @@ import {
   questionnaireResponses,
   questionnaireFiles,
 } from '@/server/db/schema/questionnaires';
+import { automationRuns, emailMessages } from '@/server/db/schema/automations';
 import { findActiveClientIds } from '@/server/clients/activity';
 import { env } from '@/env';
 
@@ -100,6 +101,28 @@ export function getLeadRetentionMonths(): number {
     // Fallback if env is not configured in current execution context (e.g. unit tests)
   }
   return 12;
+}
+
+export function getEmailLogRetentionMonths(): number {
+  try {
+    const raw = process.env.EMAIL_LOG_RETENTION_MONTHS;
+    if (raw) {
+      const trimmed = raw.trim();
+      if (/^\d+$/.test(trimmed)) {
+        const parsed = Number.parseInt(trimmed, 10);
+        if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 36) {
+          return parsed;
+        }
+      }
+    }
+    const val = env.EMAIL_LOG_RETENTION_MONTHS;
+    if (typeof val === 'number' && Number.isInteger(val) && val >= 1 && val <= 36) {
+      return val;
+    }
+  } catch {
+    // Fallback if env is not configured in current execution context (e.g. unit tests)
+  }
+  return 24;
 }
 
 export function computeCutoff(
@@ -694,6 +717,69 @@ export function createDefaultPolicies(): RetentionPolicy[] {
     },
   });
 
+  // 12. Terminal workflow automation runs older than 12 months (ADR-0021 §8.2, TASK-0098 AC-4)
+  const automationRunsPolicy = defineRetentionPolicy<{ id: string }>({
+    id: 'automation-runs-retention',
+    entity: 'automation_runs',
+    description:
+      'Purges terminal workflow automation runs (succeeded, skipped, cancelled, failed) older than 12 months while preserving scheduled, held, and pending runs',
+    after: { months: 12 },
+    action: 'delete',
+    batchSize: 500,
+    getCandidates: async (client, cutoff, limit, excludedIds) => {
+      const basePredicate = and(
+        inArray(automationRuns.status, ['succeeded', 'skipped', 'cancelled', 'failed']),
+        lt(automationRuns.updatedAt, cutoff),
+        excludedIds.length > 0 ? notInArray(automationRuns.id, excludedIds) : undefined,
+      );
+
+      return await client
+        .select({
+          id: automationRuns.id,
+        })
+        .from(automationRuns)
+        .where(basePredicate)
+        .orderBy(asc(automationRuns.updatedAt), asc(automationRuns.id))
+        .limit(limit);
+    },
+    deleteBatch: async (client, ids) => {
+      if (ids.length === 0) return;
+      await client.delete(automationRuns).where(inArray(automationRuns.id, ids));
+    },
+  });
+
+  // 13. Metadata-only email delivery logs older than EMAIL_LOG_RETENTION_MONTHS (default 24 months, ADR-0021 §8.2, TASK-0098 AC-4)
+  const emailMessagesPolicy = defineRetentionPolicy<{ id: string }>({
+    id: 'email-messages-retention',
+    entity: 'email_messages',
+    description:
+      'Purges metadata-only email delivery logs older than configured EMAIL_LOG_RETENTION_MONTHS (default 24 months)',
+    get after() {
+      return { months: getEmailLogRetentionMonths() };
+    },
+    action: 'delete',
+    batchSize: 500,
+    getCandidates: async (client, cutoff, limit, excludedIds) => {
+      const basePredicate = and(
+        lt(emailMessages.createdAt, cutoff),
+        excludedIds.length > 0 ? notInArray(emailMessages.id, excludedIds) : undefined,
+      );
+
+      return await client
+        .select({
+          id: emailMessages.id,
+        })
+        .from(emailMessages)
+        .where(basePredicate)
+        .orderBy(asc(emailMessages.createdAt), asc(emailMessages.id))
+        .limit(limit);
+    },
+    deleteBatch: async (client, ids) => {
+      if (ids.length === 0) return;
+      await client.delete(emailMessages).where(inArray(emailMessages.id, ids));
+    },
+  });
+
   return [
     auditEventsPolicy as unknown as RetentionPolicy,
     expiredSessionsPolicy as unknown as RetentionPolicy,
@@ -706,6 +792,8 @@ export function createDefaultPolicies(): RetentionPolicy[] {
     failedEmailOutboxPolicy,
     unacceptedProposalsPolicy,
     staleQuestionnairesPolicy,
+    automationRunsPolicy,
+    emailMessagesPolicy,
   ];
 }
 

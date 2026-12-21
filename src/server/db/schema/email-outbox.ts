@@ -16,6 +16,7 @@ import { appointments } from './calendar';
 import { proposals } from './proposals';
 import { contracts } from './contracts';
 import { questionnaires } from './questionnaires';
+import { automationRuns, emailTemplates } from './automations';
 
 export const EMAIL_OUTBOX_KINDS = [
   'lead_auto_reply',
@@ -32,6 +33,7 @@ export const EMAIL_OUTBOX_KINDS = [
   'questionnaire_reminder',
   'questionnaire_submitted_client',
   'questionnaire_submitted_owner',
+  'automation_email',
 ] as const;
 export type EmailOutboxKind = (typeof EMAIL_OUTBOX_KINDS)[number];
 
@@ -62,6 +64,12 @@ export const emailOutbox = pgTable(
     questionnaireId: uuid('questionnaire_id').references((): AnyPgColumn => questionnaires.id, {
       onDelete: 'cascade',
     }),
+    automationRunId: uuid('automation_run_id').references((): AnyPgColumn => automationRuns.id, {
+      onDelete: 'cascade',
+    }),
+    emailTemplateId: uuid('email_template_id').references((): AnyPgColumn => emailTemplates.id, {
+      onDelete: 'set null',
+    }),
     recipient: varchar('recipient', { length: 255 }),
     payload: jsonb('payload').$type<Record<string, unknown> | null>(),
     status: varchar('status', { length: 20 })
@@ -79,7 +87,7 @@ export const emailOutbox = pgTable(
   (table) => [
     check(
       'email_outbox_kind_check',
-      sql`kind IN ('lead_auto_reply', 'appointment_confirmation', 'appointment_cancellation', 'proposal_sent', 'proposal_accepted_client', 'proposal_accepted_owner', 'contract_sent', 'contract_reminder', 'contract_signed_client', 'contract_signed_owner', 'questionnaire_sent', 'questionnaire_reminder', 'questionnaire_submitted_client', 'questionnaire_submitted_owner')`,
+      sql`kind IN ('lead_auto_reply', 'appointment_confirmation', 'appointment_cancellation', 'proposal_sent', 'proposal_accepted_client', 'proposal_accepted_owner', 'contract_sent', 'contract_reminder', 'contract_signed_client', 'contract_signed_owner', 'questionnaire_sent', 'questionnaire_reminder', 'questionnaire_submitted_client', 'questionnaire_submitted_owner', 'automation_email')`,
     ),
     check('email_outbox_status_check', sql`status IN ('PENDING', 'PROCESSING', 'FAILED')`),
     index('email_outbox_status_next_attempt_idx').on(table.status, table.nextAttemptAt),
@@ -87,6 +95,8 @@ export const emailOutbox = pgTable(
     index('email_outbox_proposal_id_idx').on(table.proposalId),
     index('email_outbox_contract_id_idx').on(table.contractId),
     index('email_outbox_questionnaire_id_idx').on(table.questionnaireId),
+    index('email_outbox_automation_run_id_idx').on(table.automationRunId),
+    index('email_outbox_email_template_id_idx').on(table.emailTemplateId),
   ],
 );
 

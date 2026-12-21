@@ -294,6 +294,22 @@ export const serverSchema = z.object({
       .min(1, { message: 'LEAD_RETENTION_MONTHS must be an integer in the allowed range 1-36' })
       .max(36, { message: 'LEAD_RETENTION_MONTHS must be an integer in the allowed range 1-36' }),
   ),
+  EMAIL_LOG_RETENTION_MONTHS: z.preprocess(
+    (val) =>
+      val === undefined || val === '' || (typeof val === 'string' && val.trim() === '') ? 24 : val,
+    z.coerce
+      .number({
+        invalid_type_error:
+          'EMAIL_LOG_RETENTION_MONTHS must be an integer in the allowed range 1-36',
+      })
+      .int({ message: 'EMAIL_LOG_RETENTION_MONTHS must be an integer in the allowed range 1-36' })
+      .min(1, {
+        message: 'EMAIL_LOG_RETENTION_MONTHS must be an integer in the allowed range 1-36',
+      })
+      .max(36, {
+        message: 'EMAIL_LOG_RETENTION_MONTHS must be an integer in the allowed range 1-36',
+      }),
+  ),
   DATABASE_RETENTION_URL: z.preprocess(
     emptyStringToUndefined,
     z
@@ -513,6 +529,7 @@ const NUMERIC_ENV_DEFAULTS: Record<string, number> = {
   DB_STATEMENT_TIMEOUT: 30,
   TRUSTED_PROXY_COUNT: 1,
   LEAD_RETENTION_MONTHS: 12,
+  EMAIL_LOG_RETENTION_MONTHS: 24,
 };
 
 /**
@@ -535,6 +552,8 @@ export const env: ServerEnv = new Proxy({} as ServerEnv, {
           isValid = isValid && raw >= 0;
         } else if (prop === 'LEAD_RETENTION_MONTHS') {
           isValid = isValid && raw >= 1 && raw <= 36;
+        } else if (prop === 'EMAIL_LOG_RETENTION_MONTHS') {
+          isValid = Number.isInteger(raw) && raw >= 1 && raw <= 36;
         } else if (prop === 'SMTP_PORT') {
           isValid = Number.isInteger(raw) && raw >= 1 && raw <= 65535;
         } else {

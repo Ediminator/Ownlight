@@ -12,6 +12,10 @@ import {
   seedEmailTemplates,
   type SeedEmailTemplatesResult,
 } from '@/server/db/seeds/email-templates';
+import {
+  seedWorkflowAutomations,
+  type SeedWorkflowAutomationsResult,
+} from '@/server/db/seeds/automations';
 
 export {
   seedPackagesAndCatalogue,
@@ -21,12 +25,14 @@ export {
   seedContracts,
   seedQuestionnaireTemplates,
   seedEmailTemplates,
+  seedWorkflowAutomations,
 };
 
 /**
- * Master synthetic seed script (TASK-0056 / TASK-0058 / TASK-0064 / TASK-0077).
+ * Master synthetic seed script (TASK-0056 / TASK-0058 / TASK-0064 / TASK-0077 / TASK-0097 / TASK-0098).
  * Seeds pipeline stages, calendar defaults, photography packages, catalogue add-ons,
- * sample proposals, contract templates, and questionnaire templates.
+ * sample proposals, contract templates, questionnaire templates, email templates,
+ * and paused-by-default starter workflow automations.
  */
 export async function seedAll(tx: DbClient = defaultDb): Promise<{
   packagesResult: SeedResult;
@@ -34,6 +40,7 @@ export async function seedAll(tx: DbClient = defaultDb): Promise<{
   contractsResult: SeedContractTemplatesResult;
   questionnairesResult: SeedQuestionnaireTemplatesResult;
   emailTemplatesResult: SeedEmailTemplatesResult;
+  automationsResult: SeedWorkflowAutomationsResult;
 }> {
   await seedDefaultPipelineStages(tx);
   await seedDefaultCalendarData(tx);
@@ -42,12 +49,14 @@ export async function seedAll(tx: DbClient = defaultDb): Promise<{
   const contractsResult = await seedContracts(tx);
   const questionnairesResult = await seedQuestionnaireTemplates(tx);
   const emailTemplatesResult = await seedEmailTemplates(tx);
+  const automationsResult = await seedWorkflowAutomations(tx);
   return {
     packagesResult,
     proposalsResult,
     contractsResult,
     questionnairesResult,
     emailTemplatesResult,
+    automationsResult,
   };
 }
 

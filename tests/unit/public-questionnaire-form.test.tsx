@@ -1087,6 +1087,19 @@ describe('TASK-0084: PublicQuestionnaireForm, RepeatableGroupInput & FileUploadF
       revision: 2,
       isDirty: true,
     });
+    expect(runtime.revision).toBe(2);
+
+    // Regression: stale render state with lower revision must never regress runtime.revision or runtime.answers
+    syncPublicQuestionnaireRuntime(runtime, {
+      answers: { couple_names: 'Stale' },
+      status: 'sent',
+      revision: 1,
+      isDirty: false,
+    });
+    expect(runtime.revision).toBe(2);
+    expect(runtime.answers).toEqual({ couple_names: 'Emma & Liam' });
+    expect(runtime.status).toBe('in_progress');
+    expect(runtime.isDirty).toBe(false);
     const bundle = createPublicQuestionnaireHandlersBundle({
       token: 'tok-123',
       schema: FULL_SCHEMA,

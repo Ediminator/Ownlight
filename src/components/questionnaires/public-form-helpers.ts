@@ -1106,10 +1106,13 @@ export function syncPublicQuestionnaireRuntime(
   runtime: PublicQuestionnaireRuntimeState,
   next: PublicQuestionnaireRuntimeState,
 ): void {
+  runtime.isDirty = next.isDirty;
+  if (next.revision < runtime.revision) {
+    return;
+  }
   runtime.answers = next.answers;
   runtime.status = next.status;
   runtime.revision = next.revision;
-  runtime.isDirty = next.isDirty;
 }
 
 export function createPublicQuestionnaireDomHandlers(params: {

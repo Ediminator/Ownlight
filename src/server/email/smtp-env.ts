@@ -14,7 +14,7 @@ export interface SmtpResolvedConfig {
   replyToEmail?: string;
 }
 
-function nonEmpty(value: string | undefined): string | undefined {
+export function nonEmpty(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
@@ -41,32 +41,42 @@ export function isSmtpPrivateHostsAllowedFromEnv(): boolean {
  * importing `@/server/auth/email` do not pull in server-only DB bindings prematurely.
  */
 export function resolveEnvSmtpConfig(): SmtpResolvedConfig {
-  let host = '127.0.0.1';
-  let port = 1025;
-  let user: string | undefined;
-  let pass: string | undefined;
-  let fromEmail = 'noreply@example.com';
-  let smtpSecure: 'true' | 'false' | undefined;
+  let rawHost: string | undefined;
+  let rawPort: unknown;
+  let rawUser: string | undefined;
+  let rawPass: string | undefined;
+  let rawFrom: string | undefined;
+  let rawSecure: string | undefined;
   let isProd = false;
 
   try {
-    host = env.SMTP_HOST;
-    port = env.SMTP_PORT;
-    user = nonEmpty(env.SMTP_USER);
-    pass = nonEmpty(env.SMTP_PASSWORD);
-    fromEmail = env.SMTP_FROM;
-    smtpSecure = env.SMTP_SECURE;
+    rawHost = env.SMTP_HOST;
+    rawPort = env.SMTP_PORT;
+    rawUser = env.SMTP_USER;
+    rawPass = env.SMTP_PASSWORD;
+    rawFrom = env.SMTP_FROM;
+    rawSecure = env.SMTP_SECURE;
     isProd = env.NODE_ENV === 'production';
   } catch {
-    host = nonEmpty(process.env.SMTP_HOST) ?? '127.0.0.1';
-    port = Number(process.env.SMTP_PORT) || 1025;
-    user = nonEmpty(process.env.SMTP_USER);
-    pass = nonEmpty(process.env.SMTP_PASSWORD);
-    fromEmail = nonEmpty(process.env.SMTP_FROM) ?? 'noreply@example.com';
-    const rawSecure = process.env.SMTP_SECURE;
-    smtpSecure = rawSecure === 'true' || rawSecure === 'false' ? rawSecure : undefined;
+    rawHost = process.env.SMTP_HOST;
+    rawPort = process.env.SMTP_PORT;
+    rawUser = process.env.SMTP_USER;
+    rawPass = process.env.SMTP_PASSWORD;
+    rawFrom = process.env.SMTP_FROM;
+    rawSecure = process.env.SMTP_SECURE;
     isProd = process.env.NODE_ENV === 'production';
   }
+
+  const host = nonEmpty(rawHost) ?? '127.0.0.1';
+  const parsedPort = Number(rawPort);
+  const port =
+    Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 1025;
+  const user = nonEmpty(rawUser);
+  const pass = nonEmpty(rawPass);
+  const fromEmail = nonEmpty(rawFrom) ?? 'noreply@example.com';
+  const cleanedSecure = nonEmpty(rawSecure);
+  const smtpSecure =
+    cleanedSecure === 'true' || cleanedSecure === 'false' ? cleanedSecure : undefined;
 
   let securityMode: SmtpSecurityMode;
   if (smtpSecure === 'true') {

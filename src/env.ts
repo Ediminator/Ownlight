@@ -505,6 +505,7 @@ export function resetEnvCache(): void {
 
 const NUMERIC_ENV_DEFAULTS: Record<string, number> = {
   PORT: 3000,
+  SMTP_PORT: 1025,
   RETENTION_PERIOD_MONTHS: 24,
   CONSENT_PROOF_RETENTION_MONTHS: 36,
   CLIENT_RETENTION_MONTHS: 36,
@@ -534,6 +535,8 @@ export const env: ServerEnv = new Proxy({} as ServerEnv, {
           isValid = isValid && raw >= 0;
         } else if (prop === 'LEAD_RETENTION_MONTHS') {
           isValid = isValid && raw >= 1 && raw <= 36;
+        } else if (prop === 'SMTP_PORT') {
+          isValid = Number.isInteger(raw) && raw >= 1 && raw <= 65535;
         } else {
           isValid = isValid && raw >= 1;
         }

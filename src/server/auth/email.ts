@@ -6,6 +6,7 @@ import { env } from '@/env';
 import type { DbClient } from '@/server/db/client';
 import {
   isSmtpPrivateHostsAllowedFromEnv,
+  nonEmpty,
   resolveEnvSmtpConfig,
   type SmtpResolvedConfig,
 } from '@/server/email/smtp-env';
@@ -183,10 +184,7 @@ export function buildNodemailerTransportOptions(
 
 async function loadSmtpConfig(dbClient?: DbClient): Promise<SmtpResolvedConfig> {
   const shouldSkipDbInPureUnitTest =
-    !dbClient &&
-    process.env.NODE_ENV === 'test' &&
-    process.env.USE_PGLITE !== 'true' &&
-    !process.env.DATABASE_URL;
+    !dbClient && process.env.NODE_ENV === 'test' && process.env.USE_PGLITE !== 'true';
 
   if (shouldSkipDbInPureUnitTest) {
     return resolveEnvSmtpConfig();
@@ -378,9 +376,9 @@ export async function sendEmail({
   if (transporter) {
     mailer = transporter;
     try {
-      defaultFrom = env.SMTP_FROM;
+      defaultFrom = nonEmpty(env.SMTP_FROM) ?? 'noreply@example.com';
     } catch {
-      defaultFrom = process.env.SMTP_FROM ?? 'noreply@example.com';
+      defaultFrom = nonEmpty(process.env.SMTP_FROM) ?? 'noreply@example.com';
     }
   } else {
     const config = await loadSmtpConfig(dbClient);

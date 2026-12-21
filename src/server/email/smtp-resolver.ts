@@ -52,10 +52,7 @@ export async function resolveSmtpConfig(
   options: ResolveSmtpConfigOptions = {},
 ): Promise<SmtpResolvedConfig> {
   const shouldSkipDbInPureUnitTest =
-    !dbClient &&
-    process.env.NODE_ENV === 'test' &&
-    process.env.USE_PGLITE !== 'true' &&
-    !process.env.DATABASE_URL;
+    !dbClient && process.env.NODE_ENV === 'test' && process.env.USE_PGLITE !== 'true';
 
   if (shouldSkipDbInPureUnitTest) {
     return resolveEnvSmtpConfig();

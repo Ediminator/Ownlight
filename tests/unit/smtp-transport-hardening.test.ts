@@ -18,7 +18,7 @@ import {
 import { resolveEnvSmtpConfig } from '@/server/email/smtp-resolver';
 import { sanitizeSmtpError } from '@/server/email/smtp-config';
 import { SmtpSsrfError } from '@/server/email/smtp-ssrf';
-import { resetEnvCache } from '@/env';
+import { env, resetEnvCache } from '@/env';
 
 describe('TASK-0096 AC-1 & AC-4: Hardened Mail Transport, Fingerprint Cache & Header Injection Guards', () => {
   const originalEnv = { ...process.env };
@@ -59,6 +59,41 @@ describe('TASK-0096 AC-1 & AC-4: Hardened Mail Transport, Fingerprint Cache & He
 
     process.env.SMTP_PORT = '1025';
     expect(resolveEnvSmtpConfig().securityMode).toBe('none');
+  });
+
+  it('AC-1 / I3-CI-01 & I3-CI-02: resolveEnvSmtpConfig and sendEmail handle SKIP_ENV_VALIDATION=true with unset SMTP_FROM and string SMTP_PORT=465', async () => {
+    process.env.SKIP_ENV_VALIDATION = 'true';
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_FROM;
+    delete process.env.SMTP_SECURE;
+    process.env.SMTP_PORT = '465';
+
+    expect(env.SMTP_PORT).toBe(465);
+    expect(typeof env.SMTP_PORT).toBe('number');
+
+    const resolved = resolveEnvSmtpConfig();
+    expect(resolved.host).toBe('127.0.0.1');
+    expect(resolved.port).toBe(465);
+    expect(resolved.securityMode).toBe('tls');
+    expect(resolved.fromEmail).toBe('noreply@example.com');
+
+    const sent: SendMailOptions[] = [];
+    const mockTransporter = {
+      sendMail: (opts: SendMailOptions) => {
+        sent.push(opts);
+        return Promise.resolve({ messageId: 'ci-skip-env-msg' });
+      },
+    } as unknown as Transporter;
+
+    await sendEmail({
+      to: 'client@example.com',
+      subject: 'CI Env Fallback Test',
+      text: 'Body',
+      transporter: mockTransporter,
+    });
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.from).toBe('noreply@example.com');
   });
 
   it('AC-1: getMailTransporter caches by config fingerprint and rebuilds on config change or resetMailTransporter()', async () => {

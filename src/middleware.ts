@@ -21,6 +21,7 @@ const PUBLIC_PATH_SEGMENTS = [
   'book',
   'p',
   'c',
+  'q',
 ];
 
 /**
@@ -70,6 +71,18 @@ export function isPublicContractRoute(pathname: string): boolean {
   const segments = pathname.split('/').filter(Boolean);
   if (segments[0] === 'c') return true;
   if (segments[0] && routing.locales.includes(segments[0] as 'en' | 'de') && segments[1] === 'c') {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Checks whether the request path is a public cookieless questionnaire route (/{locale}/q/** or /q/**).
+ */
+export function isPublicQuestionnaireRoute(pathname: string): boolean {
+  const segments = pathname.split('/').filter(Boolean);
+  if (segments[0] === 'q') return true;
+  if (segments[0] && routing.locales.includes(segments[0] as 'en' | 'de') && segments[1] === 'q') {
     return true;
   }
   return false;
@@ -354,12 +367,13 @@ export default function middleware(request: NextRequest): NextResponse {
     response.headers.set('x-middleware-request-x-is-auth-route', '1');
   }
 
-  // Strictly no Set-Cookie on public form routes, booking routes, proposal routes, contract routes, and embed routes (AC-1 / AC-12 / TDDDG §25)
+  // Strictly no Set-Cookie on public form routes, booking routes, proposal routes, contract routes, questionnaire routes, and embed routes (AC-1 / AC-12 / TDDDG §25)
   if (
     isPublicFormRoute(pathname) ||
     isPublicBookingRoute(pathname) ||
     isPublicProposalRoute(pathname) ||
     isPublicContractRoute(pathname) ||
+    isPublicQuestionnaireRoute(pathname) ||
     isEmbed
   ) {
     response.headers.delete('set-cookie');
@@ -373,6 +387,12 @@ export default function middleware(request: NextRequest): NextResponse {
   // Inject search engine blocking & no-store cache headers on public contract signing routes (ADR-0019 §5.1 / TASK-0070 AC-1)
   if (isPublicContractRoute(pathname)) {
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    response.headers.set('Cache-Control', 'no-store, max-age=0');
+  }
+
+  // Inject search engine blocking & no-store cache headers on public questionnaire routes (ADR-0020 §3.1 / TASK-0084 AC-1)
+  if (isPublicQuestionnaireRoute(pathname)) {
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
     response.headers.set('Cache-Control', 'no-store, max-age=0');
   }
 

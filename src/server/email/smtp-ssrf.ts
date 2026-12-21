@@ -352,6 +352,8 @@ export function validateSmtpHostAndPortSync(
 
 /**
  * Validates SMTP host and port (pure rules + DNS resolution SSRF check).
+ * Fails closed by default when DNS resolution fails or returns empty records unless
+ * `resolveDns: false` or `requireDnsResolution: false` is explicitly specified.
  */
 export async function validateSmtpHostAndPort(
   host: string,
@@ -380,16 +382,28 @@ export async function validateSmtpHostAndPort(
     };
   }
 
+  const requireDnsResolution = options.requireDnsResolution ?? true;
   const lookupFn: DnsLookupFn = options.lookup ?? ((hostname, opts) => dns.lookup(hostname, opts));
 
   let records: DnsLookupAddress[];
   try {
     records = await lookupFn(normalizedHost, { all: true });
   } catch (err) {
-    if (options.requireDnsResolution) {
+    if (requireDnsResolution) {
       const code =
         err instanceof Error && 'code' in err ? String((err as { code?: unknown }).code) : 'ERR';
       throw new SmtpSsrfError(`SMTP host DNS resolution failed (${code}).`);
+    }
+    return {
+      host: normalizedHost,
+      port,
+      resolvedAddresses: [],
+    };
+  }
+
+  if (records.length === 0) {
+    if (requireDnsResolution) {
+      throw new SmtpSsrfError('SMTP host DNS resolution returned no addresses.');
     }
     return {
       host: normalizedHost,

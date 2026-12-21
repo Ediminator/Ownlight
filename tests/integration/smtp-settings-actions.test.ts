@@ -29,8 +29,10 @@ import { getMailTransporter, resetMailTransporter, setTestTransporter } from '@/
 import {
   resolveSmtpConfig,
   upsertSmtpSettings,
+  testSmtpConnection,
   getSmtpSettingsSummary,
 } from '@/server/email/smtp-config';
+import { SmtpSsrfError, type DnsLookupFn } from '@/server/email/smtp-ssrf';
 import {
   getSmtpSettingsAction,
   saveSmtpSettingsAction,
@@ -41,6 +43,8 @@ import { resetEnvCache } from '@/env';
 
 describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit & Privacy Docs', () => {
   const VALID_KEY_HEX = '4f8c9b2d1e0a3f5c7b9a1d3e5f7a9b1c3d5e7f9a1b3c5d7e9f1a3b5c7d9e1f3a';
+  const PUBLIC_IP_1 = '93.184.216.34';
+  const PUBLIC_IP_2 = '198.51.100.10';
   const originalEnv = { ...process.env };
 
   let testDb: TestDatabaseInstance;
@@ -50,6 +54,8 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
 
   const capturedMails: SendMailOptions[] = [];
   let mockTransporter: Transporter;
+
+  const publicDnsLookup: DnsLookupFn = () => Promise.resolve([{ address: PUBLIC_IP_1, family: 4 }]);
 
   beforeAll(async () => {
     testDb = await createIsolatedTestDatabase();
@@ -89,7 +95,6 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
 
     const createdSession = await createSession(ownerId, dbClient);
     ownerSessionToken = createdSession.token;
-
     mockSessionToken = ownerSessionToken;
   });
 
@@ -118,7 +123,7 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
     await saveSmtpSettingsAction(
       {
         isEnabled: false,
-        host: 'smtp.example.com',
+        host: PUBLIC_IP_1,
         port: 587,
         securityMode: 'starttls',
         username: 'studio-user',
@@ -127,10 +132,7 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
         fromEmail: 'studio@example.com',
         replyToEmail: 'reply@example.com',
       },
-      {
-        client: dbClient,
-        lookup: () => Promise.resolve([{ address: '93.184.216.34', family: 4 }]),
-      },
+      dbClient,
     );
 
     const disabledFallback = await resolveSmtpConfig(dbClient);
@@ -140,7 +142,7 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
     await saveSmtpSettingsAction(
       {
         isEnabled: true,
-        host: 'smtp.example.com',
+        host: PUBLIC_IP_1,
         port: 587,
         securityMode: 'starttls',
         username: 'studio-user',
@@ -148,15 +150,13 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
         fromEmail: 'studio@example.com',
         replyToEmail: 'reply@example.com',
       },
-      {
-        client: dbClient,
-        lookup: () => Promise.resolve([{ address: '93.184.216.34', family: 4 }]),
-      },
+      dbClient,
     );
 
     const dbResolved = await resolveSmtpConfig(dbClient);
     expect(dbResolved.source).toBe('db');
-    expect(dbResolved.host).toBe('smtp.example.com');
+    expect(dbResolved.host).toBe(PUBLIC_IP_1);
+    expect(dbResolved.resolvedAddresses).toEqual([PUBLIC_IP_1]);
     expect(dbResolved.port).toBe(587);
     expect(dbResolved.pass).toBe('super-secret-smtp-password');
 
@@ -169,7 +169,7 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
     expect(t3).not.toBe(t1);
 
     // 4. Clear DB config -> falls back cleanly to env
-    const clearRes = await clearSmtpSettingsAction({ client: dbClient });
+    const clearRes = await clearSmtpSettingsAction(dbClient);
     expect(clearRes.success).toBe(true);
     const afterClear = await resolveSmtpConfig(dbClient);
     expect(afterClear.source).toBe('env');
@@ -193,21 +193,21 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
         },
         ownerId,
         dbClient,
-        { resolveDns: false },
+        { lookup: publicDnsLookup },
       ),
     ).rejects.toThrow(VaultConfigurationError);
 
     const actionErr = await saveSmtpSettingsAction(
       {
         isEnabled: true,
-        host: 'smtp.example.com',
+        host: PUBLIC_IP_1,
         port: 587,
         securityMode: 'starttls',
         username: 'studio-user',
         password: 'plaintext-password-never-stored',
         fromEmail: 'studio@example.com',
       },
-      { client: dbClient, resolveDns: false },
+      dbClient,
     );
     expect(actionErr.success).toBe(false);
     if (!actionErr.success) {
@@ -222,7 +222,7 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
     const saved = await saveSmtpSettingsAction(
       {
         isEnabled: true,
-        host: 'smtp.example.com',
+        host: PUBLIC_IP_1,
         port: 587,
         securityMode: 'starttls',
         username: 'studio-user',
@@ -230,7 +230,7 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
         fromName: 'Studio Lumos',
         fromEmail: 'studio@example.com',
       },
-      { client: dbClient, resolveDns: false },
+      dbClient,
     );
     expect(saved.success).toBe(true);
     if (saved.success) {
@@ -252,16 +252,16 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
     await saveSmtpSettingsAction(
       {
         isEnabled: true,
-        host: 'smtp2.example.com',
+        host: PUBLIC_IP_2,
         port: 465,
         securityMode: 'tls',
         username: 'studio-user',
         fromEmail: 'studio@example.com',
       },
-      { client: dbClient, resolveDns: false },
+      dbClient,
     );
     const resolved = await resolveSmtpConfig(dbClient);
-    expect(resolved.host).toBe('smtp2.example.com');
+    expect(resolved.host).toBe(PUBLIC_IP_2);
     expect(resolved.pass).toBe('my-real-smtp-password');
 
     // Missing ENCRYPTION_KEY on decrypt fails closed
@@ -277,10 +277,12 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
   });
 
   it('AC-5: sendTestEmailAction sends tracking-free test mail, persists status, audits without PII/secrets, and enforces 5/15m rate limit', async () => {
+    setTestTransporter(mockTransporter);
+
     await saveSmtpSettingsAction(
       {
         isEnabled: true,
-        host: 'smtp.example.com',
+        host: PUBLIC_IP_1,
         port: 587,
         securityMode: 'starttls',
         username: 'studio-user',
@@ -288,13 +290,13 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
         fromName: 'Studio Lumos',
         fromEmail: 'studio@example.com',
       },
-      { client: dbClient, resolveDns: false },
+      dbClient,
     );
 
     for (let i = 1; i <= 5; i++) {
       const res = await sendTestEmailAction(
         { recipientEmail: 'verify@example.org', locale: 'en' },
-        { client: dbClient, transporter: mockTransporter, resolveDns: false },
+        dbClient,
       );
       expect(res.success).toBe(true);
     }
@@ -325,7 +327,7 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
     // 6th call within 15 minutes fails with RATE_LIMITED
     const rateLimited = await sendTestEmailAction(
       { recipientEmail: 'verify@example.org', locale: 'en' },
-      { client: dbClient, transporter: mockTransporter, resolveDns: false },
+      dbClient,
     );
     expect(rateLimited.success).toBe(false);
     if (!rateLimited.success) {
@@ -338,19 +340,19 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
     // Unauthenticated
     mockSessionToken = undefined;
     const unauthResults = await Promise.all([
-      getSmtpSettingsAction({ client: dbClient }),
+      getSmtpSettingsAction(dbClient),
       saveSmtpSettingsAction(
         {
           isEnabled: true,
-          host: 'smtp.example.com',
+          host: PUBLIC_IP_1,
           port: 587,
           securityMode: 'starttls',
           fromEmail: 'studio@example.com',
         },
-        { client: dbClient },
+        dbClient,
       ),
-      clearSmtpSettingsAction({ client: dbClient }),
-      sendTestEmailAction({ recipientEmail: 'test@example.com' }, { client: dbClient }),
+      clearSmtpSettingsAction(dbClient),
+      sendTestEmailAction({ recipientEmail: 'test@example.com' }, dbClient),
     ]);
 
     for (const res of unauthResults) {
@@ -372,7 +374,7 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
     const clientSession = await createSession(clientUserId, dbClient);
     mockSessionToken = clientSession.token;
 
-    const forbiddenRes = await getSmtpSettingsAction({ client: dbClient });
+    const forbiddenRes = await getSmtpSettingsAction(dbClient);
     expect(forbiddenRes.success).toBe(false);
     if (!forbiddenRes.success) {
       expect(forbiddenRes.code).toBe('FORBIDDEN');
@@ -382,7 +384,7 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
       saveSmtpSettingsAction(
         {
           isEnabled: true,
-          host: 'smtp.example.com',
+          host: PUBLIC_IP_1,
           port: 587,
           securityMode: 'starttls',
           fromEmail: 'studio@example.com',
@@ -400,7 +402,9 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
     }
   });
 
-  it('AC-2, AC-3, AC-5: handles SSRF/validation errors, clearPassword, candidate test sends, failure sanitization, and unconfigured summary', async () => {
+  it('AC-2, AC-3, AC-5, I1-S01, I1-S02, I1-S03: enforces SSRF/DNS fail-closed, rejects caller security-override payloads, sanitizes errors without $1 or raw error leaks', async () => {
+    setTestTransporter(mockTransporter);
+
     // 1. Unconfigured summary
     const emptySummary = await getSmtpSettingsAction(dbClient);
     expect(emptySummary.success).toBe(true);
@@ -409,17 +413,65 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
       expect(emptySummary.data.hasPassword).toBe(false);
     }
 
-    // 2. Validation failure on malformed input
-    const invalidInput = await saveSmtpSettingsAction(
-      { isEnabled: true, host: '', port: 99999, securityMode: 'starttls', fromEmail: 'bad' },
-      dbClient,
+    // 2. I1-S01: Extra serialized override objects in 2nd arg cannot bypass ENCRYPTION_KEY or SSRF
+    const forgedOptionsPayload = {
+      allowPrivateHosts: true,
+      isProduction: false,
+      resolveDns: false,
+      masterKeyOverride: VALID_KEY_HEX,
+      select: 'not-a-function',
+    } as unknown as DbClient;
+
+    // Without DB client function, resolveDbClient ignores forged object (falls back to defaultDb, failing auth)
+    const ignoredArgRes = await saveSmtpSettingsAction(
+      {
+        isEnabled: true,
+        host: '127.0.0.1',
+        port: 1025,
+        securityMode: 'none',
+        password: 'bypass-attempt-password',
+        fromEmail: 'studio@example.com',
+      },
+      forgedOptionsPayload,
     );
-    expect(invalidInput.success).toBe(false);
-    if (!invalidInput.success) {
-      expect(invalidInput.code).toBe('VALIDATION_FAILED');
+    expect(ignoredArgRes.success).toBe(false);
+    if (!ignoredArgRes.success) {
+      expect(ignoredArgRes.code).toBe('UNAUTHENTICATED');
     }
 
-    // 3. SSRF block via action (metadata IP + disallowed port + securityMode='none' in prod)
+    // Even with authenticated owner and valid dbClient, SSRF and missing ENCRYPTION_KEY cannot be bypassed via input payload
+    const ssrfPrivateRes = await saveSmtpSettingsAction(
+      {
+        isEnabled: true,
+        host: '127.0.0.1',
+        port: 1025,
+        securityMode: 'starttls',
+        fromEmail: 'studio@example.com',
+      },
+      dbClient,
+    );
+    expect(ssrfPrivateRes.success).toBe(false);
+    if (!ssrfPrivateRes.success) {
+      expect(ssrfPrivateRes.code).toBe('SSRF_BLOCKED');
+    }
+
+    const extraKeyRejected = await saveSmtpSettingsAction(
+      {
+        isEnabled: true,
+        host: PUBLIC_IP_1,
+        port: 587,
+        securityMode: 'starttls',
+        fromEmail: 'studio@example.com',
+        allowPrivateHosts: true,
+      },
+      dbClient,
+    );
+    expect(extraKeyRejected.success).toBe(false);
+    if (!extraKeyRejected.success) {
+      expect(extraKeyRejected.code).toBe('VALIDATION_FAILED');
+    }
+
+    // 3. SSRF block via action (metadata IP)
     const ssrfRes = await saveSmtpSettingsAction(
       {
         isEnabled: true,
@@ -428,64 +480,99 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
         securityMode: 'starttls',
         fromEmail: 'studio@example.com',
       },
-      { client: dbClient, resolveDns: false },
+      dbClient,
     );
     expect(ssrfRes.success).toBe(false);
     if (!ssrfRes.success) {
       expect(ssrfRes.code).toBe('SSRF_BLOCKED');
     }
 
-    const prodNoneRes = await saveSmtpSettingsAction(
-      {
-        isEnabled: true,
-        host: 'smtp.example.com',
-        port: 587,
-        securityMode: 'none',
-        fromEmail: 'studio@example.com',
-      },
-      { client: dbClient, isProduction: true, allowPrivateHosts: false, resolveDns: false },
-    );
-    expect(prodNoneRes.success).toBe(false);
-    if (!prodNoneRes.success) {
-      expect(prodNoneRes.code).toBe('SSRF_BLOCKED');
-    }
+    // Service-level production none rejection
+    await expect(
+      upsertSmtpSettings(
+        {
+          isEnabled: true,
+          host: 'smtp.example.com',
+          port: 587,
+          securityMode: 'none',
+          fromEmail: 'studio@example.com',
+        },
+        ownerId,
+        dbClient,
+        { isProduction: true, allowPrivateHosts: false, lookup: publicDnsLookup },
+      ),
+    ).rejects.toThrow(SmtpSsrfError);
 
-    // 4. Save with password, then clearPassword=true
+    // 4. I1-S02: Service-level DNS failure / empty record fails closed on upsertSmtpSettings, resolveSmtpConfig, and testSmtpConnection
+    const failingDns: DnsLookupFn = () => Promise.reject(new Error('ENOTFOUND'));
+    await expect(
+      upsertSmtpSettings(
+        {
+          isEnabled: true,
+          host: 'missing.example.com',
+          port: 587,
+          securityMode: 'starttls',
+          fromEmail: 'studio@example.com',
+        },
+        ownerId,
+        dbClient,
+        { lookup: failingDns },
+      ),
+    ).rejects.toThrow(SmtpSsrfError);
+
+    await expect(
+      testSmtpConnection(
+        {
+          recipientEmail: 'verify@example.org',
+          candidate: {
+            host: 'empty.example.com',
+            port: 587,
+            securityMode: 'starttls',
+            fromEmail: 'studio@example.com',
+          },
+        },
+        ownerId,
+        dbClient,
+        { lookup: () => Promise.resolve([]), transporter: mockTransporter },
+      ),
+    ).rejects.toThrow(SmtpSsrfError);
+
+    // 5. Save with password, then clearPassword=true
     await saveSmtpSettingsAction(
       {
         isEnabled: true,
-        host: 'smtp.example.com',
+        host: PUBLIC_IP_1,
         port: 587,
         securityMode: 'starttls',
         username: 'owner',
         password: 'temp-password',
         fromEmail: 'studio@example.com',
       },
-      { client: dbClient, resolveDns: false },
+      dbClient,
     );
     const clearedPw = await saveSmtpSettingsAction(
       {
         isEnabled: true,
-        host: 'smtp.example.com',
+        host: PUBLIC_IP_1,
         port: 587,
         securityMode: 'starttls',
         username: 'owner',
         clearPassword: true,
         fromEmail: 'studio@example.com',
       },
-      { client: dbClient, resolveDns: false },
+      dbClient,
     );
     expect(clearedPw.success).toBe(true);
     if (clearedPw.success) {
       expect(clearedPw.data.hasPassword).toBe(false);
     }
 
-    // 5. Candidate config test send in German locale (defaults recipientEmail to owner@example.com)
+    // 6. Candidate config test send in German locale (defaults recipientEmail to owner@example.com)
     const candidateRes = await sendTestEmailAction(
       {
         locale: 'de',
         candidate: {
-          host: 'smtp.example.com',
+          host: PUBLIC_IP_1,
           port: 465,
           securityMode: 'tls',
           username: 'candidate-user',
@@ -495,72 +582,86 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
           replyToEmail: 'reply@example.com',
         },
       },
-      { client: dbClient, transporter: mockTransporter, resolveDns: false },
+      dbClient,
     );
     expect(candidateRes.success).toBe(true);
     expect(capturedMails).toHaveLength(1);
     expect(capturedMails[0]?.subject).toContain('SMTP-Testnachricht');
     expect(capturedMails[0]?.to).toBe('owner@example.com');
 
-    // 6. Test failure path sanitizes error string (strips email, URL, and password) and audits failure
-    const failingTransporter = {
+    // 7. I1-S03: Test failure path sanitizes error string with capturing group (no literal $1)
+    setTestTransporter({
       sendMail: () =>
         Promise.reject(
           new Error(
             'Auth failed for owner@example.com at https://secret.example.com password=my_leaked_secret',
           ),
         ),
-    } as unknown as Transporter;
+    } as unknown as Transporter);
 
     const failedTest = await sendTestEmailAction(
       { recipientEmail: 'verify@example.org', locale: 'en' },
-      { client: dbClient, transporter: failingTransporter, resolveDns: false },
+      dbClient,
     );
     expect(failedTest.success).toBe(true);
     if (failedTest.success) {
       expect(failedTest.data.sent).toBe(false);
       expect(failedTest.data.status).toBe('failure');
+      expect(failedTest.data.errorSummary).not.toContain('$1');
       expect(failedTest.data.errorSummary).not.toContain('owner@example.com');
       expect(failedTest.data.errorSummary).not.toContain('https://secret.example.com');
       expect(failedTest.data.errorSummary).not.toContain('my_leaked_secret');
+      expect(failedTest.data.errorSummary).toContain('password=[REDACTED]');
       expect(failedTest.data.errorSummary).toContain('[REDACTED_EMAIL]');
       expect(failedTest.data.errorSummary).toContain('[REDACTED_URL]');
     }
 
     const [rowAfterFail] = await dbClient.select().from(smtpSettings);
     expect(rowAfterFail?.lastTestStatus).toBe('failure');
-    expect(rowAfterFail?.lastTestError).toContain('[REDACTED_EMAIL]');
+    expect(rowAfterFail?.lastTestError).toContain('password=[REDACTED]');
+    expect(rowAfterFail?.lastTestError).not.toContain('$1');
 
-    // 7. Invalid test email input -> VALIDATION_FAILED
+    // 8. Invalid test email input -> VALIDATION_FAILED
     const invalidTestInput = await sendTestEmailAction(
       { recipientEmail: 'not-an-email' },
-      { client: dbClient },
+      dbClient,
     );
     expect(invalidTestInput.success).toBe(false);
     if (!invalidTestInput.success) {
       expect(invalidTestInput.code).toBe('VALIDATION_FAILED');
     }
 
-    // 8. Candidate with securityMode='none' in production -> SSRF_BLOCKED
-    const candidateNoneProd = await sendTestEmailAction(
+    // 9. Candidate omitting password reuses saved passwordEncrypted from DB
+    await saveSmtpSettingsAction(
+      {
+        isEnabled: true,
+        host: PUBLIC_IP_1,
+        port: 587,
+        securityMode: 'starttls',
+        username: 'owner',
+        password: 'saved-secret-password',
+        fromEmail: 'studio@example.com',
+      },
+      dbClient,
+    );
+    setTestTransporter(mockTransporter);
+    const candidateReusePw = await sendTestEmailAction(
       {
         recipientEmail: 'verify@example.org',
         candidate: {
-          host: 'smtp.example.com',
+          host: PUBLIC_IP_1,
           port: 587,
-          securityMode: 'none',
+          securityMode: 'starttls',
+          username: 'owner',
           fromEmail: 'studio@example.com',
         },
       },
-      { client: dbClient, isProduction: true, allowPrivateHosts: false, resolveDns: false },
+      dbClient,
     );
-    expect(candidateNoneProd.success).toBe(false);
-    if (!candidateNoneProd.success) {
-      expect(candidateNoneProd.code).toBe('SSRF_BLOCKED');
-    }
+    expect(candidateReusePw.success).toBe(true);
 
-    // 9. Candidate omitting password reuses saved passwordEncrypted from DB
-    await saveSmtpSettingsAction(
+    // 10. resolveSmtpConfig with hostname lookup, masterKeyOverride, and securityMode='none' production guard
+    await upsertSmtpSettings(
       {
         isEnabled: true,
         host: 'smtp.example.com',
@@ -570,38 +671,31 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
         password: 'saved-secret-password',
         fromEmail: 'studio@example.com',
       },
-      { client: dbClient, resolveDns: false },
+      ownerId,
+      dbClient,
+      { lookup: publicDnsLookup },
     );
-    const candidateReusePw = await sendTestEmailAction(
-      {
-        recipientEmail: 'verify@example.org',
-        candidate: {
-          host: 'smtp.example.com',
-          port: 587,
-          securityMode: 'starttls',
-          username: 'owner',
-          fromEmail: 'studio@example.com',
-        },
-      },
-      { client: dbClient, transporter: mockTransporter, resolveDns: false },
-    );
-    expect(candidateReusePw.success).toBe(true);
 
-    // 10. resolveSmtpConfig with masterKeyOverride and securityMode='none' production guard
     delete process.env.ENCRYPTION_KEY;
     const withOverride = await resolveSmtpConfig(dbClient, {
       masterKeyOverride: VALID_KEY_HEX,
-      resolveDns: false,
+      lookup: publicDnsLookup,
     });
     expect(withOverride.pass).toBe('saved-secret-password');
+    expect(withOverride.resolvedAddresses).toEqual([PUBLIC_IP_1]);
 
+    // I1-S02: resolveSmtpConfig fails closed when DNS fails for stored hostname
     process.env.ENCRYPTION_KEY = VALID_KEY_HEX;
+    await expect(resolveSmtpConfig(dbClient, { lookup: failingDns })).rejects.toThrow(
+      SmtpSsrfError,
+    );
+
     await dbClient.update(smtpSettings).set({ securityMode: 'none' });
     await expect(
       resolveSmtpConfig(dbClient, {
         isProduction: true,
         allowPrivateHosts: false,
-        resolveDns: false,
+        lookup: publicDnsLookup,
       }),
     ).rejects.toThrow(/not permitted in production/i);
 
@@ -611,7 +705,27 @@ describe('TASK-0096 Integration: SMTP Settings Vault, Actions, Rate Limit, Audit
     const envOnly = await resolveSmtpConfig();
     expect(envOnly.source).toBe('env');
 
-    // 12. Action called with zero arguments when unauthenticated
+    // 12. I1-S03: Unexpected internal errors in mapActionError return generic context string (never raw err.message)
+    let selectCount = 0;
+    const brokenClient = {
+      select: (...args: unknown[]) => {
+        selectCount += 1;
+        if (selectCount === 1) {
+          return (dbClient.select as (...a: unknown[]) => unknown)(...args);
+        }
+        throw new Error('RAW_INTERNAL_DB_FAILURE password=supersecret');
+      },
+    } as unknown as DbClient;
+    const internalErrRes = await getSmtpSettingsAction(brokenClient);
+    expect(internalErrRes.success).toBe(false);
+    if (!internalErrRes.success) {
+      expect(internalErrRes.code).toBe('INTERNAL_ERROR');
+      expect(internalErrRes.error).toBe('Failed to load SMTP settings');
+      expect(internalErrRes.error).not.toContain('RAW_INTERNAL_DB_FAILURE');
+      expect(internalErrRes.error).not.toContain('supersecret');
+    }
+
+    // 13. Action called with zero arguments when unauthenticated
     mockSessionToken = undefined;
     const noArgsAction = await getSmtpSettingsAction();
     expect(noArgsAction.success).toBe(false);

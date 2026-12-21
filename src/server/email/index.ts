@@ -7,10 +7,12 @@ export {
   getMailTransporter,
   resetMailTransporter,
   setTestTransporter,
+  getTestTransporter,
   validateRecipientAddress,
   validateHeaderValue,
   type SendEmailOptions,
   type RecipientAddress,
+  type SmtpSocketDependencies,
 } from '@/server/auth/email';
 export {
   validateSmtpHostAndPort,

@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { EventEmitter } from 'node:events';
+import type net from 'node:net';
 import type { Transporter, SendMailOptions } from 'nodemailer';
 
 vi.mock('server-only', () => ({}));
@@ -13,6 +15,8 @@ import {
   type SendEmailOptions,
 } from '@/server/auth/email';
 import { resolveEnvSmtpConfig } from '@/server/email/smtp-resolver';
+import { sanitizeSmtpError } from '@/server/email/smtp-config';
+import { SmtpSsrfError } from '@/server/email/smtp-ssrf';
 import { resetEnvCache } from '@/env';
 
 describe('TASK-0096 AC-1 & AC-4: Hardened Mail Transport, Fingerprint Cache & Header Injection Guards', () => {
@@ -88,7 +92,7 @@ describe('TASK-0096 AC-1 & AC-4: Hardened Mail Transport, Fingerprint Cache & He
     expect(tlsOpts.connectionTimeout).toBe(10_000);
     expect(tlsOpts.greetingTimeout).toBe(10_000);
     expect(tlsOpts.socketTimeout).toBe(15_000);
-    expect(tlsOpts.tls).toEqual({ rejectUnauthorized: true });
+    expect(tlsOpts.tls).toEqual({ rejectUnauthorized: true, servername: 'smtp.example.com' });
 
     const starttlsOpts = buildNodemailerTransportOptions(
       {
@@ -103,7 +107,7 @@ describe('TASK-0096 AC-1 & AC-4: Hardened Mail Transport, Fingerprint Cache & He
     );
     expect(starttlsOpts.secure).toBe(false);
     expect(starttlsOpts.requireTLS).toBe(true);
-    expect(starttlsOpts.tls).toEqual({ rejectUnauthorized: true });
+    expect(starttlsOpts.tls).toEqual({ rejectUnauthorized: true, servername: 'smtp.example.com' });
 
     expect(() =>
       buildNodemailerTransportOptions(
@@ -315,5 +319,112 @@ describe('TASK-0096 AC-1 & AC-4: Hardened Mail Transport, Fingerprint Cache & He
 
     expect(captured).toHaveLength(1);
     expect(captured[0]?.from).toBe('studio@example.com');
+  });
+
+  it('AC-3 / I1-S02: pins DB transport to validated IP with tls.servername and blocks DNS-rebinding TOCTOU in getSocket before net.connect', async () => {
+    let currentResolvedIp = '93.184.216.34';
+    const connectCalls: { host: string; port: number }[] = [];
+
+    const mockConnect = (opts: { host: string; port: number }) => {
+      connectCalls.push(opts);
+      const fakeSocket = new EventEmitter() as unknown as net.Socket & { destroy: () => void };
+      fakeSocket.destroy = vi.fn();
+      setImmediate(() => {
+        (fakeSocket as unknown as EventEmitter).emit('connect');
+      });
+      return fakeSocket;
+    };
+
+    const transportOpts = buildNodemailerTransportOptions(
+      {
+        source: 'db',
+        host: 'smtp.example.com',
+        resolvedAddresses: ['93.184.216.34'],
+        port: 587,
+        securityMode: 'starttls',
+        fromEmail: 'studio@example.com',
+      },
+      true,
+      false,
+      {
+        lookup: () => Promise.resolve([{ address: currentResolvedIp, family: 4 }]),
+        connect: mockConnect,
+      },
+    );
+
+    // Pinned IP + preserved SNI servername
+    expect(transportOpts.host).toBe('93.184.216.34');
+    expect(transportOpts.tls?.servername).toBe('smtp.example.com');
+    expect(typeof transportOpts.getSocket).toBe('function');
+
+    const invokeGetSocket = () =>
+      new Promise<{ connection?: unknown }>((resolve, reject) => {
+        transportOpts.getSocket?.(transportOpts, (err, socketOpts) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve(socketOpts as { connection?: unknown });
+          }
+        });
+      });
+
+    // 1. Happy path connects strictly to validated IP, never hostname
+    const happyResult = await invokeGetSocket();
+    expect(happyResult.connection).toBeDefined();
+    expect(connectCalls).toEqual([{ host: '93.184.216.34', port: 587 }]);
+
+    // 2. DNS rebinding switches to cloud metadata 169.254.169.254 -> fails closed BEFORE connect
+    currentResolvedIp = '169.254.169.254';
+    await expect(invokeGetSocket()).rejects.toThrow(SmtpSsrfError);
+    expect(connectCalls).toHaveLength(1);
+
+    // 3. DNS rebinding switches to loopback 127.0.0.1 -> fails closed BEFORE connect
+    currentResolvedIp = '127.0.0.1';
+    await expect(invokeGetSocket()).rejects.toThrow(SmtpSsrfError);
+    expect(connectCalls).toHaveLength(1);
+
+    // 4. DNS lookup failure at socket connect time -> fails closed BEFORE connect
+    const failingDnsOpts = buildNodemailerTransportOptions(
+      {
+        source: 'db',
+        host: 'smtp.example.com',
+        resolvedAddresses: ['93.184.216.34'],
+        port: 587,
+        securityMode: 'starttls',
+        fromEmail: 'studio@example.com',
+      },
+      true,
+      false,
+      {
+        lookup: () => Promise.reject(new Error('ENOTFOUND')),
+        connect: mockConnect,
+      },
+    );
+    await expect(
+      new Promise((resolve, reject) => {
+        failingDnsOpts.getSocket?.(failingDnsOpts, (err, res) => {
+          if (err) reject(err);
+          else resolve(res);
+        });
+      }),
+    ).rejects.toThrow(SmtpSsrfError);
+    expect(connectCalls).toHaveLength(1);
+  });
+
+  it('I1-S03: sanitizeSmtpError uses capturing group and emits matched keyword instead of literal $1', () => {
+    const res = sanitizeSmtpError(
+      new Error(
+        'SMTP auth failed: password=my_secret_pw token:tok_12345 user=owner@example.com at https://internal.example.com/path',
+      ),
+    );
+    expect(res.summary).not.toContain('$1');
+    expect(res.summary).not.toContain('my_secret_pw');
+    expect(res.summary).not.toContain('tok_12345');
+    expect(res.summary).not.toContain('owner@example.com');
+    expect(res.summary).not.toContain('https://internal.example.com');
+    expect(res.summary).toContain('password=[REDACTED]');
+    expect(res.summary).toContain('token=[REDACTED]');
+    expect(res.summary).toContain('[REDACTED_EMAIL]');
+    expect(res.summary).toContain('[REDACTED_URL]');
   });
 });

@@ -4,6 +4,7 @@ import type { SmtpSecurityMode } from '@/server/db/schema/smtp-settings';
 export interface SmtpResolvedConfig {
   source: 'db' | 'env';
   host: string;
+  resolvedAddresses?: string[];
   port: number;
   securityMode: SmtpSecurityMode;
   user?: string;

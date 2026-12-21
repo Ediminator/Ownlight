@@ -13,10 +13,10 @@ import { SmtpSsrfError } from './smtp-ssrf';
 import {
   clearSmtpSettings,
   getSmtpSettingsSummary,
+  sanitizeSmtpError,
   SmtpTestRateLimitError,
   testSmtpConnection,
   upsertSmtpSettings,
-  type SmtpServiceOptions,
   type SmtpSettingsSummary,
   type TestSmtpConnectionResult,
 } from './smtp-config';
@@ -36,11 +36,6 @@ export type SmtpActionResult<T> =
       error: string;
       fields?: string[];
     };
-
-export interface SmtpActionExecutionOptions extends SmtpServiceOptions {
-  client?: DbClient;
-  headers?: Headers | Record<string, string | undefined>;
-}
 
 const optionalNullableString = (maxLen: number) =>
   z.union([z.string().trim().max(maxLen), z.null()]).optional();
@@ -86,23 +81,15 @@ const sendTestEmailSchema = z
   .strict()
   .optional();
 
-function resolveExecutionOptions(clientOrOptions?: DbClient | SmtpActionExecutionOptions): {
-  client: DbClient;
-  headers?: Headers | Record<string, string | undefined>;
-  serviceOptions: SmtpServiceOptions;
-} {
-  if (!clientOrOptions) {
-    return { client: defaultDb, serviceOptions: {} };
+/**
+ * Resolves a valid Drizzle DbClient or falls back to `defaultDb`.
+ * Ignores serialized plain JSON objects sent over HTTP POST Server Action boundaries.
+ */
+function resolveDbClient(client?: DbClient): DbClient {
+  if (client && typeof (client as { select?: unknown }).select === 'function') {
+    return client;
   }
-  if ('select' in clientOrOptions) {
-    return { client: clientOrOptions, serviceOptions: {} };
-  }
-  const { client, headers, ...serviceOptions } = clientOrOptions;
-  return {
-    client: client ?? defaultDb,
-    headers,
-    serviceOptions,
-  };
+  return defaultDb;
 }
 
 function safeRevalidate(targetPath = '/settings/emails'): void {
@@ -124,22 +111,22 @@ function mapActionError<T>(err: unknown, context: string): SmtpActionResult<T> {
     return { success: false, code: 'RATE_LIMITED', error: err.message };
   }
   if (err instanceof RateLimitUnavailableError) {
-    return { success: false, code: 'INTERNAL_ERROR', error: err.message };
+    return { success: false, code: 'INTERNAL_ERROR', error: 'Rate limit service unavailable.' };
   }
-  const msg = err instanceof Error ? err.message : context;
-  logger.error({ error: msg }, context);
-  return { success: false, code: 'INTERNAL_ERROR', error: msg };
+  const sanitized = sanitizeSmtpError(err);
+  logger.error({ errorClass: sanitized.errorClass, error: sanitized.summary }, context);
+  return { success: false, code: 'INTERNAL_ERROR', error: context };
 }
 
 /**
  * Returns the current studio SMTP configuration summary without ever returning credentials (AC-2, AC-6).
  */
 export async function getSmtpSettingsAction(
-  clientOrOptions?: DbClient | SmtpActionExecutionOptions,
+  client?: DbClient,
 ): Promise<SmtpActionResult<SmtpSettingsSummary>> {
-  const { client, headers } = resolveExecutionOptions(clientOrOptions);
+  const dbClient = resolveDbClient(client);
   try {
-    await requireOwner({ client, headers });
+    await requireOwner({ client: dbClient });
   } catch (err) {
     if (err instanceof ForbiddenError) {
       return { success: false, code: 'FORBIDDEN', error: 'FORBIDDEN' };
@@ -148,7 +135,7 @@ export async function getSmtpSettingsAction(
   }
 
   try {
-    const summary = await getSmtpSettingsSummary(client);
+    const summary = await getSmtpSettingsSummary(dbClient);
     return { success: true, data: summary };
   } catch (err) {
     return mapActionError(err, 'Failed to load SMTP settings');
@@ -160,12 +147,12 @@ export async function getSmtpSettingsAction(
  */
 export async function saveSmtpSettingsAction(
   rawInput: unknown,
-  clientOrOptions?: DbClient | SmtpActionExecutionOptions,
+  client?: DbClient,
 ): Promise<SmtpActionResult<SmtpSettingsSummary>> {
-  const { client, headers, serviceOptions } = resolveExecutionOptions(clientOrOptions);
+  const dbClient = resolveDbClient(client);
   let auth: AuthContext;
   try {
-    auth = await requireOwner({ client, headers });
+    auth = await requireOwner({ client: dbClient });
   } catch (err) {
     if (err instanceof ForbiddenError) {
       return { success: false, code: 'FORBIDDEN', error: 'FORBIDDEN' };
@@ -184,7 +171,7 @@ export async function saveSmtpSettingsAction(
   }
 
   try {
-    const summary = await upsertSmtpSettings(parsed.data, auth.user.id, client, serviceOptions);
+    const summary = await upsertSmtpSettings(parsed.data, auth.user.id, dbClient);
     safeRevalidate('/settings/emails');
     return { success: true, data: summary };
   } catch (err) {
@@ -196,12 +183,12 @@ export async function saveSmtpSettingsAction(
  * Clears saved DB SMTP settings so outbound delivery falls back to `env.SMTP_*` (AC-1, AC-6).
  */
 export async function clearSmtpSettingsAction(
-  clientOrOptions?: DbClient | SmtpActionExecutionOptions,
+  client?: DbClient,
 ): Promise<SmtpActionResult<{ cleared: boolean }>> {
-  const { client, headers } = resolveExecutionOptions(clientOrOptions);
+  const dbClient = resolveDbClient(client);
   let auth: AuthContext;
   try {
-    auth = await requireOwner({ client, headers });
+    auth = await requireOwner({ client: dbClient });
   } catch (err) {
     if (err instanceof ForbiddenError) {
       return { success: false, code: 'FORBIDDEN', error: 'FORBIDDEN' };
@@ -210,7 +197,7 @@ export async function clearSmtpSettingsAction(
   }
 
   try {
-    const result = await clearSmtpSettings(auth.user.id, client);
+    const result = await clearSmtpSettings(auth.user.id, dbClient);
     safeRevalidate('/settings/emails');
     return { success: true, data: result };
   } catch (err) {
@@ -223,12 +210,12 @@ export async function clearSmtpSettingsAction(
  */
 export async function sendTestEmailAction(
   rawInput?: unknown,
-  clientOrOptions?: DbClient | SmtpActionExecutionOptions,
+  client?: DbClient,
 ): Promise<SmtpActionResult<TestSmtpConnectionResult>> {
-  const { client, headers, serviceOptions } = resolveExecutionOptions(clientOrOptions);
+  const dbClient = resolveDbClient(client);
   let auth: AuthContext;
   try {
-    auth = await requireOwner({ client, headers });
+    auth = await requireOwner({ client: dbClient });
   } catch (err) {
     if (err instanceof ForbiddenError) {
       return { success: false, code: 'FORBIDDEN', error: 'FORBIDDEN' };
@@ -255,8 +242,7 @@ export async function sendTestEmailAction(
         candidate: parsed.data?.candidate,
       },
       auth.user.id,
-      client,
-      serviceOptions,
+      dbClient,
     );
     safeRevalidate('/settings/emails');
     return { success: true, data: result };

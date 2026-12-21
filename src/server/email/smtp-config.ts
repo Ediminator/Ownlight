@@ -13,10 +13,12 @@ import { audit } from '@/server/audit';
 import { logger } from '@/server/log';
 import {
   buildNodemailerTransportOptions,
+  getTestTransporter,
   resetMailTransporter,
   sendEmail,
   validateHeaderValue,
   validateRecipientAddress,
+  type SmtpSocketDependencies,
 } from '@/server/auth/email';
 import {
   validateSmtpHostAndPort,
@@ -86,6 +88,7 @@ export interface UpsertSmtpSettingsInput {
 export interface SmtpServiceOptions extends ValidateSmtpHostAndPortOptions {
   masterKeyOverride?: string;
   transporter?: Transporter;
+  socketDeps?: SmtpSocketDependencies;
 }
 
 export interface TestSmtpConnectionInput {
@@ -121,7 +124,7 @@ export function sanitizeSmtpError(err: unknown): { errorClass: string; summary: 
   const redacted = raw
     .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[REDACTED_EMAIL]')
     .replace(/https?:\/\/[^\s]+/g, '[REDACTED_URL]')
-    .replace(/(?:password|pass|secret|token|key|auth)[:=]\s*[^\s]+/gi, '$1=[REDACTED]')
+    .replace(/((?:password|pass|secret|token|key|auth))[:=]\s*[^\s]+/gi, '$1=[REDACTED]')
     .replace(/[\r\n\x00]+/g, ' ')
     .trim();
 
@@ -205,6 +208,7 @@ export async function upsertSmtpSettings(
     ...options,
     allowPrivateHosts,
     isProduction: isProd,
+    requireDnsResolution: options.requireDnsResolution ?? true,
   });
 
   if (input.securityMode === 'none' && isProd && !allowPrivateHosts) {
@@ -402,13 +406,13 @@ export async function testSmtpConnection(
   const existing = existingRows[0];
 
   let resolvedConfig: SmtpResolvedConfig;
-  let candidateTransporter: Transporter | undefined = options.transporter;
 
   if (input.candidate) {
     const validated = await validateSmtpHostAndPort(input.candidate.host, input.candidate.port, {
       ...options,
       allowPrivateHosts,
       isProduction: isProd,
+      requireDnsResolution: options.requireDnsResolution ?? true,
     });
     if (input.candidate.securityMode === 'none' && isProd && !allowPrivateHosts) {
       throw new SmtpSsrfError(
@@ -427,6 +431,7 @@ export async function testSmtpConnection(
     resolvedConfig = {
       source: 'db',
       host: validated.host,
+      resolvedAddresses: validated.resolvedAddresses,
       port: validated.port,
       securityMode: input.candidate.securityMode,
       user:
@@ -439,12 +444,11 @@ export async function testSmtpConnection(
           ? validateRecipientAddress(input.candidate.replyToEmail)
           : undefined,
     };
-
-    candidateTransporter ??= nodemailer.createTransport(
-      buildNodemailerTransportOptions(resolvedConfig, isProd, allowPrivateHosts),
-    );
   } else {
-    resolvedConfig = await resolveSmtpConfig(dbClient, options);
+    resolvedConfig = await resolveSmtpConfig(dbClient, {
+      ...options,
+      requireDnsResolution: options.requireDnsResolution ?? true,
+    });
   }
 
   const content = buildTestEmailContent(locale);
@@ -455,9 +459,15 @@ export async function testSmtpConnection(
 
   try {
     const activeTransporter =
-      candidateTransporter ??
+      options.transporter ??
+      getTestTransporter() ??
       nodemailer.createTransport(
-        buildNodemailerTransportOptions(resolvedConfig, isProd, allowPrivateHosts),
+        buildNodemailerTransportOptions(
+          resolvedConfig,
+          isProd,
+          allowPrivateHosts,
+          options.socketDeps,
+        ),
       );
 
     await sendEmail({

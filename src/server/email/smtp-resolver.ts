@@ -76,6 +76,7 @@ export async function resolveSmtpConfig(
     ...options,
     allowPrivateHosts,
     isProduction: isProd,
+    requireDnsResolution: options.requireDnsResolution ?? true,
   });
 
   if (row.securityMode === 'none' && isProd && !allowPrivateHosts) {
@@ -92,6 +93,7 @@ export async function resolveSmtpConfig(
   return {
     source: 'db',
     host: validated.host,
+    resolvedAddresses: validated.resolvedAddresses,
     port: validated.port,
     securityMode: row.securityMode,
     user: row.username ?? undefined,

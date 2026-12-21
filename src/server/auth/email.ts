@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import net from 'node:net';
 import nodemailer, { type Transporter } from 'nodemailer';
 import type SMTPTransport from 'nodemailer/lib/smtp-transport';
 import { env } from '@/env';
@@ -8,6 +9,7 @@ import {
   resolveEnvSmtpConfig,
   type SmtpResolvedConfig,
 } from '@/server/email/smtp-env';
+import type { DnsLookupFn } from '@/server/email/smtp-ssrf';
 
 let testTransporterOverride: Transporter | null = null;
 let cachedTransporter: Transporter | null = null;
@@ -16,6 +18,12 @@ let cachedFingerprint: string | null = null;
 export interface GetMailTransporterOptions {
   dbClient?: DbClient;
   config?: SmtpResolvedConfig;
+  socketDeps?: SmtpSocketDependencies;
+}
+
+export interface SmtpSocketDependencies {
+  lookup?: DnsLookupFn;
+  connect?: (options: { host: string; port: number }) => net.Socket;
 }
 
 /**
@@ -33,6 +41,7 @@ export function computeSmtpConfigFingerprint(
       JSON.stringify({
         source: config.source,
         host: config.host,
+        resolvedAddresses: config.resolvedAddresses ?? null,
         port: config.port,
         securityMode: config.securityMode,
         user: config.user ?? null,
@@ -47,13 +56,82 @@ export function computeSmtpConfigFingerprint(
     .digest('hex');
 }
 
+function createSsrfGuardedGetSocket(
+  originalHost: string,
+  port: number,
+  isProd: boolean,
+  allowPrivateHosts: boolean,
+  socketDeps?: SmtpSocketDependencies,
+): NonNullable<SMTPTransport.Options['getSocket']> {
+  return (_socketOptions, callback) => {
+    let settled = false;
+    const finish = (err: Error | null, socketOptions?: { connection: net.Socket }) => {
+      if (settled) return;
+      settled = true;
+      callback(err, socketOptions);
+    };
+
+    void (async () => {
+      try {
+        const { validateSmtpHostAndPort } = await import('@/server/email/smtp-ssrf');
+        const validated = await validateSmtpHostAndPort(originalHost, port, {
+          allowPrivateHosts,
+          isProduction: isProd,
+          requireDnsResolution: true,
+          lookup: socketDeps?.lookup,
+        });
+
+        const targetIp = validated.resolvedAddresses[0];
+        if (!targetIp || net.isIP(targetIp) === 0) {
+          finish(new Error('SMTP host failed SSRF IP validation at connect time.'));
+          return;
+        }
+
+        const connectFn = socketDeps?.connect ?? ((opts) => net.connect(opts));
+        const socket = connectFn({ host: targetIp, port });
+
+        const timer = setTimeout(() => {
+          cleanup();
+          socket.destroy();
+          finish(new Error('SMTP socket connection timed out.'));
+        }, 10_000);
+
+        const onConnect = () => {
+          cleanup();
+          finish(null, { connection: socket });
+        };
+
+        const onError = (err: Error) => {
+          cleanup();
+          socket.destroy();
+          finish(err);
+        };
+
+        const cleanup = () => {
+          clearTimeout(timer);
+          socket.removeListener('connect', onConnect);
+          socket.removeListener('error', onError);
+        };
+
+        socket.once('connect', onConnect);
+        socket.once('error', onError);
+      } catch (err) {
+        finish(err instanceof Error ? err : new Error(String(err)));
+      }
+    })();
+  };
+}
+
 /**
- * Builds hardened Nodemailer SMTP transport options with explicit timeouts and strict TLS policy.
+ * Builds hardened Nodemailer SMTP transport options with explicit timeouts, strict TLS policy,
+ * IP pinning (`tls.servername` preserved for SNI), and a `getSocket` SSRF re-validation hook
+ * so Nodemailer never runs an unvalidated DNS lookup or connects to a rebound private/metadata IP.
  */
 export function buildNodemailerTransportOptions(
   config: SmtpResolvedConfig,
   isProd: boolean,
   allowPrivateHosts: boolean,
+  socketDeps?: SmtpSocketDependencies,
 ): SMTPTransport.Options {
   if (config.securityMode === 'none' && isProd && !allowPrivateHosts) {
     throw new Error(
@@ -62,19 +140,36 @@ export function buildNodemailerTransportOptions(
   }
 
   const auth = config.user && config.pass ? { user: config.user, pass: config.pass } : undefined;
+  const originalHost = config.host;
+  const pinnedIp = config.resolvedAddresses?.find((addr) => net.isIP(addr) !== 0);
+
+  const tlsOptions: NonNullable<SMTPTransport.Options['tls']> = {
+    rejectUnauthorized: isProd,
+  };
+  if (net.isIP(originalHost) === 0) {
+    tlsOptions.servername = originalHost;
+  }
 
   const baseOptions: SMTPTransport.Options = {
-    host: config.host,
+    host: config.source === 'db' && pinnedIp ? pinnedIp : originalHost,
     port: config.port,
     secure: config.securityMode === 'tls',
     auth,
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
     socketTimeout: 15_000,
-    tls: {
-      rejectUnauthorized: isProd,
-    },
+    tls: tlsOptions,
   };
+
+  if (config.source === 'db') {
+    baseOptions.getSocket = createSsrfGuardedGetSocket(
+      originalHost,
+      config.port,
+      isProd,
+      allowPrivateHosts,
+      socketDeps,
+    );
+  }
 
   if (config.securityMode === 'starttls') {
     baseOptions.requireTLS = isProd;
@@ -120,7 +215,12 @@ export async function getMailTransporter(
     return cachedTransporter;
   }
 
-  const transportOptions = buildNodemailerTransportOptions(config, isProd, allowPrivateHosts);
+  const transportOptions = buildNodemailerTransportOptions(
+    config,
+    isProd,
+    allowPrivateHosts,
+    options.socketDeps,
+  );
   cachedTransporter = nodemailer.createTransport(transportOptions);
   cachedFingerprint = fingerprint;
   return cachedTransporter;
@@ -139,6 +239,10 @@ export function setTestTransporter(transporter: Transporter | null): void {
   if (transporter === null) {
     resetMailTransporter();
   }
+}
+
+export function getTestTransporter(): Transporter | null {
+  return testTransporterOverride;
 }
 
 export interface RecipientAddress {

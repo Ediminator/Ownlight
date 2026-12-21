@@ -204,4 +204,22 @@ describe('TASK-0096 AC-3: SMTP SSRF and Port Guard', () => {
       validateSmtpHostAndPort('172.15.255.1', 587, { resolveDns: false }),
     ).resolves.toMatchObject({ host: '172.15.255.1', port: 587 });
   });
+
+  it('AC-3 / I1-S02: fails closed on DNS lookup failures and empty DNS records by default', async () => {
+    const failNotFound: DnsLookupFn = () => {
+      const err = Object.assign(new Error('getaddrinfo ENOTFOUND missing.example.com'), {
+        code: 'ENOTFOUND',
+      });
+      return Promise.reject(err);
+    };
+
+    await expect(
+      validateSmtpHostAndPort('missing.example.com', 587, { lookup: failNotFound }),
+    ).rejects.toThrow(SmtpSsrfError);
+
+    const emptyRecords: DnsLookupFn = () => Promise.resolve([]);
+    await expect(
+      validateSmtpHostAndPort('empty.example.com', 587, { lookup: emptyRecords }),
+    ).rejects.toThrow(SmtpSsrfError);
+  });
 });

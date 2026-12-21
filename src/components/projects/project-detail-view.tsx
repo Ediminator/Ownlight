@@ -40,6 +40,8 @@ import {
 import { TaskWarningDialog, type IncompleteTaskItem } from './task-warning-dialog';
 import { ProposalsSection } from './proposals-section';
 import { ContractsSection } from './contracts-section';
+import { QuestionnairesSection } from './questionnaires-section';
+import type { TimelineSyncedPayload } from './project-detail-questionnaires-helpers';
 import { ShootsSection } from './shoots-section';
 import { LocationsSection } from './locations-section';
 import { TimelineScheduleSection } from './timeline-schedule-section';
@@ -55,6 +57,7 @@ type TabKey =
   | 'all'
   | 'proposals'
   | 'contracts'
+  | 'questionnaires'
   | 'shoots'
   | 'locations'
   | 'timeline'
@@ -118,6 +121,21 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
   // Delete Project dialog state
   const [isDeleteOpen, setIsDeleteOpen] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
+
+  const handleQuestionnairesTimelineSynced = (payload: TimelineSyncedPayload) => {
+    setTimelineItems((prev) => {
+      const base =
+        payload.mode === 'replace_all'
+          ? prev.filter((item) => item.shootId !== payload.shootId)
+          : prev;
+      return [...base, ...payload.syncedItems].sort((a, b) => {
+        const timeDiff = new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime();
+        if (timeDiff !== 0) return timeDiff;
+        return a.order - b.order;
+      });
+    });
+    router.refresh();
+  };
 
   // Localized helpers
   const getStageName = React.useCallback(
@@ -280,6 +298,11 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
       key: 'contracts',
       label: tDetail('tabs.contracts'),
       count: initialData.contracts?.length ?? 0,
+    },
+    {
+      key: 'questionnaires',
+      label: tDetail('tabs.questionnaires'),
+      count: initialData.questionnaires?.length ?? 0,
     },
     { key: 'shoots', label: tDetail('tabs.shoots'), count: shoots.length },
     { key: 'locations', label: tDetail('tabs.locations'), count: locations.length },
@@ -525,6 +548,14 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
               initialContracts={initialData.contracts ?? []}
               locale={locale}
             />
+            <QuestionnairesSection
+              projectId={project.id}
+              initialQuestionnaires={initialData.questionnaires ?? []}
+              shoots={shoots}
+              locale={locale}
+              studioTimezone={project.primaryShootTimezone ?? 'Europe/Berlin'}
+              onTimelineSynced={handleQuestionnairesTimelineSynced}
+            />
             <ShootsSection
               projectId={project.id}
               shoots={shoots}
@@ -539,6 +570,7 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
               onLocationsChange={setLocations}
             />
             <TimelineScheduleSection
+              key={timelineItems.map((i) => i.id).join('|')}
               projectId={project.id}
               shoots={shoots}
               locations={locations}
@@ -583,6 +615,19 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
           </div>
         )}
 
+        {activeTab === 'questionnaires' && (
+          <div id="panel-questionnaires" role="tabpanel" aria-labelledby="tab-questionnaires">
+            <QuestionnairesSection
+              projectId={project.id}
+              initialQuestionnaires={initialData.questionnaires ?? []}
+              shoots={shoots}
+              locale={locale}
+              studioTimezone={project.primaryShootTimezone ?? 'Europe/Berlin'}
+              onTimelineSynced={handleQuestionnairesTimelineSynced}
+            />
+          </div>
+        )}
+
         {activeTab === 'shoots' && (
           <div id="panel-shoots" role="tabpanel" aria-labelledby="tab-shoots">
             <ShootsSection
@@ -609,6 +654,7 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
         {activeTab === 'timeline' && (
           <div id="panel-timeline" role="tabpanel" aria-labelledby="tab-timeline">
             <TimelineScheduleSection
+              key={timelineItems.map((i) => i.id).join('|')}
               projectId={project.id}
               shoots={shoots}
               locations={locations}

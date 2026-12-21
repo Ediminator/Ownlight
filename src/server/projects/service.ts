@@ -1,10 +1,15 @@
-import { eq, and, inArray, desc, isNotNull } from 'drizzle-orm';
+import { eq, and, inArray, desc, isNotNull, count } from 'drizzle-orm';
 import { generateUuidV7 } from '@/lib/id';
 import { db as defaultDb, type DbClient } from '@/server/db/client';
 import { clients } from '@/server/db/schema/clients';
 import { proposals, type ProposalStatus } from '@/server/db/schema/proposals';
 import { contracts, type ContractStatus } from '@/server/db/schema/contracts';
-import { questionnaires, questionnaireFiles } from '@/server/db/schema/questionnaires';
+import {
+  questionnaires,
+  questionnaireFiles,
+  type QuestionnaireLocale,
+  type QuestionnaireStatus,
+} from '@/server/db/schema/questionnaires';
 import { emailOutbox } from '@/server/db/schema/email-outbox';
 import { decryptContractOutboxToken, hashContractToken } from '@/server/contracts/token';
 import { createQuestionnaireErasureStorageDeleter } from '@/server/questionnaires/storage';
@@ -1308,6 +1313,28 @@ export interface ProjectDetailContract {
   updatedAt: Date;
 }
 
+export interface ProjectDetailQuestionnaire {
+  id: string;
+  projectId: string;
+  clientId: string;
+  title: string;
+  status: QuestionnaireStatus;
+  locale: QuestionnaireLocale;
+  dueAt: Date | null;
+  validUntil: Date | null;
+  sentAt: Date | null;
+  remindedAt: Date | null;
+  reminderCount: number;
+  submittedAt: Date | null;
+  reopenedAt: Date | null;
+  timelineSyncedAt: Date | null;
+  hasTimelineGroup: boolean;
+  fileCount: number;
+  tokenRevokedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface ProjectDetailData {
   project: Project;
   client: {
@@ -1332,6 +1359,7 @@ export interface ProjectDetailData {
   }[];
   proposals?: ProjectDetailProposal[];
   contracts?: ProjectDetailContract[];
+  questionnaires?: ProjectDetailQuestionnaire[];
 }
 
 export async function getProjectDetail(
@@ -1341,45 +1369,77 @@ export async function getProjectDetail(
   const project = await repo.findProjectById(projectId, tx);
   if (!project) return null;
 
-  const [stages, clientData, shoots, participants, tasks, proposalRows, contractRows] =
-    await Promise.all([
-      getPipelineStages(tx),
-      getClientById(project.clientId, tx),
-      repo.findShootsByProjectId(projectId, tx),
-      repo.findParticipantsByProjectId(projectId, tx),
-      repo.findTasksByProjectId(projectId, tx),
-      tx
-        .select()
-        .from(proposals)
-        .where(eq(proposals.projectId, projectId))
-        .orderBy(desc(proposals.createdAt)),
-      tx
-        .select({
-          id: contracts.id,
-          projectId: contracts.projectId,
-          clientId: contracts.clientId,
-          contractNumber: contracts.contractNumber,
-          title: contracts.title,
-          locale: contracts.locale,
-          status: contracts.status,
-          validUntil: contracts.validUntil,
-          sentAt: contracts.sentAt,
-          remindedAt: contracts.remindedAt,
-          reminderCount: contracts.reminderCount,
-          clientSignedAt: contracts.clientSignedAt,
-          clientSignerName: contracts.clientSignerName,
-          studioSignedAt: contracts.studioSignedAt,
-          tokenHash: contracts.tokenHash,
-          tokenRevokedAt: contracts.tokenRevokedAt,
-          pdfStorageKey: contracts.pdfStorageKey,
-          pdfSha256: contracts.pdfSha256,
-          createdAt: contracts.createdAt,
-          updatedAt: contracts.updatedAt,
-        })
-        .from(contracts)
-        .where(eq(contracts.projectId, projectId))
-        .orderBy(desc(contracts.createdAt)),
-    ]);
+  const [
+    stages,
+    clientData,
+    shoots,
+    participants,
+    tasks,
+    proposalRows,
+    contractRows,
+    questionnaireRows,
+  ] = await Promise.all([
+    getPipelineStages(tx),
+    getClientById(project.clientId, tx),
+    repo.findShootsByProjectId(projectId, tx),
+    repo.findParticipantsByProjectId(projectId, tx),
+    repo.findTasksByProjectId(projectId, tx),
+    tx
+      .select()
+      .from(proposals)
+      .where(eq(proposals.projectId, projectId))
+      .orderBy(desc(proposals.createdAt)),
+    tx
+      .select({
+        id: contracts.id,
+        projectId: contracts.projectId,
+        clientId: contracts.clientId,
+        contractNumber: contracts.contractNumber,
+        title: contracts.title,
+        locale: contracts.locale,
+        status: contracts.status,
+        validUntil: contracts.validUntil,
+        sentAt: contracts.sentAt,
+        remindedAt: contracts.remindedAt,
+        reminderCount: contracts.reminderCount,
+        clientSignedAt: contracts.clientSignedAt,
+        clientSignerName: contracts.clientSignerName,
+        studioSignedAt: contracts.studioSignedAt,
+        tokenHash: contracts.tokenHash,
+        tokenRevokedAt: contracts.tokenRevokedAt,
+        pdfStorageKey: contracts.pdfStorageKey,
+        pdfSha256: contracts.pdfSha256,
+        createdAt: contracts.createdAt,
+        updatedAt: contracts.updatedAt,
+      })
+      .from(contracts)
+      .where(eq(contracts.projectId, projectId))
+      .orderBy(desc(contracts.createdAt)),
+    tx
+      .select({
+        id: questionnaires.id,
+        projectId: questionnaires.projectId,
+        clientId: questionnaires.clientId,
+        title: questionnaires.title,
+        status: questionnaires.status,
+        locale: questionnaires.locale,
+        schemaSnapshot: questionnaires.schemaSnapshot,
+        dueAt: questionnaires.dueAt,
+        validUntil: questionnaires.validUntil,
+        sentAt: questionnaires.sentAt,
+        remindedAt: questionnaires.remindedAt,
+        reminderCount: questionnaires.reminderCount,
+        submittedAt: questionnaires.submittedAt,
+        reopenedAt: questionnaires.reopenedAt,
+        timelineSyncedAt: questionnaires.timelineSyncedAt,
+        tokenRevokedAt: questionnaires.tokenRevokedAt,
+        createdAt: questionnaires.createdAt,
+        updatedAt: questionnaires.updatedAt,
+      })
+      .from(questionnaires)
+      .where(eq(questionnaires.projectId, projectId))
+      .orderBy(desc(questionnaires.createdAt)),
+  ]);
 
   if (!clientData) return null;
 
@@ -1536,6 +1596,53 @@ export async function getProjectDetail(
     }));
   }
 
+  // Summarize questionnaires without raw answers, tokenHash, tokenEncrypted, or internalNotes
+  let enhancedQuestionnaires: ProjectDetailQuestionnaire[] = [];
+  if (questionnaireRows.length > 0) {
+    const qIds = questionnaireRows.map((q) => q.id);
+    const fileCountRows = await tx
+      .select({
+        questionnaireId: questionnaireFiles.questionnaireId,
+        fileCount: count(questionnaireFiles.id),
+      })
+      .from(questionnaireFiles)
+      .where(inArray(questionnaireFiles.questionnaireId, qIds))
+      .groupBy(questionnaireFiles.questionnaireId);
+
+    const fileCountMap = new Map<string, number>();
+    for (const row of fileCountRows) {
+      fileCountMap.set(row.questionnaireId, row.fileCount);
+    }
+
+    enhancedQuestionnaires = questionnaireRows.map((q) => {
+      const hasTimelineGroup = q.schemaSnapshot.fields.some(
+        (f) => f.type === 'repeatable_group' && f.presetKind === 'timeline',
+      );
+
+      return {
+        id: q.id,
+        projectId: q.projectId,
+        clientId: q.clientId,
+        title: q.title,
+        status: q.status,
+        locale: q.locale,
+        dueAt: q.dueAt,
+        validUntil: q.validUntil,
+        sentAt: q.sentAt,
+        remindedAt: q.remindedAt,
+        reminderCount: q.reminderCount,
+        submittedAt: q.submittedAt,
+        reopenedAt: q.reopenedAt,
+        timelineSyncedAt: q.timelineSyncedAt,
+        hasTimelineGroup,
+        fileCount: fileCountMap.get(q.id) ?? 0,
+        tokenRevokedAt: q.tokenRevokedAt,
+        createdAt: q.createdAt,
+        updatedAt: q.updatedAt,
+      };
+    });
+  }
+
   return {
     project,
     client: {
@@ -1554,6 +1661,7 @@ export async function getProjectDetail(
     clientContacts,
     proposals: enhancedProposals,
     contracts: enhancedContracts,
+    questionnaires: enhancedQuestionnaires,
   };
 }
 

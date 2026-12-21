@@ -1,5 +1,5 @@
 import 'server-only';
-import { eq, and, inArray, asc, count } from 'drizzle-orm';
+import { eq, and, ne, inArray, asc, count } from 'drizzle-orm';
 import type { DbClient } from '@/server/db/client';
 import { automationRuns, emailMessages, emailTemplates } from '@/server/db/schema/automations';
 import { projects } from '@/server/db/schema/projects';
@@ -61,6 +61,18 @@ export const automationsExportProvider: ExportProvider = {
       return [];
     }
 
+    const messageFilter =
+      subject.kind === 'contact'
+        ? and(
+            eq(emailMessages.clientId, subject.clientId),
+            eq(emailMessages.contactId, subject.contactId),
+            ne(emailMessages.recipientRole, 'owner'),
+          )
+        : and(
+            eq(emailMessages.clientId, subject.clientId),
+            ne(emailMessages.recipientRole, 'owner'),
+          );
+
     const messageRows = await tx
       .select({
         id: emailMessages.id,
@@ -77,7 +89,7 @@ export const automationsExportProvider: ExportProvider = {
         createdAt: emailMessages.createdAt,
       })
       .from(emailMessages)
-      .where(eq(emailMessages.clientId, subject.clientId))
+      .where(messageFilter)
       .orderBy(asc(emailMessages.createdAt));
 
     const runRows = await tx
@@ -136,8 +148,8 @@ export const automationsExportProvider: ExportProvider = {
       record_type: 'email_message',
       id: m.id,
       project_id: m.projectId ?? null,
-      project_title: m.projectId ? (projectMap.get(m.projectId) ?? null) : null,
-      template_name: m.emailTemplateId ? (templateMap.get(m.emailTemplateId) ?? null) : null,
+      project_title: projectMap.get(m.projectId ?? '') ?? null,
+      template_name: templateMap.get(m.emailTemplateId ?? '') ?? null,
       template_version: m.templateVersion ?? null,
       recipient_role: m.recipientRole,
       category: m.category,

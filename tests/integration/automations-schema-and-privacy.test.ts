@@ -328,13 +328,27 @@ describe('TASK-0098: Workflow automations schema, seeds, DSAR export, erasure & 
         emailTemplateId: null,
         templateVersion: null,
         automationRunId: null,
-        recipientRole: 'owner',
+        recipientRole: 'primary_contact',
         category: 'marketing',
         locale: 'en',
         subjectPreview: null,
         status: 'suppressed',
         suppressionReason: 'missing_marketing_consent',
         sentAt: null,
+      },
+      {
+        clientId,
+        contactId: null,
+        projectId,
+        emailTemplateId: template.id,
+        templateVersion: template.version,
+        automationRunId: runId,
+        recipientRole: 'owner',
+        category: 'transactional',
+        locale: 'en',
+        subjectPreview: 'Internal owner notification must never be exported',
+        status: 'sent',
+        sentAt: new Date('2026-12-01T08:02:00.000Z'),
       },
     ]);
 
@@ -379,6 +393,7 @@ describe('TASK-0098: Workflow automations schema, seeds, DSAR export, erasure & 
     expect(jsonOutput).toContain('emails_automations');
     expect(jsonOutput).toContain('Erinnerung: Clara Portrait Session');
     expect(jsonOutput).toContain(template.name);
+    expect(jsonOutput).not.toContain('Internal owner notification must never be exported');
     expect(jsonOutput).not.toContain('secret-internal-dedupe-key-12345');
     expect(jsonOutput).not.toContain('InternalSmtpStackTrace');
     expect(jsonOutput).not.toContain('super_secret_ciphertext');
@@ -400,11 +415,11 @@ describe('TASK-0098: Workflow automations schema, seeds, DSAR export, erasure & 
     expect(htmlDe).not.toContain('secret-internal-dedupe-key-12345');
     expect(htmlDe).not.toContain('InternalSmtpStackTrace');
 
-    // 2. Plan erasure: zero holds for automation logs, counts = 2 messages + 2 runs = 4
+    // 2. Plan erasure: zero holds for automation logs, counts = 3 messages + 2 runs = 5
     const plan = await planErasure({ kind: 'client', clientId }, dbClient);
     expect(plan).not.toBeNull();
     expect(plan?.holds).toEqual([]);
-    expect(plan?.categoryCounts.emails_automations).toBe(4);
+    expect(plan?.categoryCounts.emails_automations).toBe(5);
 
     // 3. Execute erasure: hard-deletes email_messages, automation_runs, and cascaded email_outbox
     const erased = await eraseSubject(
@@ -414,7 +429,7 @@ describe('TASK-0098: Workflow automations schema, seeds, DSAR export, erasure & 
     );
     expect(erased.success).toBe(true);
     if (erased.success) {
-      expect(erased.categoryCounts.emails_automations).toBe(4);
+      expect(erased.categoryCounts.emails_automations).toBe(5);
     }
 
     expect(
@@ -499,6 +514,112 @@ describe('TASK-0098: Workflow automations schema, seeds, DSAR export, erasure & 
     });
     const emptyExport = await collectExportData({ clientId: emptyClientId }, dbClient);
     expect(emptyExport?.exportData.categories.emails_automations).toEqual([]);
+
+    // Client with only an unlinked email_message (projectId: null, emailTemplateId: null)
+    await dbClient.insert(emailMessages).values({
+      clientId: emptyClientId,
+      contactId: null,
+      projectId: null,
+      emailTemplateId: null,
+      recipientRole: 'primary_contact',
+      category: 'transactional',
+      locale: 'en',
+      status: 'sent',
+    });
+    const unlinkedExport = await collectExportData({ clientId: emptyClientId }, dbClient);
+    expect(unlinkedExport?.exportData.categories.emails_automations).toHaveLength(1);
+  });
+
+  it('AC-3 (I1-S01): multi-contact DSAR export strictly isolates email_messages per contact and excludes owner rows', async () => {
+    const {
+      clientId,
+      contactId: contactAId,
+      projectId,
+      template,
+    } = await seedClientProjectAndTemplate();
+    const contactBId = '01920000-0000-7000-8000-000000000846';
+
+    await dbClient.insert(clientContacts).values({
+      id: contactBId,
+      clientId,
+      givenName: 'Lukas',
+      familyName: 'Neumann',
+      email: 'lukas@example.com',
+      emailNormalized: 'lukas@example.com',
+      isPrimary: false,
+    });
+
+    await dbClient.insert(emailMessages).values([
+      {
+        id: '01920000-0000-7000-8000-000000000847',
+        clientId,
+        contactId: contactAId,
+        projectId,
+        emailTemplateId: template.id,
+        templateVersion: 1,
+        recipientRole: 'primary_contact',
+        category: 'transactional',
+        locale: 'de',
+        subjectPreview: 'Contact A Private Subject',
+        status: 'sent',
+      },
+      {
+        id: '01920000-0000-7000-8000-000000000848',
+        clientId,
+        contactId: contactBId,
+        projectId,
+        emailTemplateId: template.id,
+        templateVersion: 1,
+        recipientRole: 'contact',
+        category: 'marketing',
+        locale: 'de',
+        subjectPreview: 'Contact B Secret Subject',
+        status: 'suppressed',
+        suppressionReason: 'missing_marketing_consent',
+      },
+      {
+        id: '01920000-0000-7000-8000-000000000849',
+        clientId,
+        contactId: null,
+        projectId,
+        emailTemplateId: template.id,
+        templateVersion: 1,
+        recipientRole: 'owner',
+        category: 'transactional',
+        locale: 'en',
+        subjectPreview: 'Internal Owner Alert',
+        status: 'sent',
+      },
+    ]);
+
+    // Contact A export: ONLY Contact A's email_message, zero Contact B or owner rows
+    const exportA = await collectExportData({ contactId: contactAId }, dbClient);
+    expect(exportA).not.toBeNull();
+    if (!exportA) throw new Error('Expected exportA');
+    const jsonA = generateJsonExport(exportA.exportData);
+    expect(jsonA).toContain('Contact A Private Subject');
+    expect(jsonA).not.toContain('Contact B Secret Subject');
+    expect(jsonA).not.toContain('missing_marketing_consent');
+    expect(jsonA).not.toContain('Internal Owner Alert');
+
+    // Contact B export: ONLY Contact B's email_message, zero Contact A or owner rows
+    const exportB = await collectExportData({ contactId: contactBId }, dbClient);
+    expect(exportB).not.toBeNull();
+    if (!exportB) throw new Error('Expected exportB');
+    const jsonB = generateJsonExport(exportB.exportData);
+    expect(jsonB).toContain('Contact B Secret Subject');
+    expect(jsonB).toContain('missing_marketing_consent');
+    expect(jsonB).not.toContain('Contact A Private Subject');
+    expect(jsonB).not.toContain('Internal Owner Alert');
+
+    // Client-level export: includes Contact A & Contact B, still excludes internal owner row
+    const exportClient = await collectExportData({ clientId }, dbClient);
+    expect(exportClient).not.toBeNull();
+    if (!exportClient) throw new Error('Expected exportClient');
+    const jsonClient = generateJsonExport(exportClient.exportData);
+    expect(jsonClient).toContain('Contact A Private Subject');
+    expect(jsonClient).toContain('Contact B Secret Subject');
+    expect(jsonClient).not.toContain('Internal Owner Alert');
   });
 
   it('AC-4: automation-runs-retention and email-messages-retention purge expired records while preserving non-terminal runs and recent logs, and worker.mjs bundles cleanly', async () => {

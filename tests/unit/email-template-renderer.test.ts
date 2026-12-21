@@ -226,13 +226,41 @@ describe('TASK-0097: Dual-Mode Email Renderer & Merge Engine (AC-1, AC-2)', () =
     });
 
     it('AC-2: handles adversarial ReDoS-like inputs in linear time without crashing', () => {
-      const adversarial = '['.repeat(5000) + '*'.repeat(5000) + '](' + 'a'.repeat(5000);
+      const adversarialMarkdown = '['.repeat(5000) + '*'.repeat(5000) + '](' + 'a'.repeat(5000);
       const start = Date.now();
-      const result = renderEmailHtmlMerge(adversarial, {});
+      const result = renderEmailHtmlMerge(adversarialMarkdown, {});
       const elapsedMs = Date.now() - start;
 
       expect(elapsedMs).toBeLessThan(500);
       expect(result.renderedHtml).toContain('<!DOCTYPE html>');
+    });
+
+    it('I1-S01 regression: handles pathological unclosed merge-token and Markdown inputs up to 20,000 chars in linear time', () => {
+      const unclosedSpaces = '{{' + ' '.repeat(20000);
+      const repeatedOpenTokens = '{{   '.repeat(5000);
+      const unclosedBoldSpaces = '**' + ' '.repeat(20000);
+      const unclosedBracketChars = '[' + 'a'.repeat(20000);
+
+      const start = Date.now();
+      const textSpaces = renderEmailTextMerge(unclosedSpaces, { client: { name: 'Emma & Liam' } });
+      const textRepeated = renderEmailTextMerge(repeatedOpenTokens, {
+        client: { name: 'Emma & Liam' },
+      });
+      const htmlSpaces = renderEmailHtmlMerge(unclosedSpaces, {});
+      const htmlRepeated = renderEmailHtmlMerge(repeatedOpenTokens, {});
+      const htmlBold = renderEmailHtmlMerge(unclosedBoldSpaces, {});
+      const htmlBracket = renderEmailHtmlMerge(unclosedBracketChars, {});
+      const elapsedMs = Date.now() - start;
+
+      expect(elapsedMs).toBeLessThan(500);
+      expect(textSpaces.renderedText).toBe(unclosedSpaces);
+      expect(textSpaces.unmappedTokens).toEqual([]);
+      expect(textRepeated.renderedText).toBe(repeatedOpenTokens);
+      expect(textRepeated.unmappedTokens).toEqual([]);
+      expect(htmlSpaces.bodyHtml).toContain(unclosedSpaces);
+      expect(htmlRepeated.bodyHtml).toContain('{{');
+      expect(htmlBold.bodyHtml).toContain('**');
+      expect(htmlBracket.bodyHtml).toContain(unclosedBracketChars);
     });
 
     it('AC-2: wrapEmailHtml and renderEmailTemplate support includeHtmlPart true/false and unmapped token tracking', () => {

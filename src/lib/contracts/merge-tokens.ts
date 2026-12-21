@@ -191,7 +191,7 @@ function extractFlatValues(
 /**
  * Regex matching any merge token formatted as {{ ... }}.
  */
-const TOKEN_MATCH_REGEX = /\{\{\s*([^}]+?)\s*\}\}/g;
+const TOKEN_MATCH_REGEX = /\{\{([^{}]+)\}\}/g;
 
 function resolveMergeTokensInternal(
   templateText: string,

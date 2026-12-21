@@ -8,7 +8,7 @@ import {
 } from '@/lib/contracts/merge-tokens';
 
 const FORBIDDEN_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
-const TOKEN_MATCH_REGEX = /\{\{\s*([^}]+?)\s*\}\}/g;
+const TOKEN_MATCH_REGEX = /\{\{([^{}]+)\}\}/g;
 const MAX_INLINE_DEPTH = 4;
 
 export interface WrapEmailHtmlParams {

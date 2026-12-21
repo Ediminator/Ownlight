@@ -1,48 +1,144 @@
+import crypto from 'node:crypto';
 import nodemailer, { type Transporter } from 'nodemailer';
+import type SMTPTransport from 'nodemailer/lib/smtp-transport';
 import { env } from '@/env';
+import type { DbClient } from '@/server/db/client';
+import {
+  isSmtpPrivateHostsAllowedFromEnv,
+  resolveEnvSmtpConfig,
+  type SmtpResolvedConfig,
+} from '@/server/email/smtp-env';
 
-let globalTransporter: Transporter | null = null;
+let testTransporterOverride: Transporter | null = null;
+let cachedTransporter: Transporter | null = null;
+let cachedFingerprint: string | null = null;
 
-export function getMailTransporter(): Transporter {
-  if (globalTransporter) return globalTransporter;
+export interface GetMailTransporterOptions {
+  dbClient?: DbClient;
+  config?: SmtpResolvedConfig;
+}
 
-  let host = '127.0.0.1';
-  let port = 1025;
-  let user: string | undefined;
-  let pass: string | undefined;
-  let isProd = false;
+/**
+ * Computes a SHA-256 fingerprint over the resolved SMTP configuration and TLS policy
+ * so the Nodemailer transporter rebuilds automatically whenever settings change.
+ */
+export function computeSmtpConfigFingerprint(
+  config: SmtpResolvedConfig,
+  isProd: boolean,
+  allowPrivateHosts: boolean,
+): string {
+  return crypto
+    .createHash('sha256')
+    .update(
+      JSON.stringify({
+        source: config.source,
+        host: config.host,
+        port: config.port,
+        securityMode: config.securityMode,
+        user: config.user ?? null,
+        pass: config.pass ?? null,
+        fromEmail: config.fromEmail,
+        fromName: config.fromName ?? null,
+        replyToEmail: config.replyToEmail ?? null,
+        isProd,
+        allowPrivateHosts,
+      }),
+    )
+    .digest('hex');
+}
 
-  try {
-    host = env.SMTP_HOST;
-    port = env.SMTP_PORT;
-    user = env.SMTP_USER;
-    pass = env.SMTP_PASSWORD;
-    isProd = env.NODE_ENV === 'production';
-  } catch {
-    host = process.env.SMTP_HOST ?? '127.0.0.1';
-    port = Number(process.env.SMTP_PORT) || 1025;
-    user = process.env.SMTP_USER;
-    pass = process.env.SMTP_PASSWORD;
-    isProd = process.env.NODE_ENV === 'production';
+/**
+ * Builds hardened Nodemailer SMTP transport options with explicit timeouts and strict TLS policy.
+ */
+export function buildNodemailerTransportOptions(
+  config: SmtpResolvedConfig,
+  isProd: boolean,
+  allowPrivateHosts: boolean,
+): SMTPTransport.Options {
+  if (config.securityMode === 'none' && isProd && !allowPrivateHosts) {
+    throw new Error(
+      'SMTP security mode "none" is not permitted in production unless SMTP_ALLOW_PRIVATE_HOSTS=true.',
+    );
   }
 
-  const auth = user && pass ? { user, pass } : undefined;
+  const auth = config.user && config.pass ? { user: config.user, pass: config.pass } : undefined;
 
-  globalTransporter = nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
+  const baseOptions: SMTPTransport.Options = {
+    host: config.host,
+    port: config.port,
+    secure: config.securityMode === 'tls',
     auth,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
     tls: {
       rejectUnauthorized: isProd,
     },
-  });
+  };
 
-  return globalTransporter;
+  if (config.securityMode === 'starttls') {
+    baseOptions.requireTLS = isProd;
+  } else if (config.securityMode === 'none') {
+    baseOptions.ignoreTLS = true;
+  }
+
+  return baseOptions;
+}
+
+async function loadSmtpConfig(dbClient?: DbClient): Promise<SmtpResolvedConfig> {
+  const shouldSkipDbInPureUnitTest =
+    !dbClient &&
+    process.env.NODE_ENV === 'test' &&
+    process.env.USE_PGLITE !== 'true' &&
+    !process.env.DATABASE_URL;
+
+  if (shouldSkipDbInPureUnitTest) {
+    return resolveEnvSmtpConfig();
+  }
+
+  const { resolveSmtpConfig } = await import('@/server/email/smtp-resolver');
+  return resolveSmtpConfig(dbClient);
+}
+
+/**
+ * Returns the active Nodemailer transporter, keyed by SMTP config fingerprint.
+ * Resolves enabled DB `smtp_settings` (with vault decryption & SSRF check) or falls back to `env.SMTP_*`.
+ */
+export async function getMailTransporter(
+  options: GetMailTransporterOptions = {},
+): Promise<Transporter> {
+  if (testTransporterOverride) {
+    return testTransporterOverride;
+  }
+
+  const config = options.config ?? (await loadSmtpConfig(options.dbClient));
+  const isProd = process.env.NODE_ENV === 'production';
+  const allowPrivateHosts = isSmtpPrivateHostsAllowedFromEnv();
+
+  const fingerprint = computeSmtpConfigFingerprint(config, isProd, allowPrivateHosts);
+  if (cachedTransporter && cachedFingerprint === fingerprint) {
+    return cachedTransporter;
+  }
+
+  const transportOptions = buildNodemailerTransportOptions(config, isProd, allowPrivateHosts);
+  cachedTransporter = nodemailer.createTransport(transportOptions);
+  cachedFingerprint = fingerprint;
+  return cachedTransporter;
+}
+
+/**
+ * Clears the cached Nodemailer transporter so the next send rebuilds from fresh config.
+ */
+export function resetMailTransporter(): void {
+  cachedTransporter = null;
+  cachedFingerprint = null;
 }
 
 export function setTestTransporter(transporter: Transporter | null): void {
-  globalTransporter = transporter;
+  testTransporterOverride = transporter;
+  if (transporter === null) {
+    resetMailTransporter();
+  }
 }
 
 export interface RecipientAddress {
@@ -52,12 +148,36 @@ export interface RecipientAddress {
 
 export interface SendEmailOptions {
   from?: string;
+  replyTo?: string | RecipientAddress;
   to: string | RecipientAddress;
   subject: string;
   text: string;
   html?: string;
   headers?: Record<string, string>;
   transporter?: Transporter;
+  dbClient?: DbClient;
+}
+
+/**
+ * Validates any email header value, rejecting CR, LF, and NUL bytes to prevent header injection (AC-4).
+ */
+export function validateHeaderValue(value: string, fieldName = 'header'): string {
+  if (typeof value !== 'string') {
+    throw new Error(`Invalid email ${fieldName}: must be a string`);
+  }
+  if (/[\r\n\x00]/.test(value)) {
+    throw new Error(
+      `Invalid email ${fieldName}: contains prohibited CR, LF, or null-byte characters`,
+    );
+  }
+  return value;
+}
+
+function validateHeaderName(name: string): string {
+  if (!name || typeof name !== 'string' || /[\r\n\x00:\s]/.test(name)) {
+    throw new Error('Invalid email header name: contains prohibited characters');
+  }
+  return name;
 }
 
 /**
@@ -91,45 +211,113 @@ export function validateRecipientAddress(recipient: string | RecipientAddress): 
   return address;
 }
 
+function formatFromAddress(fromName: string | undefined, fromEmail: string): string {
+  const cleanEmail = validateRecipientAddress(fromEmail);
+  if (!fromName) {
+    return cleanEmail;
+  }
+  const cleanName = validateHeaderValue(fromName, 'fromName').replace(/[<>"]/g, '').trim();
+  return cleanName ? `${cleanName} <${cleanEmail}>` : cleanEmail;
+}
+
 export async function sendEmail({
   from,
+  replyTo,
   to,
   subject,
   text,
   html,
   headers,
   transporter,
+  dbClient,
 }: SendEmailOptions): Promise<void> {
   const validatedAddress = validateRecipientAddress(to);
-
-  let defaultFrom = 'noreply@example.com';
-  try {
-    defaultFrom = env.SMTP_FROM;
-  } catch {
-    defaultFrom = process.env.SMTP_FROM ?? 'noreply@example.com';
+  if (typeof to === 'object' && to.name !== undefined) {
+    validateHeaderValue(to.name, 'to.name');
   }
 
-  const mailer = transporter ?? getMailTransporter();
+  const validatedSubject = validateHeaderValue(subject, 'subject');
+
+  if (from !== undefined) {
+    validateHeaderValue(from, 'from');
+  }
+
+  let validatedReplyTo: string | { address: string; name?: string } | undefined;
+  if (replyTo !== undefined) {
+    if (typeof replyTo === 'string') {
+      validatedReplyTo = validateHeaderValue(replyTo, 'replyTo');
+    } else {
+      const addr = validateRecipientAddress(replyTo);
+      const name =
+        replyTo.name !== undefined ? validateHeaderValue(replyTo.name, 'replyTo.name') : undefined;
+      validatedReplyTo = name !== undefined ? { address: addr, name } : { address: addr };
+    }
+  }
+
+  let validatedHeaders: Record<string, string> | undefined;
+  if (headers !== undefined) {
+    validatedHeaders = {};
+    for (const [key, value] of Object.entries(headers)) {
+      const cleanKey = validateHeaderName(key);
+      const cleanValue = validateHeaderValue(value, `header "${cleanKey}"`);
+      Object.assign(validatedHeaders, { [cleanKey]: cleanValue });
+    }
+  }
+
+  let defaultFrom = 'noreply@example.com';
+  let defaultReplyTo: string | undefined;
+  let mailer: Transporter;
+
+  if (transporter) {
+    mailer = transporter;
+    try {
+      defaultFrom = env.SMTP_FROM;
+    } catch {
+      defaultFrom = process.env.SMTP_FROM ?? 'noreply@example.com';
+    }
+  } else {
+    const config = await loadSmtpConfig(dbClient);
+    mailer = await getMailTransporter({ dbClient, config });
+    defaultFrom = formatFromAddress(config.fromName, config.fromEmail);
+    defaultReplyTo = config.replyToEmail
+      ? validateHeaderValue(config.replyToEmail, 'replyTo')
+      : undefined;
+  }
+
+  const resolvedFrom = from ?? defaultFrom;
+  validateHeaderValue(resolvedFrom, 'from');
+
   const mailOptions: {
     from: string;
+    replyTo?: string | { address: string; name?: string };
     to: string | { address: string; name?: string };
     subject: string;
     text: string;
     html?: string;
     headers?: Record<string, string>;
   } = {
-    from: from ?? defaultFrom,
-    to: typeof to === 'string' ? validatedAddress : { address: validatedAddress },
-    subject,
+    from: resolvedFrom,
+    to:
+      typeof to === 'string'
+        ? validatedAddress
+        : to.name !== undefined
+          ? { address: validatedAddress, name: to.name }
+          : { address: validatedAddress },
+    subject: validatedSubject,
     text,
   };
+
+  const finalReplyTo = validatedReplyTo ?? defaultReplyTo;
+  if (finalReplyTo !== undefined) {
+    mailOptions.replyTo = finalReplyTo;
+  }
 
   if (html !== undefined) {
     mailOptions.html = html;
   }
 
-  if (headers !== undefined) {
-    mailOptions.headers = headers;
+  if (validatedHeaders !== undefined) {
+    mailOptions.headers = validatedHeaders;
   }
 
   await mailer.sendMail(mailOptions);

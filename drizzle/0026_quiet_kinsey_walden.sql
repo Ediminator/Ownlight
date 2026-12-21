@@ -1,0 +1,21 @@
+CREATE TABLE "smtp_settings" (
+	"id" uuid PRIMARY KEY NOT NULL,
+	"is_enabled" boolean DEFAULT false NOT NULL,
+	"host" varchar(255) NOT NULL,
+	"port" integer NOT NULL,
+	"security_mode" varchar(16) DEFAULT 'starttls' NOT NULL,
+	"username" varchar(255),
+	"password_encrypted" text,
+	"from_name" varchar(150),
+	"from_email" varchar(255) NOT NULL,
+	"reply_to_email" varchar(255),
+	"last_tested_at" timestamp with time zone,
+	"last_test_status" varchar(16),
+	"last_test_error" varchar(255),
+	"updated_by_actor_id" varchar(100),
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "smtp_settings_port_check" CHECK (port IN (25, 465, 587, 1025, 2525)),
+	CONSTRAINT "smtp_settings_security_mode_check" CHECK (security_mode IN ('starttls', 'tls', 'none')),
+	CONSTRAINT "smtp_settings_last_test_status_check" CHECK (last_test_status IS NULL OR last_test_status IN ('success', 'failure'))
+);

@@ -7,8 +7,8 @@ describe('Email transporter and sending service', () => {
     setTestTransporter(null);
   });
 
-  it('initializes and returns a nodemailer transporter', () => {
-    const transporter = getMailTransporter();
+  it('initializes and returns a nodemailer transporter', async () => {
+    const transporter = await getMailTransporter();
     expect(transporter).toBeDefined();
     expect(typeof transporter.sendMail).toBe('function');
   });
@@ -23,7 +23,7 @@ describe('Email transporter and sending service', () => {
     } as unknown as Transporter;
 
     setTestTransporter(mockTransporter);
-    expect(getMailTransporter()).toBe(mockTransporter);
+    expect(await getMailTransporter()).toBe(mockTransporter);
 
     await sendEmail({
       to: 'client@example.com',

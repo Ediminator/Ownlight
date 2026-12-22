@@ -20,7 +20,11 @@ import {
   markEmailOutboxProcessing,
   deleteEmailOutboxItem,
   updateEmailOutboxRetry,
+  sanitizeOutboxError,
 } from './outbox';
+import { processAutomationEmailOutboxItem } from './automation-outbox';
+
+export { sanitizeOutboxError };
 import { renderAutoReplyEmail } from './templates';
 import { appointments } from '@/server/db/schema/calendar';
 import { clients, clientContacts } from '@/server/db/schema/clients';
@@ -76,26 +80,6 @@ export interface EmailOutboxBatchResult {
 }
 
 /**
- * Sanitizes SMTP / network error strings before storing in last_error or logs.
- * Strips recipient email addresses, URLs, credentials, and message content (ADR-0015 §12).
- */
-export function sanitizeOutboxError(rawError: string, fallbackClass = 'SmtpError'): string {
-  if (!rawError || typeof rawError !== 'string') {
-    return fallbackClass;
-  }
-
-  const redacted = rawError
-    // Redact email addresses
-    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[REDACTED_EMAIL]')
-    // Redact URLs
-    .replace(/https?:\/\/[^\s]+/g, '[REDACTED_URL]')
-    // Redact potential password / auth values
-    .replace(/(?:password|pass|secret|token|key)[:=]\s*[^\s]+/gi, '$1=[REDACTED]');
-
-  return redacted.slice(0, 500);
-}
-
-/**
  * Worker job processor for transactional email outbox (TASK-0030).
  * Processes batches of PENDING outbox items, enforces anti-abuse caps,
  * renders plain-text templates, sends via SMTP, and records audit events.
@@ -131,6 +115,22 @@ export async function processEmailOutboxBatch(
 
     try {
       await markEmailOutboxProcessing(item.id, dbClient);
+
+      // Branch 0: Delegated workflow automation emails (TASK-0100 / AC-1, AC-2)
+      if (item.kind === 'automation_email') {
+        const res = await processAutomationEmailOutboxItem(dbClient, item, {
+          transporter: options.transporter,
+          backoffOptions: options.backoffOptions,
+        });
+        if (res.outcome === 'sent') {
+          sentCount += 1;
+        } else if (res.outcome === 'suppressed') {
+          suppressedCount += 1;
+        } else {
+          failedCount += 1;
+        }
+        continue;
+      }
 
       // Branch A: Appointment transactional emails (TASK-0041 / AC-5, AC-6, AC-8)
       if (item.kind === 'appointment_confirmation' || item.kind === 'appointment_cancellation') {

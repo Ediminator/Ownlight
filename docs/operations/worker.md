@@ -16,10 +16,13 @@ The worker process (`BackgroundWorker`) runs as a single long-lived Node.js proc
 
 ## Registered Jobs
 
-| Job ID                   | Interval                   | Description                                                                                                                        |
-| ------------------------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `retention-sweep`        | 24 hours (`86_400_000` ms) | Daily GDPR/data retention sweep evaluating registered domain retention policies and purging expired records.                       |
-| `google-contacts-outbox` | 15 seconds (`15_000` ms)   | Polling loop for pending Google Contacts outbox actions (`UPSERT`, `DELETE`), syncing opt-in client contacts to Google People API. |
+| Job ID                        | Interval                   | Description                                                                                                                                 |
+| ----------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `retention-sweep`             | 24 hours (`86_400_000` ms) | Daily GDPR/data retention sweep evaluating registered domain retention policies and purging expired records.                                |
+| `google-contacts-outbox`      | 15 seconds (`15_000` ms)   | Polling loop for pending Google Contacts outbox actions (`UPSERT`, `DELETE`), syncing opt-in client contacts to Google People API.          |
+| `email-outbox-processor`      | 15 seconds (`15_000` ms)   | Dispatches queued transactional and delegated workflow automation emails via studio SMTP with RFC 3834 headers and retry backoff.           |
+| `calendar-sync-worker`        | 15 seconds (`15_000` ms)   | Synchronizes outbound shoots/appointments and inbound external busy blocks across Google Calendar and CalDAV integrations.                  |
+| `workflow-automations-worker` | 1 minute (`60_000` ms)     | Reconciles shoot-date triggers (`days_before_shoot` / `days_after_shoot`) and executes due `automation_runs` with `FOR UPDATE SKIP LOCKED`. |
 
 ## Running the Worker
 

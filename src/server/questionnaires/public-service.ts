@@ -24,6 +24,7 @@ import {
 } from './service-auth';
 import { validateQuestionnaireAnswers } from './validation';
 import { enqueueQuestionnaireSubmittedEmails } from './email-templates';
+import { handleDomainTriggerEvent } from '@/server/automations/engine';
 import { QuestionnaireForbiddenError } from './errors';
 import {
   MAX_QUESTIONNAIRE_FILE_BYTES,
@@ -537,7 +538,10 @@ export async function submitQuestionnaireByToken(
       }
 
       const [existingMeta] = await tx
-        .select({ startedAt: questionnaires.startedAt })
+        .select({
+          startedAt: questionnaires.startedAt,
+          templateId: questionnaires.templateId,
+        })
         .from(questionnaires)
         .where(eq(questionnaires.id, q.id))
         .limit(1);
@@ -624,6 +628,15 @@ export async function submitQuestionnaireByToken(
       );
 
       await enqueueQuestionnaireSubmittedEmails(q.id, tx);
+
+      await handleDomainTriggerEvent(tx, {
+        type: 'questionnaire_completed',
+        projectId: q.projectId,
+        questionnaireId: q.id,
+        questionnaireStatus: 'completed',
+        questionnaireTemplateId: existingMeta?.templateId ?? null,
+        occurredAt: now,
+      });
 
       logger.info(
         {

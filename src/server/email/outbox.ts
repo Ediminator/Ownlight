@@ -5,6 +5,26 @@ import { generateUuidV7 } from '@/lib/id';
 import { emailOutbox, type EmailOutboxItem } from '@/server/db/schema/email-outbox';
 
 /**
+ * Sanitizes SMTP / network error strings before storing in last_error or logs.
+ * Strips recipient email addresses, URLs, credentials, and message content (ADR-0015 §12).
+ */
+export function sanitizeOutboxError(rawError: string, fallbackClass = 'SmtpError'): string {
+  if (!rawError || typeof rawError !== 'string') {
+    return fallbackClass;
+  }
+
+  const redacted = rawError
+    // Redact email addresses
+    .replaceAll(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[REDACTED_EMAIL]')
+    // Redact URLs
+    .replaceAll(/https?:\/\/[^\s]+/g, '[REDACTED_URL]')
+    // Redact potential password / auth values
+    .replaceAll(/(?:password|pass|secret|token|key)[:=]\s*[^\s]+/gi, '$1=[REDACTED]');
+
+  return redacted.slice(0, 500);
+}
+
+/**
  * Enqueues a lead auto-reply outbox entry within an active database transaction.
  */
 export async function enqueueLeadAutoReply(

@@ -1,4 +1,4 @@
-import { eq, and, inArray, desc, isNotNull, count } from 'drizzle-orm';
+import { eq, and, inArray, asc, desc, isNotNull, count } from 'drizzle-orm';
 import { generateUuidV7 } from '@/lib/id';
 import { db as defaultDb, type DbClient } from '@/server/db/client';
 import { clients } from '@/server/db/schema/clients';
@@ -11,10 +11,18 @@ import {
   type QuestionnaireStatus,
 } from '@/server/db/schema/questionnaires';
 import { emailOutbox } from '@/server/db/schema/email-outbox';
+import { automationRuns } from '@/server/db/schema/automations';
+import {
+  handleDomainTriggerEvent,
+  scheduleShootDateAutomations,
+  reconcileShootDateAutomations,
+  cancelProjectScheduledRuns,
+} from '@/server/automations/engine';
 import { decryptContractOutboxToken, hashContractToken } from '@/server/contracts/token';
 import { createQuestionnaireErasureStorageDeleter } from '@/server/questionnaires/storage';
 import { getClientById } from '@/server/clients/repo';
 import {
+  shoots,
   type Project,
   type PipelineStage,
   type Shoot,
@@ -181,6 +189,8 @@ export async function createProject(
         tx,
       );
     }
+
+    await scheduleShootDateAutomations(tx, shootId, now);
   }
 
   // 6. Emit project.created timeline event on client timeline
@@ -247,6 +257,7 @@ export async function updateProject(
     };
   }
 
+  let targetStage: PipelineStage | null = null;
   if (input.stageId) {
     const stage = await getPipelineStageById(input.stageId, tx);
     if (!stage) {
@@ -257,6 +268,7 @@ export async function updateProject(
         fields: ['stageId'],
       };
     }
+    targetStage = stage;
   }
 
   const now = new Date();
@@ -323,6 +335,21 @@ export async function updateProject(
     tx,
   );
 
+  if (targetStage && updated.stageId !== existing.stageId) {
+    if (targetStage.category === 'archived') {
+      await cancelProjectScheduledRuns(tx, updated.id, now);
+    } else {
+      await handleDomainTriggerEvent(tx, {
+        type: 'stage_changed',
+        projectId: updated.id,
+        fromStageId: existing.stageId,
+        toStageId: updated.stageId,
+        transitionId: generateUuidV7(),
+        occurredAt: now,
+      });
+    }
+  }
+
   return {
     success: true,
     data: { project: updated },
@@ -358,6 +385,21 @@ export async function deleteProject(
     }
   }
 
+  const projectRunRows = await tx
+    .select({ id: automationRuns.id })
+    .from(automationRuns)
+    .where(eq(automationRuns.projectId, projectId));
+
+  if (projectRunRows.length > 0) {
+    await tx.delete(emailOutbox).where(
+      inArray(
+        emailOutbox.automationRunId,
+        projectRunRows.map((r) => r.id),
+      ),
+    );
+    await cancelProjectScheduledRuns(tx, projectId, new Date());
+  }
+
   const deleted = await repo.deleteProjectRecord(projectId, tx);
   if (!deleted) {
     return {
@@ -390,10 +432,175 @@ export async function deleteProject(
   };
 }
 
+export interface TransitionStageChainContext {
+  chainId: string;
+  chainDepth: number;
+  visitedAutomationIds: string[];
+}
+
+export interface TransitionProjectStageInTxParams {
+  projectId: string;
+  targetStageId: string;
+  actorType: 'owner' | 'system';
+  actorId: string | null;
+  now?: Date;
+  chainContext?: TransitionStageChainContext;
+}
+
+/**
+ * Pure transactional pipeline stage transition helper with zero `next/headers` dependencies,
+ * shared by `transitionProjectStage()` and the background `workflow-automations-worker`.
+ */
+export async function transitionProjectStageInTx(
+  tx: DbClient,
+  params: TransitionProjectStageInTxParams,
+): Promise<
+  ServiceResult<{
+    projectId: string;
+    stageId: string;
+    stageKey: string;
+    advisoryIncompleteTasks: {
+      count: number;
+      tasks: { id: string; title: string }[];
+    };
+  }>
+> {
+  // 1. Fetch project
+  const project = await repo.findProjectById(params.projectId, tx);
+  if (!project) {
+    return {
+      success: false,
+      code: 'NOT_FOUND',
+      error: 'Project not found',
+      fields: ['projectId'],
+    };
+  }
+
+  // 2. Fetch target stage
+  const toStage = await getPipelineStageById(params.targetStageId, tx);
+  if (!toStage) {
+    return {
+      success: false,
+      code: 'NOT_FOUND',
+      error: 'Target stage not found',
+      fields: ['targetStageId'],
+    };
+  }
+
+  if (params.actorType === 'system' && project.stageId === toStage.id) {
+    return {
+      success: true,
+      data: {
+        projectId: project.id,
+        stageId: toStage.id,
+        stageKey: toStage.key,
+        advisoryIncompleteTasks: {
+          count: 0,
+          tasks: [],
+        },
+      },
+    };
+  }
+
+  // 3. Fetch current stage
+  const fromStage = await getPipelineStageById(project.stageId, tx);
+
+  // 4. Inspect incomplete tasks for current stage
+  const incompleteTasks = await repo.findIncompleteTasksByStage(project.id, project.stageId, tx);
+
+  const now = params.now ?? new Date();
+
+  // 5. Update project stage and activity timestamp
+  await repo.updateProjectRecord(
+    project.id,
+    {
+      stageId: toStage.id,
+      lastActivityAt: now,
+      updatedAt: now,
+    },
+    tx,
+  );
+
+  // 6. Update parent client activity timestamp
+  await tx
+    .update(clients)
+    .set({
+      lastActivityAt: now,
+      updatedAt: now,
+    })
+    .where(eq(clients.id, project.clientId));
+
+  // 7. Emit timeline event: project.stage_changed
+  await recordTimelineEvent(tx, {
+    clientId: project.clientId,
+    type: 'project.stage_changed',
+    occurredAt: now,
+    actorType: params.actorType,
+    actorId: params.actorId,
+    subjectType: 'project',
+    subjectId: project.id,
+    data: {
+      project_id: project.id,
+      from_stage: fromStage?.key ?? 'unknown',
+      to_stage: toStage.key,
+    },
+  });
+
+  // 8. Emit audit log event: project.stage_changed
+  await audit(
+    {
+      action: 'project.stage_changed',
+      actorType: params.actorType,
+      actorId: params.actorId,
+      targetType: 'project',
+      targetId: project.id,
+      outcome: 'success',
+      metadata: {
+        project_id: project.id,
+        from_stage_id: fromStage?.id ?? project.stageId,
+        to_stage_id: toStage.id,
+        from_stage: fromStage?.key ?? 'unknown',
+        to_stage: toStage.key,
+      },
+    },
+    tx,
+  );
+
+  if (project.stageId !== toStage.id) {
+    if (toStage.category === 'archived') {
+      await cancelProjectScheduledRuns(tx, project.id, now);
+    } else {
+      await handleDomainTriggerEvent(tx, {
+        type: 'stage_changed',
+        projectId: project.id,
+        fromStageId: project.stageId,
+        toStageId: toStage.id,
+        transitionId: generateUuidV7(),
+        occurredAt: now,
+        ...(params.chainContext ?? {}),
+      });
+    }
+  }
+
+  return {
+    success: true,
+    data: {
+      projectId: project.id,
+      stageId: toStage.id,
+      stageKey: toStage.key,
+      advisoryIncompleteTasks: {
+        count: incompleteTasks.length,
+        tasks: incompleteTasks.map((t) => ({ id: t.id, title: t.title })),
+      },
+    },
+  };
+}
+
 export async function transitionProjectStage(
   input: TransitionStageInput,
   actorId: string,
   dbClient: DbClient = defaultDb,
+  chainContext?: TransitionStageChainContext,
 ): Promise<
   ServiceResult<{
     projectId: string;
@@ -406,104 +613,13 @@ export async function transitionProjectStage(
   }>
 > {
   return await dbClient.transaction(async (tx) => {
-    // 1. Fetch project
-    const project = await repo.findProjectById(input.projectId, tx);
-    if (!project) {
-      return {
-        success: false,
-        code: 'NOT_FOUND',
-        error: 'Project not found',
-        fields: ['projectId'],
-      };
-    }
-
-    // 2. Fetch target stage
-    const toStage = await getPipelineStageById(input.targetStageId, tx);
-    if (!toStage) {
-      return {
-        success: false,
-        code: 'NOT_FOUND',
-        error: 'Target stage not found',
-        fields: ['targetStageId'],
-      };
-    }
-
-    // 3. Fetch current stage
-    const fromStage = await getPipelineStageById(project.stageId, tx);
-
-    // 4. Inspect incomplete tasks for current stage
-    const incompleteTasks = await repo.findIncompleteTasksByStage(project.id, project.stageId, tx);
-
-    const now = new Date();
-
-    // 5. Update project stage and activity timestamp
-    await repo.updateProjectRecord(
-      project.id,
-      {
-        stageId: toStage.id,
-        lastActivityAt: now,
-        updatedAt: now,
-      },
-      tx,
-    );
-
-    // 6. Update parent client activity timestamp
-    await tx
-      .update(clients)
-      .set({
-        lastActivityAt: now,
-        updatedAt: now,
-      })
-      .where(eq(clients.id, project.clientId));
-
-    // 7. Emit timeline event: project.stage_changed
-    await recordTimelineEvent(tx, {
-      clientId: project.clientId,
-      type: 'project.stage_changed',
-      occurredAt: now,
+    return transitionProjectStageInTx(tx, {
+      projectId: input.projectId,
+      targetStageId: input.targetStageId,
       actorType: 'owner',
       actorId,
-      subjectType: 'project',
-      subjectId: project.id,
-      data: {
-        project_id: project.id,
-        from_stage: fromStage?.key ?? 'unknown',
-        to_stage: toStage.key,
-      },
+      chainContext,
     });
-
-    // 8. Emit audit log event: project.stage_changed
-    await audit(
-      {
-        action: 'project.stage_changed',
-        actorType: 'owner',
-        actorId,
-        targetType: 'project',
-        targetId: project.id,
-        outcome: 'success',
-        metadata: {
-          project_id: project.id,
-          from_stage_id: fromStage?.id ?? project.stageId,
-          to_stage_id: toStage.id,
-          from_stage: fromStage?.key ?? 'unknown',
-          to_stage: toStage.key,
-        },
-      },
-      tx,
-    );
-
-    return {
-      success: true,
-      data: {
-        projectId: project.id,
-        stageId: toStage.id,
-        stageKey: toStage.key,
-        advisoryIncompleteTasks: {
-          count: incompleteTasks.length,
-          tasks: incompleteTasks.map((t) => ({ id: t.id, title: t.title })),
-        },
-      },
-    };
   });
 }
 
@@ -558,6 +674,7 @@ export async function createShoot(
   // Recalculate denormalized primary shoot starts_at
   await repo.recalculatePrimaryShoot(project.id, tx);
   await repo.updateProjectRecord(project.id, { lastActivityAt: now }, tx);
+  await scheduleShootDateAutomations(tx, shoot.id, now);
 
   // Emit shoot.scheduled timeline event
   await recordTimelineEvent(tx, {
@@ -655,6 +772,7 @@ export async function updateShoot(
 
   if (input.startsAt !== undefined || input.timezone !== undefined) {
     await repo.recalculatePrimaryShoot(existing.projectId, tx);
+    await reconcileShootDateAutomations(tx, updated.id, now);
   }
 
   await repo.updateProjectRecord(existing.projectId, { lastActivityAt: now }, tx);
@@ -698,6 +816,29 @@ export async function deleteShoot(
     };
   }
 
+  const shootRunRows = await tx
+    .select({ id: automationRuns.id })
+    .from(automationRuns)
+    .where(eq(automationRuns.shootId, input.shootId));
+
+  if (shootRunRows.length > 0) {
+    await tx.delete(emailOutbox).where(
+      inArray(
+        emailOutbox.automationRunId,
+        shootRunRows.map((r) => r.id),
+      ),
+    );
+    await tx
+      .update(automationRuns)
+      .set({ status: 'cancelled', updatedAt: new Date() })
+      .where(
+        and(
+          eq(automationRuns.shootId, input.shootId),
+          inArray(automationRuns.status, ['scheduled', 'held']),
+        ),
+      );
+  }
+
   const deleted = await repo.deleteShootRecord(input.shootId, tx);
   if (!deleted) {
     return {
@@ -707,8 +848,20 @@ export async function deleteShoot(
     };
   }
 
+  const now = new Date();
   await repo.recalculatePrimaryShoot(existing.projectId, tx);
-  await repo.updateProjectRecord(existing.projectId, { lastActivityAt: new Date() }, tx);
+  await repo.updateProjectRecord(existing.projectId, { lastActivityAt: now }, tx);
+  await reconcileShootDateAutomations(tx, input.shootId, now);
+
+  const [newPrimaryShoot] = await tx
+    .select({ id: shoots.id })
+    .from(shoots)
+    .where(eq(shoots.projectId, existing.projectId))
+    .orderBy(asc(shoots.startsAt), asc(shoots.id))
+    .limit(1);
+  if (newPrimaryShoot) {
+    await scheduleShootDateAutomations(tx, newPrimaryShoot.id, now);
+  }
 
   // Emit shoot.deleted audit event
   await audit(

@@ -29,6 +29,7 @@ import {
 } from './token';
 import { enqueueContractEmail, enqueueContractSignedEmails } from './email-templates';
 import { syncProjectOnContractSigned } from './project-sync';
+import { handleDomainTriggerEvent } from '@/server/automations/engine';
 import {
   getContractById,
   createContractDraft,
@@ -959,6 +960,15 @@ export async function countersignContract(
     const encryptedToken = await resolveExistingEncryptedToken(updated.id, updated.tokenHash, tx);
     await enqueueContractSignedEmails(updated.id, tx, { encryptedToken });
 
+    await handleDomainTriggerEvent(tx, {
+      type: 'document_signed',
+      projectId: updated.projectId,
+      contractId: updated.id,
+      contractStatus: updated.status,
+      contractTemplateId: updated.templateId,
+      occurredAt: now,
+    });
+
     return {
       contractId: updated.id,
       status: updated.status,
@@ -1267,6 +1277,15 @@ export async function signContractByToken(
 
         const encryptedToken = await encryptContractOutboxToken(data.token);
         await enqueueContractSignedEmails(updated.id, tx, { encryptedToken });
+
+        await handleDomainTriggerEvent(tx, {
+          type: 'document_signed',
+          projectId: updated.projectId,
+          contractId: updated.id,
+          contractStatus: updated.status,
+          contractTemplateId: updated.templateId,
+          occurredAt: now,
+        });
 
         return {
           success: true,

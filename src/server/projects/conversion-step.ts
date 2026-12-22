@@ -16,6 +16,7 @@ import { registerLeadConversionStep } from '@/server/leads/conversion-steps';
 import { recordTimelineEvent } from '@/server/timeline/service';
 import { audit } from '@/server/audit';
 import { logger } from '@/server/log';
+import { scheduleShootDateAutomations } from '@/server/automations/engine';
 
 export const PROJECT_LEAD_CONVERSION_STEP_ID = 'create-project-on-lead-conversion';
 
@@ -150,6 +151,8 @@ export async function createProjectOnLeadConversion(
         updatedAt: now,
       });
     }
+
+    await scheduleShootDateAutomations(tx, shootId, now);
   }
 
   // 7. Resolve client primary contact and add as primary participant

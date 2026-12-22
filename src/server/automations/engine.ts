@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
-import { eq, and, asc, desc, inArray, ne } from 'drizzle-orm';
+import { eq, and, asc, desc, inArray, ne, gte } from 'drizzle-orm';
 import type { DbClient } from '@/server/db/client';
 import {
   workflowAutomations,
@@ -67,7 +67,7 @@ import {
   type AutomationRecipientMode,
 } from './schema';
 
-const MARKETING_OPTOUT_FOOTER = {
+export const MARKETING_OPTOUT_FOOTER = {
   en: 'To opt out of future studio updates, simply reply to this email.',
   de: 'Wenn Sie keine weiteren Studio-Informationen erhalten möchten, antworten Sie einfach auf diese E-Mail.',
 } as const;
@@ -215,7 +215,7 @@ function buildDedupeKey(raw: string): string {
   return `${raw.slice(0, 167)}:${digest}`;
 }
 
-function isRedactedEmail(email: string | null | undefined): boolean {
+export function isRedactedEmail(email: string | null | undefined): boolean {
   if (!email) return true;
   const trimmed = email.trim().toLowerCase();
   return trimmed.length === 0 || trimmed.endsWith('@redacted.local');
@@ -238,7 +238,7 @@ function formatUtcTimestampInTimezone(date: Date, timeZone: string): string {
   return `${localDate} ${hour}:${minute} (${timeZone})`;
 }
 
-async function resolveLatestMarketingConsent(
+export async function resolveLatestMarketingConsent(
   contactId: string,
   client: DbClient,
 ): Promise<'granted' | 'withdrawn' | 'missing'> {
@@ -351,7 +351,7 @@ async function resolveRecipientsForProject(
   }));
 }
 
-async function buildProjectMergeData(
+export async function buildProjectMergeData(
   client: DbClient,
   projectId: string,
   locale: 'en' | 'de',
@@ -981,6 +981,74 @@ export async function reconcileShootDateAutomations(
   };
 }
 
+export interface ReconcileAllDateAutomationsResult {
+  shootCount: number;
+  scheduledCount: number;
+  skippedPastDueCount: number;
+  cancelledCount: number;
+}
+
+/**
+ * Reconciles `days_before_shoot` / `days_after_shoot` runs across all non-archived shoots
+ * whenever at least one date-based automation rule is enabled (safety net in worker tick).
+ */
+export async function reconcileAllEnabledDateAutomations(
+  db: DbClient,
+  now: Date = new Date(),
+  options: { signal?: AbortSignal } = {},
+): Promise<ReconcileAllDateAutomationsResult> {
+  if (options.signal?.aborted) {
+    return { shootCount: 0, scheduledCount: 0, skippedPastDueCount: 0, cancelledCount: 0 };
+  }
+
+  const enabledDateRules = await db
+    .select({ id: workflowAutomations.id })
+    .from(workflowAutomations)
+    .where(
+      and(
+        inArray(workflowAutomations.triggerType, ['days_before_shoot', 'days_after_shoot']),
+        eq(workflowAutomations.isEnabled, true),
+      ),
+    )
+    .limit(1);
+
+  if (enabledDateRules.length === 0) {
+    return { shootCount: 0, scheduledCount: 0, skippedPastDueCount: 0, cancelledCount: 0 };
+  }
+
+  const lookbackCutoff = new Date(now.getTime() - 367 * 24 * 60 * 60 * 1000);
+  const candidateShoots = await db
+    .select({ id: shoots.id })
+    .from(shoots)
+    .innerJoin(projects, eq(shoots.projectId, projects.id))
+    .innerJoin(pipelineStages, eq(projects.stageId, pipelineStages.id))
+    .where(and(ne(pipelineStages.category, 'archived'), gte(shoots.startsAt, lookbackCutoff)))
+    .orderBy(asc(shoots.startsAt), asc(shoots.id));
+
+  let shootCount = 0;
+  let scheduledCount = 0;
+  let skippedPastDueCount = 0;
+  let cancelledCount = 0;
+
+  for (const shoot of candidateShoots) {
+    if (options.signal?.aborted) {
+      break;
+    }
+    shootCount += 1;
+    const res = await db.transaction((tx) => reconcileShootDateAutomations(tx, shoot.id, now));
+    scheduledCount += res.scheduledCount;
+    skippedPastDueCount += res.skippedPastDueCount;
+    cancelledCount += res.cancelledCount;
+  }
+
+  return {
+    shootCount,
+    scheduledCount,
+    skippedPastDueCount,
+    cancelledCount,
+  };
+}
+
 /**
  * Cancels all `'scheduled'` and `'held'` runs for a project (e.g. when archived or deleted).
  */
@@ -1536,6 +1604,21 @@ export async function executeClaimedAutomationRun(
         updatedAt: now,
       })
       .where(eq(automationRuns.id, run.id));
+
+    await recordTimelineEvent(tx, {
+      clientId: run.clientId,
+      type: 'automation.executed',
+      occurredAt: now,
+      actorType: 'system',
+      actorId: null,
+      subjectType: 'automation_run',
+      subjectId: run.id,
+      data: {
+        automation_id: run.automationId,
+        automation_run_id: run.id,
+        trigger_type: run.triggerType,
+      },
+    });
 
     await audit(
       {

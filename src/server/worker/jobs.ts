@@ -4,6 +4,7 @@ import { executeRetentionSweep } from '@/server/retention/runner';
 import { processOutboxBatch } from '@/server/integrations/google/sync-worker';
 import { processEmailOutboxBatch } from '@/server/email/outbox-processor';
 import { runCalendarSyncWorker } from './calendar-sync-worker';
+import { runAutomationWorkerTick } from './automation-worker';
 
 export interface JobContext {
   db: DbClient;
@@ -63,6 +64,9 @@ export class JobRegistry {
  * Registers default built-in worker jobs:
  * 1. retention-sweep: daily GDPR data retention sweep (24 hours).
  * 2. google-contacts-outbox: periodic Google Contacts sync processor (15 seconds).
+ * 3. email-outbox-processor: transactional & automation email outbox dispatcher (15 seconds).
+ * 4. calendar-sync-worker: Google/CalDAV calendar sync worker (15 seconds).
+ * 5. workflow-automations-worker: workflow automation scheduler & executor (60 seconds).
  */
 export function registerDefaultJobs(registry: JobRegistry): void {
   if (!registry.has('retention-sweep')) {
@@ -120,6 +124,20 @@ export function registerDefaultJobs(registry: JobRegistry): void {
       run: async (ctx: JobContext) => {
         return runCalendarSyncWorker({
           dbClient: ctx.db,
+        });
+      },
+    });
+  }
+
+  if (!registry.has('workflow-automations-worker')) {
+    registry.register({
+      id: 'workflow-automations-worker',
+      intervalMs: 60_000,
+      run: async (ctx: JobContext) => {
+        return runAutomationWorkerTick({
+          dbClient: ctx.db,
+          signal: ctx.signal,
+          logger: ctx.logger,
         });
       },
     });

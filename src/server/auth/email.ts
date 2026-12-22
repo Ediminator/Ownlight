@@ -325,6 +325,10 @@ function formatFromAddress(fromName: string | undefined, fromEmail: string): str
   return cleanName ? `${cleanName} <${cleanEmail}>` : cleanEmail;
 }
 
+export interface SendEmailResult {
+  messageId?: string;
+}
+
 export async function sendEmail({
   from,
   replyTo,
@@ -335,7 +339,7 @@ export async function sendEmail({
   headers,
   transporter,
   dbClient,
-}: SendEmailOptions): Promise<void> {
+}: SendEmailOptions): Promise<SendEmailResult> {
   const validatedAddress = validateRecipientAddress(to);
   if (typeof to === 'object' && to.name !== undefined) {
     validateHeaderValue(to.name, 'to.name');
@@ -425,5 +429,14 @@ export async function sendEmail({
     mailOptions.headers = validatedHeaders;
   }
 
-  await mailer.sendMail(mailOptions);
+  const info: unknown = await mailer.sendMail(mailOptions);
+  const messageId =
+    info &&
+    typeof info === 'object' &&
+    'messageId' in info &&
+    typeof (info as { messageId?: unknown }).messageId === 'string'
+      ? (info as { messageId: string }).messageId.slice(0, 255)
+      : undefined;
+
+  return { messageId };
 }

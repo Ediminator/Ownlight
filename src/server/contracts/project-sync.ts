@@ -5,6 +5,8 @@ import { projects, pipelineStages, projectTasks } from '@/server/db/schema/proje
 import { clients } from '@/server/db/schema/clients';
 import { audit } from '@/server/audit';
 import { recordTimelineEvent } from '@/server/timeline/service';
+import { generateUuidV7 } from '@/lib/id';
+import { handleDomainTriggerEvent } from '@/server/automations/engine';
 
 export interface SyncProjectOnContractSignedOptions {
   actorType?: 'owner' | 'token' | 'client' | 'system';
@@ -131,6 +133,15 @@ export async function syncProjectOnContractSigned(
 
       advanced = true;
       toStageKey = bookedStage.key;
+
+      await handleDomainTriggerEvent(tx, {
+        type: 'stage_changed',
+        projectId: project.id,
+        fromStageId: project.stageId,
+        toStageId: bookedStage.id,
+        transitionId: generateUuidV7(),
+        occurredAt: now,
+      });
     }
   }
 

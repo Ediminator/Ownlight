@@ -6,6 +6,7 @@ const mockExecuteRetentionSweep = vi.fn();
 const mockProcessOutboxBatch = vi.fn();
 const mockProcessEmailOutboxBatch = vi.fn();
 const mockRunCalendarSyncWorker = vi.fn();
+const mockRunAutomationWorkerTick = vi.fn();
 
 vi.mock('@/server/retention/runner', () => ({
   executeRetentionSweep: (...args: unknown[]): unknown =>
@@ -24,6 +25,11 @@ vi.mock('@/server/email/outbox-processor', () => ({
 vi.mock('@/server/worker/calendar-sync-worker', () => ({
   runCalendarSyncWorker: (...args: unknown[]): unknown =>
     mockRunCalendarSyncWorker(...args) as unknown,
+}));
+
+vi.mock('@/server/worker/automation-worker', () => ({
+  runAutomationWorkerTick: (...args: unknown[]): unknown =>
+    mockRunAutomationWorkerTick(...args) as unknown,
 }));
 
 import { JobRegistry, registerDefaultJobs, type JobContext } from '@/server/worker/jobs';
@@ -135,15 +141,16 @@ describe('Worker Jobs & Registry Branch Coverage Tests', () => {
       const registry = new JobRegistry();
       registerDefaultJobs(registry);
 
-      expect(registry.size).toBe(4);
+      expect(registry.size).toBe(5);
       expect(registry.has('retention-sweep')).toBe(true);
       expect(registry.has('google-contacts-outbox')).toBe(true);
       expect(registry.has('email-outbox-processor')).toBe(true);
       expect(registry.has('calendar-sync-worker')).toBe(true);
+      expect(registry.has('workflow-automations-worker')).toBe(true);
 
       // Calling registerDefaultJobs again triggers the negative (!has) branches
       registerDefaultJobs(registry);
-      expect(registry.size).toBe(4);
+      expect(registry.size).toBe(5);
     });
 
     it('executes run() handlers for all default registered jobs', async () => {
@@ -222,6 +229,35 @@ describe('Worker Jobs & Registry Branch Coverage Tests', () => {
       });
       expect(mockRunCalendarSyncWorker).toHaveBeenCalledWith({
         dbClient: mockDb,
+      });
+
+      // 5. workflow-automations-worker (TASK-0100 / AC-5)
+      mockRunAutomationWorkerTick.mockResolvedValueOnce({
+        reconciledShoots: 2,
+        reconciledScheduledCount: 1,
+        claimedCount: 3,
+        succeededCount: 3,
+        skippedCount: 0,
+        failedCount: 0,
+        retriedCount: 0,
+      });
+      const automationJob = registry.get('workflow-automations-worker');
+      expect(automationJob).toBeDefined();
+      if (!automationJob) throw new Error('Missing workflow-automations-worker job');
+      const automationResult = await automationJob.run(ctx);
+      expect(automationResult).toEqual({
+        reconciledShoots: 2,
+        reconciledScheduledCount: 1,
+        claimedCount: 3,
+        succeededCount: 3,
+        skippedCount: 0,
+        failedCount: 0,
+        retriedCount: 0,
+      });
+      expect(mockRunAutomationWorkerTick).toHaveBeenCalledWith({
+        dbClient: mockDb,
+        signal: mockSignal,
+        logger: mockLogger,
       });
     });
   });

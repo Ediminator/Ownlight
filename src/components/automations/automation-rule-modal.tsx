@@ -23,6 +23,7 @@ import {
   createAutomationDialogHandlers,
   createAutomationRuleModalController,
   initialAutomationRuleFormData,
+  scrollErrorBannerIntoView,
   type AutomationEmailTemplateOption,
   type AutomationFormErrors,
   type AutomationRuleFormData,
@@ -83,6 +84,8 @@ function AutomationRuleForm({
     initialActionErrors ?? {},
   );
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [errorTriggerCount, setErrorTriggerCount] = React.useState(0);
+  const errorAlertRef = React.useRef<HTMLDivElement | null>(null);
 
   const controller = createAutomationRuleModalController({
     rule,
@@ -91,6 +94,7 @@ function AutomationRuleForm({
     setErrors,
     setActionErrors,
     setIsSubmitting,
+    setErrorTriggerCount,
     stages,
     emailTemplates,
     onClose,
@@ -104,6 +108,12 @@ function AutomationRuleForm({
   const fieldErrorCount =
     Object.entries(errors).filter(([k, v]) => k !== 'form' && Boolean(v)).length +
     actionErrorsMap.size;
+
+  React.useEffect(() => {
+    if (errorTriggerCount > 0 && (errors.form || fieldErrorCount > 0)) {
+      scrollErrorBannerIntoView(errorAlertRef.current);
+    }
+  }, [errors.form, fieldErrorCount, errorTriggerCount]);
 
   return (
     <>
@@ -119,6 +129,7 @@ function AutomationRuleForm({
       <form onSubmit={controller.handleSubmit} noValidate className="space-y-5 mt-2 min-w-0">
         {errors.form && (
           <div
+            ref={errorAlertRef}
             role="alert"
             data-testid="automation-modal-error-banner"
             className="flex items-start gap-2 rounded-md border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 p-3 text-sm text-red-700 dark:text-red-300"
@@ -130,6 +141,7 @@ function AutomationRuleForm({
 
         {!errors.form && fieldErrorCount > 0 && (
           <div
+            ref={errorAlertRef}
             role="alert"
             data-testid="automation-modal-validation-summary"
             className="flex items-start gap-2 rounded-md border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 p-3 text-sm text-red-700 dark:text-red-300"

@@ -168,6 +168,23 @@ export function createAutomationDialogHandlers(onClose: () => void, triggerTestI
 }
 
 /**
+ * Ensures an error alert element inside a scrollable modal dialog is scrolled
+ * cleanly into view (resetting the dialog scroll container to top when scrolled).
+ */
+export function scrollErrorBannerIntoView(el: HTMLElement | null): void {
+  if (!el) {
+    return;
+  }
+  const dialogEl = el.closest<HTMLElement>('[role="dialog"]');
+  if (dialogEl && dialogEl.scrollTop > 0) {
+    dialogEl.scrollTop = 0;
+  }
+  if (typeof el.scrollIntoView === 'function') {
+    el.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+  }
+}
+
+/**
  * Returns default `triggerConfig` for any of the 5 supported trigger types.
  */
 export function createDefaultTriggerConfig(
@@ -1057,6 +1074,7 @@ export interface AutomationRuleModalControllerDeps {
   setErrors: React.Dispatch<React.SetStateAction<AutomationFormErrors>>;
   setActionErrors: React.Dispatch<React.SetStateAction<Record<number, string>>>;
   setIsSubmitting: React.Dispatch<React.SetStateAction<boolean>>;
+  setErrorTriggerCount?: React.Dispatch<React.SetStateAction<number>>;
   stages: readonly AutomationStageOption[];
   emailTemplates: readonly AutomationEmailTemplateOption[];
   onClose: () => void;
@@ -1319,6 +1337,7 @@ export function createAutomationRuleModalController(deps: AutomationRuleModalCon
     if (Object.keys(formErrors).length > 0 || Object.keys(actionErrors).length > 0) {
       deps.setErrors(formErrors);
       deps.setActionErrors(actionErrors);
+      deps.setErrorTriggerCount?.((prev) => prev + 1);
       return;
     }
 
@@ -1331,6 +1350,7 @@ export function createAutomationRuleModalController(deps: AutomationRuleModalCon
         deps.setErrors({
           form: res.error ?? deps.t('errors.INTERNAL_ERROR'),
         });
+        deps.setErrorTriggerCount?.((prev) => prev + 1);
       }
     } finally {
       deps.setIsSubmitting(false);

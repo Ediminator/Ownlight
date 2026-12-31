@@ -23,6 +23,7 @@ import {
   buildUpdateAutomationPayload,
   restoreAutomationFocusByTestId,
   createAutomationDialogHandlers,
+  scrollErrorBannerIntoView,
   createAutomationsListController,
   createAutomationRuleModalController,
   type AutomationStageOption,
@@ -673,6 +674,10 @@ describe('TASK-0103: automations-helpers unit tests', () => {
       error: 'Cycle detected (Booked → Booked)',
     });
 
+    let errorTriggerCount = 0;
+    const setErrorTriggerCount = vi.fn((updater: React.SetStateAction<number>) => {
+      errorTriggerCount = typeof updater === 'function' ? updater(errorTriggerCount) : updater;
+    });
     const modalController = createAutomationRuleModalController({
       rule: stageRule,
       formData: formState,
@@ -680,6 +685,7 @@ describe('TASK-0103: automations-helpers unit tests', () => {
       setErrors,
       setActionErrors,
       setIsSubmitting,
+      setErrorTriggerCount,
       stages: sampleStages,
       emailTemplates: sampleEmailTemplates,
       onClose: vi.fn(),
@@ -693,11 +699,24 @@ describe('TASK-0103: automations-helpers unit tests', () => {
     expect(formState.triggerType).toBe('days_before_shoot');
     expect(formState.offsetDays).toBe('3');
 
-    // Submit with valid inputs -> CYCLE_DETECTED returned -> errors.form set, formState untouched
+    // Submit with valid inputs -> CYCLE_DETECTED returned -> errors.form set, errorTriggerCount incremented, formState untouched
     await modalController.submitForm();
     expect(onSave).toHaveBeenCalled();
     expect(setErrors).toHaveBeenCalledWith({ form: 'Cycle detected (Booked → Booked)' });
+    expect(errorTriggerCount).toBe(1);
     expect(formState.name).toBe('Booking confirmation');
+
+    // I1-U02: scrollErrorBannerIntoView resets modal scrollTop and calls scrollIntoView
+    scrollErrorBannerIntoView(null);
+    const dialogContainer = { scrollTop: 240 };
+    const scrollIntoView = vi.fn();
+    const fakeAlert = {
+      closest: vi.fn(() => dialogContainer),
+      scrollIntoView,
+    } as unknown as HTMLElement;
+    scrollErrorBannerIntoView(fakeAlert);
+    expect(dialogContainer.scrollTop).toBe(0);
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto', block: 'nearest' });
 
     const focusFn = vi.fn();
     vi.stubGlobal('document', {

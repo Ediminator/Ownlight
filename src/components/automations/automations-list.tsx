@@ -461,24 +461,26 @@ export function AutomationsList({
                 <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border text-xs">
                   <span
                     data-testid={`automation-trigger-badge-${rule.id}`}
-                    className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1 font-medium text-foreground break-words max-w-full"
+                    className="inline-flex items-start gap-1.5 rounded-md border border-border bg-muted/40 px-2 py-1 font-medium text-foreground break-words max-w-full"
                   >
-                    <Zap className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
-                    <span>{t(`triggers.${rule.triggerType}`)}:</span>
-                    <span
-                      data-testid={`automation-trigger-summary-${rule.id}`}
-                      className="font-normal text-muted-foreground"
-                    >
-                      {triggerSummary}
+                    <Zap className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" aria-hidden="true" />
+                    <span className="min-w-0 break-words">
+                      <span>{t(`triggers.${rule.triggerType}`)}: </span>
+                      <span
+                        data-testid={`automation-trigger-summary-${rule.id}`}
+                        className="font-normal text-muted-foreground"
+                      >
+                        {triggerSummary}
+                      </span>
                     </span>
                   </span>
 
                   <span
                     data-testid={`automation-actions-summary-${rule.id}`}
-                    className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1 text-foreground break-words max-w-full"
+                    className="inline-block rounded-md border border-border bg-muted/40 px-2 py-1 text-foreground break-words max-w-full"
                   >
                     <span className="font-medium">
-                      {t('list.actionsCount', { count: rule.actionsJson.length })}:
+                      {t('list.actionsCount', { count: rule.actionsJson.length })}:{' '}
                     </span>
                     <span className="text-muted-foreground">
                       {firstActionLabel}
@@ -514,7 +516,7 @@ export function AutomationsList({
           className="w-[calc(100vw-2rem)] max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6"
           onCloseAutoFocus={controller.handleToggleDialogCloseAutoFocus}
         >
-          <DialogHeader>
+          <DialogHeader className="pr-10 text-left">
             <DialogTitle className="text-lg font-bold">
               {toggleTarget?.isEnabled
                 ? t('list.toggleDialog.pauseTitle')
@@ -566,7 +568,7 @@ export function AutomationsList({
           className="w-[calc(100vw-2rem)] max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6"
           onCloseAutoFocus={controller.handleCancelPendingDialogCloseAutoFocus}
         >
-          <DialogHeader>
+          <DialogHeader className="pr-10 text-left">
             <DialogTitle className="text-lg font-bold">
               {t('list.cancelPendingDialog.title')}
             </DialogTitle>
@@ -615,7 +617,7 @@ export function AutomationsList({
           className="w-[calc(100vw-2rem)] max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6"
           onCloseAutoFocus={controller.handleDeleteDialogCloseAutoFocus}
         >
-          <DialogHeader>
+          <DialogHeader className="pr-10 text-left">
             <DialogTitle className="text-lg font-bold">{t('list.deleteDialog.title')}</DialogTitle>
             <DialogDescription className="text-sm text-muted-foreground mt-2">
               {t('list.deleteDialog.description', {

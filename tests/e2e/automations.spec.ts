@@ -258,11 +258,31 @@ test.describe('TASK-0103: Workflow Automations Workspace & Rule Modal E2E', () =
       .selectOption(E2E_STAGE_BOOKED_ID);
     await page.locator('[data-testid="automation-enabled-checkbox"]').check();
 
-    await page.locator('[data-testid="save-automation-modal-btn"]').click();
+    // I1-U02: Scroll down to the Save button so the top of the modal is above the fold before submitting
+    const saveBtn = page.locator('[data-testid="save-automation-modal-btn"]');
+    await saveBtn.scrollIntoViewIfNeeded();
+    await modal.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+
+    await saveBtn.click();
     const errorBanner = page.locator('[data-testid="automation-modal-error-banner"]');
     await expect(errorBanner).toBeVisible();
     await expect(errorBanner).toHaveAttribute('role', 'alert');
     await expect(errorBanner).toContainText('Cycle detected');
+
+    // I1-U02: Verify errorBanner was scrolled into the visible modal viewport without manual scroll
+    const [modalBox, bannerBox] = await Promise.all([
+      modal.boundingBox(),
+      errorBanner.boundingBox(),
+    ]);
+    expect(modalBox).not.toBeNull();
+    expect(bannerBox).not.toBeNull();
+    if (modalBox && bannerBox) {
+      expect(bannerBox.y).toBeGreaterThanOrEqual(modalBox.y);
+      expect(bannerBox.y + bannerBox.height).toBeLessThanOrEqual(modalBox.y + modalBox.height);
+    }
+
     // User inputs preserved
     await expect(page.locator('[data-testid="automation-name-input"]')).toHaveValue(
       'Self Loop Rule',
@@ -499,6 +519,38 @@ test.describe('TASK-0103: Workflow Automations Workspace & Rule Modal E2E', () =
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
         .analyze();
       expect(mobileAxeDark.violations).toEqual([]);
+
+      // I1-U01: Verify confirmation dialog title clears close (X) button at 375px in EN & DE
+      await page.emulateMedia({ colorScheme: 'light' });
+      await page.locator(`[data-testid="toggle-automation-${firstStarter.id}"]`).click();
+      const toggleDialog = page.locator('[data-testid="automation-toggle-dialog"]');
+      await waitForDialogReady(toggleDialog);
+      const [toggleTitleBox, toggleCloseBox] = await Promise.all([
+        toggleDialog.locator('h2').boundingBox(),
+        toggleDialog.locator('button:has(svg.lucide-x)').boundingBox(),
+      ]);
+      expect(toggleTitleBox).not.toBeNull();
+      expect(toggleCloseBox).not.toBeNull();
+      if (toggleTitleBox && toggleCloseBox) {
+        expect(toggleTitleBox.x + toggleTitleBox.width).toBeLessThanOrEqual(toggleCloseBox.x);
+      }
+      await page.locator('[data-testid="cancel-toggle-automation-btn"]').click();
+      await expect(toggleDialog).not.toBeVisible();
+
+      await page.locator(`[data-testid="delete-automation-${firstStarter.id}"]`).click();
+      const deleteDialog = page.locator('[data-testid="automation-delete-dialog"]');
+      await waitForDialogReady(deleteDialog);
+      const [deleteTitleBox, deleteCloseBox] = await Promise.all([
+        deleteDialog.locator('h2').boundingBox(),
+        deleteDialog.locator('button:has(svg.lucide-x)').boundingBox(),
+      ]);
+      expect(deleteTitleBox).not.toBeNull();
+      expect(deleteCloseBox).not.toBeNull();
+      if (deleteTitleBox && deleteCloseBox) {
+        expect(deleteTitleBox.x + deleteTitleBox.width).toBeLessThanOrEqual(deleteCloseBox.x);
+      }
+      await page.locator('[data-testid="cancel-delete-automation-btn"]').click();
+      await expect(deleteDialog).not.toBeVisible();
     }
   });
 });

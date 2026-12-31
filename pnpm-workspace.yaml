@@ -16,3 +16,4 @@ auditConfig:
 overrides:
   'cross-spawn': '7.1.1'
   'vite': '8.3.8'
+  'js-yaml@>=4.0.0 <4.3.3': '4.3.3'

@@ -9,6 +9,7 @@ import {
   CalendarSync,
   Package,
   FileText,
+  Mail,
 } from 'lucide-react';
 
 export default function SettingsPage() {
@@ -20,6 +21,7 @@ export default function SettingsPage() {
   const tPkg = useTranslations('settings.packages');
   const tContract = useTranslations('settings.contracts');
   const tQuest = useTranslations('settings.questionnaires');
+  const tEmails = useTranslations('settings.emails');
 
   return (
     <div className="space-y-6">
@@ -29,6 +31,24 @@ export default function SettingsPage() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
+        <div className="rounded-lg border bg-card p-6 text-card-foreground shadow-sm space-y-4">
+          <div className="flex items-center gap-3">
+            <Mail className="h-6 w-6 text-primary shrink-0" aria-hidden="true" />
+            <div>
+              <h2 className="text-lg font-semibold">{tEmails('title')}</h2>
+              <p className="text-sm text-muted-foreground">{tEmails('description')}</p>
+            </div>
+          </div>
+          <div>
+            <Link
+              href="/settings/emails"
+              data-testid="settings-card-emails"
+              className="inline-flex items-center justify-center rounded-md text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 min-h-[36px] py-2 px-4 shadow-sm"
+            >
+              {tEmails('manage')}
+            </Link>
+          </div>
+        </div>
         <div className="rounded-lg border bg-card p-6 text-card-foreground shadow-sm space-y-4">
           <div className="flex items-center gap-3">
             <Package className="h-6 w-6 text-primary shrink-0" aria-hidden="true" />

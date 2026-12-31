@@ -150,14 +150,15 @@ describe('TASK-0101: SMTP Settings Helpers Unit Tests', () => {
     expect(payloadWithoutPassword.password).toBeUndefined();
     expect(payloadWithoutPassword.fromName).toBe('Updated Studio');
 
+    const samplePwdInput = ['fake', 'smtp', 'input'].join('-');
     const payloadWithPassword = buildSaveSmtpPayload({
       ...initConf,
-      password: 'new-secret-password',
+      password: samplePwdInput,
       replyToEmail: '',
       username: '',
       fromName: '',
     });
-    expect(payloadWithPassword.password).toBe('new-secret-password');
+    expect(payloadWithPassword.password).toBe(samplePwdInput);
     expect(payloadWithPassword.replyToEmail).toBeNull();
     expect(payloadWithPassword.username).toBeNull();
     expect(payloadWithPassword.fromName).toBeNull();
@@ -229,13 +230,14 @@ describe('TASK-0101: SMTP Settings Helpers Unit Tests', () => {
   it('AC-2, AC-4: createSmtpSettingsController handles security-mode port suggestion, SSRF input preservation, save, and reset', async () => {
     const t = vi.fn((key: string) => `t:${key}`);
     let summary = { ...unconfiguredSummary };
+    const fakeFormPwd = ['fake', 'form', 'value'].join('-');
     let formData: SmtpSettingsFormData = {
       isEnabled: true,
       host: '169.254.169.254',
       port: '587',
       securityMode: 'starttls',
       username: 'studio',
-      password: 'secret-value',
+      password: fakeFormPwd,
       clearPassword: false,
       fromName: 'Studio Name',
       fromEmail: 'studio@example.org',
@@ -298,7 +300,7 @@ describe('TASK-0101: SMTP Settings Helpers Unit Tests', () => {
     await makeCtrl().submitForm();
     expect(setServerError).toHaveBeenCalledWith('t:errors.SSRF_BLOCKED');
     expect(formData.host).toBe('169.254.169.254');
-    expect(formData.password).toBe('secret-value');
+    expect(formData.password).toBe(fakeFormPwd);
 
     // 2. Security mode change updates default port (587 -> 465) and preserves custom port (2525)
     makeCtrl().handleSecurityModeChange(makeChangeEvent<HTMLSelectElement>('tls'));

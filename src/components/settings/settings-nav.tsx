@@ -10,6 +10,7 @@ import {
   Rss,
   Package,
   FileText,
+  Mail,
 } from 'lucide-react';
 import { Link, usePathname } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
@@ -27,6 +28,7 @@ export function SettingsNav({ className }: SettingsNavProps) {
   const tPkg = useTranslations('settings.packages');
   const tContract = useTranslations('settings.contracts');
   const tQuest = useTranslations('settings.questionnaires');
+  const tEmails = useTranslations('settings.emails');
   const pathname = usePathname();
 
   const links = [
@@ -35,6 +37,12 @@ export function SettingsNav({ className }: SettingsNavProps) {
       label: tSec('title'),
       shortLabel: 'Security',
       icon: Shield,
+    },
+    {
+      href: '/settings/emails',
+      label: tEmails('title'),
+      shortLabel: tEmails('navLabel'),
+      icon: Mail,
     },
     {
       href: '/settings/calendar/availability',

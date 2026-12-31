@@ -1400,6 +1400,116 @@
           "noDescription": "Keine einleitenden Hinweise hinterlegt."
         }
       }
+    },
+    "emails": {
+      "title": "Email & SMTP",
+      "navLabel": "Emails",
+      "description": "Configure your studio SMTP relay, sender identity, and test email delivery.",
+      "manage": "Manage Email & SMTP",
+      "closeDialogAriaLabel": "Close dialog",
+      "breadcrumbs": {
+        "ariaLabel": "Breadcrumb",
+        "settings": "Studio Settings",
+        "emails": "Email & SMTP"
+      },
+      "smtp": {
+        "title": "Outbound SMTP Relay",
+        "description": "Send client emails via your own SMTP server or fall back to server environment variables.",
+        "source": {
+          "activeSourceLabel": "Active Delivery Source",
+          "databaseBadge": "DB Custom SMTP",
+          "databaseDescription": "Emails are sent through your encrypted database SMTP configuration.",
+          "envBadge": "Environment (.env) Fallback",
+          "envDescription": "Using server environment SMTP variables ({host}:{port}, {securityMode}, from {fromEmail})."
+        },
+        "lastTest": {
+          "heading": "Last Connection Test",
+          "testedAtLabel": "Tested At",
+          "neverTested": "Not tested yet",
+          "statusLabel": "Status",
+          "statusSuccess": "Success",
+          "statusFailure": "Failed",
+          "errorLabel": "Last Error"
+        },
+        "fields": {
+          "isEnabledLabel": "Enable custom database SMTP configuration",
+          "isEnabledHelp": "When disabled, Ownlight falls back to server .env SMTP settings.",
+          "hostLabel": "SMTP Host",
+          "hostPlaceholder": "e.g. smtp.example.org",
+          "hostHelp": "Public SMTP hostname or IP address (private/metadata addresses are blocked by SSRF policy).",
+          "portLabel": "SMTP Port",
+          "portPlaceholder": "587",
+          "securityModeLabel": "Security Mode",
+          "securityModes": {
+            "starttls": "STARTTLS (Recommended · Port 587)",
+            "tls": "Implicit TLS / SSL (Port 465)",
+            "none": "Plaintext / No TLS (Dev / LAN only · Port 1025)"
+          },
+          "usernameLabel": "SMTP Username (optional)",
+          "usernamePlaceholder": "e.g. studio@example.org",
+          "passwordLabel": "SMTP Password",
+          "passwordPlaceholderNew": "Enter SMTP password",
+          "passwordPlaceholderStored": "•••••••• (stored — leave blank to keep)",
+          "passwordStoredHint": "A password is already encrypted and stored. Leave blank to keep the existing password.",
+          "clearPasswordLabel": "Remove stored password (use unauthenticated relay)",
+          "fromNameLabel": "Sender Display Name (optional)",
+          "fromNamePlaceholder": "e.g. Ownlight Photography Studio",
+          "fromEmailLabel": "Sender Email Address (From)",
+          "fromEmailPlaceholder": "studio@example.org",
+          "replyToEmailLabel": "Reply-To Email Address (optional)",
+          "replyToEmailPlaceholder": "bookings@example.org"
+        },
+        "saveButton": "Save SMTP Settings",
+        "savingButton": "Saving...",
+        "resetButton": "Reset to .env fallback",
+        "savedSuccess": "SMTP settings saved and encrypted successfully.",
+        "resetSuccess": "Custom SMTP settings cleared. Reverted to .env fallback.",
+        "resetDialog": {
+          "title": "Reset to .env Fallback?",
+          "description": "This will delete your stored database SMTP settings and encrypted password. Outbound email delivery will revert to server .env configuration.",
+          "cancelButton": "Cancel",
+          "confirmButton": "Reset to .env fallback",
+          "resettingButton": "Resetting..."
+        }
+      },
+      "testDialog": {
+        "triggerButton": "Send Test Email",
+        "title": "Send Test Email",
+        "description": "Send a tracking-free test message using your active SMTP configuration to verify delivery.",
+        "recipientLabel": "Recipient Email Address",
+        "recipientPlaceholder": "owner@example.com",
+        "recipientHelp": "The test email uses your currently saved SMTP configuration (or .env fallback).",
+        "cancelButton": "Cancel",
+        "sendButton": "Send Test Email",
+        "sendingButton": "Sending...",
+        "successMessage": "Test email dispatched successfully to {recipient}.",
+        "failureGeneric": "Test email delivery failed. Check your SMTP host, port, and credentials.",
+        "failureWithReason": "Test email delivery failed: {reason}",
+        "validation": {
+          "recipientRequired": "Recipient email address is required.",
+          "recipientInvalid": "Please enter a valid recipient email address."
+        }
+      },
+      "validation": {
+        "hostRequired": "SMTP host is required.",
+        "hostTooLong": "SMTP host must not exceed 255 characters.",
+        "portInvalid": "Port must be an integer between 1 and 65535.",
+        "usernameTooLong": "Username must not exceed 255 characters.",
+        "passwordTooLong": "Password must not exceed 500 characters.",
+        "fromNameTooLong": "Sender display name must not exceed 150 characters.",
+        "fromEmailRequired": "Sender email address is required.",
+        "fromEmailInvalid": "Please enter a valid sender email address.",
+        "replyToInvalid": "Please enter a valid Reply-To email address."
+      },
+      "errors": {
+        "SSRF_BLOCKED": "This SMTP host or port is blocked by security policy (private, loopback, link-local metadata addresses, and non-SMTP ports are disallowed).",
+        "VAULT_NOT_CONFIGURED": "Server credential vault is not configured (ENCRYPTION_KEY missing or invalid). Configure ENCRYPTION_KEY before saving SMTP passwords.",
+        "RATE_LIMITED": "Too many test email attempts. Please wait 15 minutes before sending another test email.",
+        "VALIDATION_FAILED": "Please check the highlighted SMTP configuration fields and try again.",
+        "UNAUTHENTICATED": "Your session expired. Please sign in again.",
+        "FORBIDDEN": "Only studio owners can manage SMTP settings.",
+        "INTERNAL_ERROR": "Could not complete the SMTP operation. Please try again."
+      }
     }
   },
   "clients": {

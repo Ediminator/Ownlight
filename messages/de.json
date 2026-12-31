@@ -1400,6 +1400,116 @@
           "noDescription": "Keine einleitenden Hinweise hinterlegt."
         }
       }
+    },
+    "emails": {
+      "title": "E-Mail & SMTP",
+      "navLabel": "E-Mails",
+      "description": "Konfigurieren Sie Ihren Studio-SMTP-Relay, Absenderdaten und den Testversand.",
+      "manage": "E-Mail & SMTP verwalten",
+      "closeDialogAriaLabel": "Dialog schließen",
+      "breadcrumbs": {
+        "ariaLabel": "Navigationspfad",
+        "settings": "Studio-Einstellungen",
+        "emails": "E-Mail & SMTP"
+      },
+      "smtp": {
+        "title": "Ausgehender SMTP-Relay",
+        "description": "Versenden Sie Kunden-E-Mails über Ihren eigenen SMTP-Server oder nutzen Sie die Server-Umgebungsvariablen als Fallback.",
+        "source": {
+          "activeSourceLabel": "Aktive Versandquelle",
+          "databaseBadge": "Benutzerdefiniertes SMTP (Datenbank)",
+          "databaseDescription": "E-Mails werden über Ihre verschlüsselte Datenbank-SMTP-Konfiguration versendet.",
+          "envBadge": "Umgebungs-Fallback (.env)",
+          "envDescription": "Verwendet Server-Umgebungsvariablen ({host}:{port}, {securityMode}, Absender {fromEmail})."
+        },
+        "lastTest": {
+          "heading": "Letzter Verbindungstest",
+          "testedAtLabel": "Getestet am",
+          "neverTested": "Noch nicht getestet",
+          "statusLabel": "Status",
+          "statusSuccess": "Erfolgreich",
+          "statusFailure": "Fehlgeschlagen",
+          "errorLabel": "Letzter Fehler"
+        },
+        "fields": {
+          "isEnabledLabel": "Benutzerdefinierte Datenbank-SMTP-Konfiguration aktivieren",
+          "isEnabledHelp": "Wenn deaktiviert, greift Ownlight auf die .env-SMTP-Einstellungen des Servers zurück.",
+          "hostLabel": "SMTP-Host",
+          "hostPlaceholder": "z. B. smtp.example.org",
+          "hostHelp": "Öffentlicher SMTP-Hostname oder IP-Adresse (private und Metadaten-Adressen werden durch die SSRF-Richtlinie blockiert).",
+          "portLabel": "SMTP-Port",
+          "portPlaceholder": "587",
+          "securityModeLabel": "Sicherheitsmodus",
+          "securityModes": {
+            "starttls": "STARTTLS (Empfohlen · Port 587)",
+            "tls": "Implizites TLS / SSL (Port 465)",
+            "none": "Unverschlüsselt / Ohne TLS (Nur Dev / LAN · Port 1025)"
+          },
+          "usernameLabel": "SMTP-Benutzername (optional)",
+          "usernamePlaceholder": "z. B. studio@example.org",
+          "passwordLabel": "SMTP-Passwort",
+          "passwordPlaceholderNew": "SMTP-Passwort eingeben",
+          "passwordPlaceholderStored": "•••••••• (gespeichert — leer lassen, um beizubehalten)",
+          "passwordStoredHint": "Ein Passwort ist bereits verschlüsselt gespeichert. Lassen Sie das Feld leer, um es beizubehalten.",
+          "clearPasswordLabel": "Gespeichertes Passwort entfernen (Relay ohne Authentifizierung)",
+          "fromNameLabel": "Absendername (optional)",
+          "fromNamePlaceholder": "z. B. Ownlight Fotostudio",
+          "fromEmailLabel": "Absender-E-Mail-Adresse (From)",
+          "fromEmailPlaceholder": "studio@example.org",
+          "replyToEmailLabel": "Antwort-E-Mail-Adresse (Reply-To, optional)",
+          "replyToEmailPlaceholder": "buchung@example.org"
+        },
+        "saveButton": "Einstellungen speichern",
+        "savingButton": "Speichert...",
+        "resetButton": "Auf .env-Fallback zurücksetzen",
+        "savedSuccess": "SMTP-Einstellungen erfolgreich verschlüsselt und gespeichert.",
+        "resetSuccess": "Benutzerdefinierte SMTP-Einstellungen gelöscht. Zurückgesetzt auf .env-Fallback.",
+        "resetDialog": {
+          "title": "Auf .env-Fallback zurücksetzen?",
+          "description": "Dadurch werden Ihre gespeicherten Datenbank-SMTP-Einstellungen und das verschlüsselte Passwort gelöscht. Der E-Mail-Versand fällt auf die Server-.env-Konfiguration zurück.",
+          "cancelButton": "Abbrechen",
+          "confirmButton": "Auf .env-Fallback zurücksetzen",
+          "resettingButton": "Wird zurückgesetzt..."
+        }
+      },
+      "testDialog": {
+        "triggerButton": "Test-E-Mail senden",
+        "title": "Test-E-Mail senden",
+        "description": "Senden Sie eine trackingfreie Testnachricht über Ihre aktive SMTP-Konfiguration, um den Versand zu prüfen.",
+        "recipientLabel": "Empfänger-E-Mail-Adresse",
+        "recipientPlaceholder": "inhaber@example.com",
+        "recipientHelp": "Die Test-E-Mail nutzt Ihre aktuell gespeicherte SMTP-Konfiguration (oder den .env-Fallback).",
+        "cancelButton": "Abbrechen",
+        "sendButton": "Test-E-Mail senden",
+        "sendingButton": "Sendet...",
+        "successMessage": "Test-E-Mail erfolgreich an {recipient} gesendet.",
+        "failureGeneric": "Test-E-Mail-Versand fehlgeschlagen. Bitte prüfen Sie SMTP-Host, Port und Zugangsdaten.",
+        "failureWithReason": "Test-E-Mail-Versand fehlgeschlagen: {reason}",
+        "validation": {
+          "recipientRequired": "Empfänger-E-Mail-Adresse ist erforderlich.",
+          "recipientInvalid": "Bitte geben Sie eine gültige Empfänger-E-Mail-Adresse ein."
+        }
+      },
+      "validation": {
+        "hostRequired": "SMTP-Host ist erforderlich.",
+        "hostTooLong": "SMTP-Host darf maximal 255 Zeichen lang sein.",
+        "portInvalid": "Port muss eine ganze Zahl zwischen 1 und 65535 sein.",
+        "usernameTooLong": "Benutzername darf maximal 255 Zeichen lang sein.",
+        "passwordTooLong": "Passwort darf maximal 500 Zeichen lang sein.",
+        "fromNameTooLong": "Absendername darf maximal 150 Zeichen lang sein.",
+        "fromEmailRequired": "Absender-E-Mail-Adresse ist erforderlich.",
+        "fromEmailInvalid": "Bitte geben Sie eine gültige Absender-E-Mail-Adresse ein.",
+        "replyToInvalid": "Bitte geben Sie eine gültige Antwort-E-Mail-Adresse ein."
+      },
+      "errors": {
+        "SSRF_BLOCKED": "Dieser SMTP-Host oder Port ist durch die Sicherheitsrichtlinie blockiert (private, Loopback-, Link-Local-Metadaten-Adressen sowie Nicht-SMTP-Ports sind unzulässig).",
+        "VAULT_NOT_CONFIGURED": "Der Server-Schlüsselsafe ist nicht konfiguriert (ENCRYPTION_KEY fehlt oder ist ungültig). Konfigurieren Sie ENCRYPTION_KEY, bevor Sie SMTP-Passwörter speichern.",
+        "RATE_LIMITED": "Zu viele Test-E-Mail-Versuche. Bitte warten Sie 15 Minuten vor dem nächsten Testversand.",
+        "VALIDATION_FAILED": "Bitte prüfen Sie die markierten SMTP-Eingabefelder und versuchen Sie es erneut.",
+        "UNAUTHENTICATED": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
+        "FORBIDDEN": "Nur Studio-Inhaber:innen dürfen SMTP-Einstellungen verwalten.",
+        "INTERNAL_ERROR": "Die SMTP-Aktion konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut."
+      }
     }
   },
   "clients": {

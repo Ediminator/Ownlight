@@ -452,6 +452,18 @@ export const ACTION_METADATA_ALLOWLIST = new Map<string, readonly string[]>([
       'attempts',
     ],
   ],
+  [
+    'portal.branding_updated',
+    [
+      'studio_settings_id',
+      'changed_fields',
+      'has_accent_hex',
+      'magic_link_enabled_default',
+      'default_expiry_days',
+    ],
+  ],
+  ['portal.logo_updated', ['studio_settings_id', 'mime_type', 'byte_size', 'exif_stripped']],
+  ['portal.logo_removed', ['studio_settings_id', 'had_logo']],
 ]);
 
 /**

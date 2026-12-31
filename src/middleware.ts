@@ -11,7 +11,7 @@ export const BETTER_AUTH_COOKIE = 'better-auth.session_token';
 
 import { getEmbedOrigins } from './env';
 
-const PUBLIC_PATH_SEGMENTS = [
+export const PUBLIC_PATH_SEGMENTS = [
   'sign-in',
   'setup',
   'forgot-password',
@@ -22,6 +22,8 @@ const PUBLIC_PATH_SEGMENTS = [
   'p',
   'c',
   'q',
+  'portal',
+  'u',
 ];
 
 /**
@@ -83,6 +85,57 @@ export function isPublicQuestionnaireRoute(pathname: string): boolean {
   const segments = pathname.split('/').filter(Boolean);
   if (segments[0] === 'q') return true;
   if (segments[0] && routing.locales.includes(segments[0] as 'en' | 'de') && segments[1] === 'q') {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Checks whether the request path is a client portal route (/portal/** or /{locale}/portal/**).
+ */
+export function isPublicPortalRoute(pathname: string): boolean {
+  const segments = pathname.split('/').filter(Boolean);
+  if (segments[0] === 'portal') return true;
+  if (
+    segments[0] &&
+    routing.locales.includes(segments[0] as 'en' | 'de') &&
+    segments[1] === 'portal'
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Checks whether the request path is a cookieless URL-token portal route
+ * (/portal/[token] or /{locale}/portal/[token], excluding /portal/access/** and /portal/session/**).
+ */
+export function isCookielessPortalRoute(pathname: string): boolean {
+  const segments = pathname.split('/').filter(Boolean);
+  let subSegments: string[] | null = null;
+  if (segments[0] === 'portal') {
+    subSegments = segments.slice(1);
+  } else if (
+    segments[0] &&
+    routing.locales.includes(segments[0] as 'en' | 'de') &&
+    segments[1] === 'portal'
+  ) {
+    subSegments = segments.slice(2);
+  }
+  if (!subSegments || subSegments.length === 0) {
+    return false;
+  }
+  const firstSub = subSegments[0];
+  return firstSub !== 'access' && firstSub !== 'session';
+}
+
+/**
+ * Checks whether the request path is a self-service marketing unsubscribe route (/u/** or /{locale}/u/**).
+ */
+export function isPublicUnsubscribeRoute(pathname: string): boolean {
+  const segments = pathname.split('/').filter(Boolean);
+  if (segments[0] === 'u') return true;
+  if (segments[0] && routing.locales.includes(segments[0] as 'en' | 'de') && segments[1] === 'u') {
     return true;
   }
   return false;
@@ -367,13 +420,15 @@ export default function middleware(request: NextRequest): NextResponse {
     response.headers.set('x-middleware-request-x-is-auth-route', '1');
   }
 
-  // Strictly no Set-Cookie on public form routes, booking routes, proposal routes, contract routes, questionnaire routes, and embed routes (AC-1 / AC-12 / TDDDG §25)
+  // Strictly no Set-Cookie on public form routes, booking routes, proposal routes, contract routes, questionnaire routes, cookieless portal token routes, unsubscribe routes, and embed routes (AC-1 / AC-12 / TDDDG §25)
   if (
     isPublicFormRoute(pathname) ||
     isPublicBookingRoute(pathname) ||
     isPublicProposalRoute(pathname) ||
     isPublicContractRoute(pathname) ||
     isPublicQuestionnaireRoute(pathname) ||
+    isCookielessPortalRoute(pathname) ||
+    isPublicUnsubscribeRoute(pathname) ||
     isEmbed
   ) {
     response.headers.delete('set-cookie');
@@ -392,6 +447,12 @@ export default function middleware(request: NextRequest): NextResponse {
 
   // Inject search engine blocking & no-store cache headers on public questionnaire routes (ADR-0020 §3.1 / TASK-0084 AC-1)
   if (isPublicQuestionnaireRoute(pathname)) {
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    response.headers.set('Cache-Control', 'no-store, max-age=0');
+  }
+
+  // Inject search engine blocking & no-store cache headers on all /portal/** and /u/** routes (ADR-0022 / TASK-0107 AC-4)
+  if (isPublicPortalRoute(pathname) || isPublicUnsubscribeRoute(pathname)) {
     response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
     response.headers.set('Cache-Control', 'no-store, max-age=0');
   }

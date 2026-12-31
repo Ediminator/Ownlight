@@ -44,7 +44,8 @@ export interface RateLimitCheckResult {
   allowed: boolean;
   remaining: number;
   resetAt: Date;
-  reason?: 'account' | 'ip';
+  reason?: 'account' | 'ip' | 'link';
+  code?: 'RATE_LIMITED';
 }
 
 /**
@@ -703,4 +704,162 @@ export async function checkQuestionnaireRateLimit(
   const max =
     kind === 'upload' ? QUESTIONNAIRE_UPLOAD_MAX_ATTEMPTS : QUESTIONNAIRE_GENERAL_MAX_ATTEMPTS;
   return await checkRateLimit(key, max, QUESTIONNAIRE_RATE_LIMIT_WINDOW_MS, client);
+}
+
+// ==========================================
+// Client Portal & Self-Service Unsubscribe Rate Limiting (TASK-0107 / AC-5)
+// ==========================================
+
+export const PORTAL_VIEW_IP_MAX_ATTEMPTS = 60;
+export const PORTAL_VIEW_WINDOW_MS = 60 * 1000; // 1 minute
+
+export const PORTAL_MAGIC_LINK_IP_MAX_ATTEMPTS = 5;
+export const PORTAL_MAGIC_LINK_EMAIL_MAX_ATTEMPTS = 3;
+export const PORTAL_MAGIC_LINK_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+
+export const PORTAL_MESSAGE_IP_MAX_ATTEMPTS = 10;
+export const PORTAL_MESSAGE_LINK_MAX_ATTEMPTS = 10;
+export const PORTAL_MESSAGE_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
+
+export const UNSUBSCRIBE_IP_MAX_ATTEMPTS = 20;
+export const UNSUBSCRIBE_WINDOW_MS = 60 * 1000; // 1 minute
+
+function hashNormalizedEmail(email: string): string {
+  const normalized = email.toLowerCase().trim();
+  return crypto.createHash('sha256').update(normalized).digest('hex');
+}
+
+/**
+ * Consumes one portal view attempt atomically per anonymized IP (60/min).
+ * Fail-closed: throws `RateLimitUnavailableError` on database error.
+ */
+export async function consumePortalViewRateLimit(
+  ip: string,
+  client: DbClient = defaultDb,
+): Promise<RateLimitCheckResult> {
+  const key = `portal_view:${anonymizeIp(ip)}`;
+  const res = await consumeRateLimit(
+    key,
+    PORTAL_VIEW_IP_MAX_ATTEMPTS,
+    PORTAL_VIEW_WINDOW_MS,
+    client,
+  );
+  if (!res.allowed) {
+    return { ...res, reason: 'ip', code: 'RATE_LIMITED' };
+  }
+  return res;
+}
+
+/**
+ * Read-only check whether portal view access is currently throttled for a client IP.
+ */
+export async function checkPortalViewRateLimit(
+  ip: string,
+  client: DbClient = defaultDb,
+): Promise<RateLimitCheckResult> {
+  const key = `portal_view:${anonymizeIp(ip)}`;
+  const res = await checkRateLimit(key, PORTAL_VIEW_IP_MAX_ATTEMPTS, PORTAL_VIEW_WINDOW_MS, client);
+  if (!res.allowed) {
+    return { ...res, reason: 'ip', code: 'RATE_LIMITED' };
+  }
+  return res;
+}
+
+/**
+ * Consumes one portal magic-link request atomically across anonymized IP (5/15m)
+ * and SHA-256(email) (3/15m).
+ * Fail-closed: throws `RateLimitUnavailableError` on database error.
+ */
+export async function consumePortalMagicLinkRateLimit(
+  email: string,
+  ip: string,
+  client: DbClient = defaultDb,
+): Promise<RateLimitCheckResult> {
+  const ipKey = `portal_magic_link_ip:${anonymizeIp(ip)}`;
+  const ipCheck = await consumeRateLimit(
+    ipKey,
+    PORTAL_MAGIC_LINK_IP_MAX_ATTEMPTS,
+    PORTAL_MAGIC_LINK_WINDOW_MS,
+    client,
+  );
+  if (!ipCheck.allowed) {
+    return { ...ipCheck, reason: 'ip', code: 'RATE_LIMITED' };
+  }
+
+  const emailKey = `portal_magic_link_email:${hashNormalizedEmail(email)}`;
+  const emailCheck = await consumeRateLimit(
+    emailKey,
+    PORTAL_MAGIC_LINK_EMAIL_MAX_ATTEMPTS,
+    PORTAL_MAGIC_LINK_WINDOW_MS,
+    client,
+  );
+  if (!emailCheck.allowed) {
+    return { ...emailCheck, reason: 'account', code: 'RATE_LIMITED' };
+  }
+
+  return {
+    allowed: true,
+    remaining: Math.min(ipCheck.remaining, emailCheck.remaining),
+    resetAt: new Date(Math.max(ipCheck.resetAt.getTime(), emailCheck.resetAt.getTime())),
+  };
+}
+
+/**
+ * Consumes one portal message submission atomically across anonymized IP (10/10m)
+ * and `portal_link_id` (10/10m).
+ * Fail-closed: throws `RateLimitUnavailableError` on database error.
+ */
+export async function consumePortalMessageRateLimit(
+  portalLinkId: string,
+  ip: string,
+  client: DbClient = defaultDb,
+): Promise<RateLimitCheckResult> {
+  const ipKey = `portal_message_ip:${anonymizeIp(ip)}`;
+  const ipCheck = await consumeRateLimit(
+    ipKey,
+    PORTAL_MESSAGE_IP_MAX_ATTEMPTS,
+    PORTAL_MESSAGE_WINDOW_MS,
+    client,
+  );
+  if (!ipCheck.allowed) {
+    return { ...ipCheck, reason: 'ip', code: 'RATE_LIMITED' };
+  }
+
+  const linkKey = `portal_message_link:${portalLinkId}`;
+  const linkCheck = await consumeRateLimit(
+    linkKey,
+    PORTAL_MESSAGE_LINK_MAX_ATTEMPTS,
+    PORTAL_MESSAGE_WINDOW_MS,
+    client,
+  );
+  if (!linkCheck.allowed) {
+    return { ...linkCheck, reason: 'link', code: 'RATE_LIMITED' };
+  }
+
+  return {
+    allowed: true,
+    remaining: Math.min(ipCheck.remaining, linkCheck.remaining),
+    resetAt: new Date(Math.max(ipCheck.resetAt.getTime(), linkCheck.resetAt.getTime())),
+  };
+}
+
+/**
+ * Consumes one unsubscribe request attempt atomically per anonymized IP (20/1m).
+ * Fail-closed: throws `RateLimitUnavailableError` on database error.
+ */
+export async function consumeUnsubscribeRateLimit(
+  ip: string,
+  client: DbClient = defaultDb,
+): Promise<RateLimitCheckResult> {
+  const key = `unsubscribe:${anonymizeIp(ip)}`;
+  const res = await consumeRateLimit(
+    key,
+    UNSUBSCRIBE_IP_MAX_ATTEMPTS,
+    UNSUBSCRIBE_WINDOW_MS,
+    client,
+  );
+  if (!res.allowed) {
+    return { ...res, reason: 'ip', code: 'RATE_LIMITED' };
+  }
+  return res;
 }

@@ -38,6 +38,9 @@ function resolveDbClient(client?: DbClient): DbClient {
 
 function safeRevalidateSettings(): void {
   const paths = [
+    '/settings/emails',
+    '/en/settings/emails',
+    '/de/settings/emails',
     '/settings/email-templates',
     '/en/settings/email-templates',
     '/de/settings/email-templates',

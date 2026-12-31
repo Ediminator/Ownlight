@@ -92,6 +92,7 @@ vi.mock('@/server/auth/guards', () => ({
 
 const mockGetSmtpSettingsSummary = vi.fn<() => Promise<unknown>>();
 const mockResolveEnvSmtpConfig = vi.fn<() => unknown>();
+const mockListEmailTemplates = vi.fn<() => Promise<unknown[]>>();
 
 vi.mock('@/server/email/smtp-config', () => ({
   getSmtpSettingsSummary: async (): Promise<unknown> => await mockGetSmtpSettingsSummary(),
@@ -99,6 +100,10 @@ vi.mock('@/server/email/smtp-config', () => ({
 
 vi.mock('@/server/email/smtp-env', () => ({
   resolveEnvSmtpConfig: (): unknown => mockResolveEnvSmtpConfig(),
+}));
+
+vi.mock('@/server/email/templates-repo', () => ({
+  listEmailTemplates: async (): Promise<unknown[]> => await mockListEmailTemplates(),
 }));
 
 import type { SmtpSettingsSummary } from '@/server/email/smtp-config';
@@ -158,6 +163,7 @@ describe('TASK-0101: Studio Settings Emails & SMTP UI Tests', () => {
       user: { id: 'owner-1', role: 'owner', email: 'owner@example.com' },
     });
     mockGetSmtpSettingsSummary.mockResolvedValue(configuredDbSummary);
+    mockListEmailTemplates.mockResolvedValue([]);
     mockResolveEnvSmtpConfig.mockReturnValue({
       source: 'env',
       host: '127.0.0.1',

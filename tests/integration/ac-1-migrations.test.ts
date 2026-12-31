@@ -79,6 +79,15 @@ describe('AC-1: Database migrations and drift detection', () => {
         'studio_country_code',
         'studio_phone',
         'studio_email',
+        'portal_logo_storage_key',
+        'portal_logo_sha256',
+        'portal_logo_mime_type',
+        'portal_logo_byte_size',
+        'portal_brand_accent_hex',
+        'portal_welcome_en',
+        'portal_welcome_de',
+        'portal_magic_link_enabled_default',
+        'portal_default_expiry_days',
       ]);
 
       // Verify MFA tables and PoW tables exist
@@ -97,6 +106,11 @@ describe('AC-1: Database migrations and drift detection', () => {
       expect(tableNames).toContain('proposal_line_items');
       expect(tableNames).toContain('contract_templates');
       expect(tableNames).toContain('contracts');
+      expect(tableNames).toContain('portal_links');
+      expect(tableNames).toContain('portal_magic_link_tokens');
+      expect(tableNames).toContain('portal_sessions');
+      expect(tableNames).toContain('portal_messages');
+      expect(tableNames).toContain('unsubscribe_tokens');
     } finally {
       await client.close();
     }

@@ -503,6 +503,15 @@ describe('Clients Domain & Actions Branch Coverage (Unit)', () => {
         studio_country_code: 'DE',
         studio_phone: null,
         studio_email: null,
+        portal_logo_storage_key: null,
+        portal_logo_sha256: null,
+        portal_logo_mime_type: null,
+        portal_logo_byte_size: null,
+        portal_brand_accent_hex: null,
+        portal_welcome_en: null,
+        portal_welcome_de: null,
+        portal_magic_link_enabled_default: true,
+        portal_default_expiry_days: null,
       });
       vi.spyOn(clientRepo, 'findDuplicateEmails').mockResolvedValueOnce([]);
       vi.spyOn(clientRepo, 'insertClientWithPrimaryContact').mockResolvedValueOnce({

@@ -9,7 +9,7 @@ const MAX_STORAGE_KEY_LENGTH = 255;
 const STORAGE_SEGMENT_REGEX = /^[A-Za-z0-9._-]+$/;
 const O_NOFOLLOW_FLAG: number = (fsConstants as { O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0;
 
-export type StorageDomainPrefix = 'contracts/' | 'questionnaires/';
+export type StorageDomainPrefix = 'contracts/' | 'questionnaires/' | 'branding/';
 
 export interface StorageKeyPolicy {
   allowedPrefix: StorageDomainPrefix;

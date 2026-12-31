@@ -1169,21 +1169,24 @@ test.describe.serial('TASK-0105: Epic E8 Complete E2E Journey Regression Test', 
     expect(result.enMarketingSentCount).toBe(1);
     expect(result.deMarketingSentCount).toBe(1);
 
-    // 3. DSAR export parity
+    // 3. DSAR export parity & audit PII-free verification (I1-S01)
     expect(result.dsarHasEmailsAutomations).toBe(true);
     expect(result.dsarExportLength).toBeGreaterThan(200);
     expect(result.dsarLeaksSensitiveKeys).toBe(false);
+    expect(result.auditCount).toBeGreaterThan(0);
+    expect(result.auditLeaksPiiOrBodies).toBe(false);
+    expect(result.crlfSentCount).toBe(1);
 
-    // 4. Real wire-level SMTP inspection (6 E8 automation emails: 4 transactional + 1 EN marketing + 1 DE marketing)
+    // 4. Real wire-level SMTP inspection (7 E8 automation emails: 4 transactional + 1 EN marketing + 1 DE marketing + 1 active CRLF check)
     const e8AutomationEmails = fakeSmtp.messages.filter((msg) =>
-      /^(Update for |Autumn sessions for |Herbst-Shootings für )/.test(msg.subject),
+      /^(Update for |Autumn sessions for |Herbst-Shootings für |Notice for )/.test(msg.subject),
     );
-    expect(e8AutomationEmails).toHaveLength(6);
+    expect(e8AutomationEmails).toHaveLength(7);
 
     for (const msg of e8AutomationEmails) {
-      expect(msg.headers['auto-submitted']).toBe('auto-generated');
-      expect(msg.headers.precedence).toBe('bulk');
-      expect(msg.headers['x-auto-response-suppress']).toBe('All');
+      expect(msg.headers.get('auto-submitted')).toBe('auto-generated');
+      expect(msg.headers.get('precedence')).toBe('bulk');
+      expect(msg.headers.get('x-auto-response-suppress')).toBe('All');
 
       // CRLF stripped from Subject and headers
       expect(msg.subject).not.toMatch(/[\r\n\x00]/);
@@ -1200,6 +1203,12 @@ test.describe.serial('TASK-0105: Epic E8 Complete E2E Journey Regression Test', 
       expect(msg.html).not.toContain('<img');
       expect(msg.html).not.toContain('<script');
     }
+
+    // Active CRLF injection check (I1-S02): injected Bcc header line was collapsed into Subject, never promoted to MIME Bcc header
+    const crlfMail = e8AutomationEmails.find((msg) => msg.subject.startsWith('Notice for '));
+    expect(crlfMail).toBeDefined();
+    expect(crlfMail?.headers.has('bcc')).toBe(false);
+    expect(crlfMail?.subject).toBe('Notice for Emma & Liam — Gala  Bcc: injected@example.org');
 
     // Verify transactional emails contain rendered Markdown bold & direct link (no click tracking)
     const txMail = e8AutomationEmails.find((msg) => msg.subject.startsWith('Update for '));

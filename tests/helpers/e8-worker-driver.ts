@@ -17,6 +17,7 @@ import {
   emailMessages,
 } from '@/server/db/schema/automations';
 import { emailOutbox } from '@/server/db/schema/email-outbox';
+import { auditEvents } from '@/server/db/schema/audit';
 import { studioSettings } from '@/server/db/schema/studio-settings';
 import { createSession, SESSION_COOKIE_NAME } from '@/server/auth/session';
 import { seedDefaultPipelineStages } from '@/server/db/seeds/pipeline-stages';
@@ -60,6 +61,9 @@ export interface E8WorkerDriverResult {
   dsarHasEmailsAutomations: boolean;
   dsarExportLength: number;
   dsarLeaksSensitiveKeys: boolean;
+  crlfSentCount: number;
+  auditCount: number;
+  auditLeaksPiiOrBodies: boolean;
 }
 
 export async function runE8WorkerAndSmtpVerification(options: {
@@ -127,9 +131,10 @@ export async function runE8WorkerAndSmtpVerification(options: {
     const stageByKey = new Map(stages.map((s) => [s.key, s.id]));
     const stageInquiryId = stageByKey.get('inquiry');
     const stageBookedId = stageByKey.get('booked');
+    const stageShotId = stageByKey.get('shot');
     const stageEditingId = stageByKey.get('editing');
     const stageDeliveredId = stageByKey.get('delivered');
-    if (!stageInquiryId || !stageBookedId || !stageEditingId || !stageDeliveredId) {
+    if (!stageInquiryId || !stageBookedId || !stageShotId || !stageEditingId || !stageDeliveredId) {
       throw new Error('Missing seeded pipeline stages');
     }
 
@@ -583,7 +588,60 @@ export async function runE8WorkerAndSmtpVerification(options: {
     const deMktBatch = await processEmailOutboxBatch({ dbClient, transporter: smtpTransporter });
     const deMarketingSentCount = deMktBatch.sentCount;
 
-    // 6. DSAR export verification
+    // 6. Active CR/LF header injection stripping check (I1-S02)
+    const [crlfTpl] = await dbClient
+      .insert(emailTemplates)
+      .values({
+        slug: 'e8-driver-crlf',
+        name: 'E8 Driver CRLF Check',
+        category: 'transactional',
+        subjectEn: 'Notice for {{client.name}} — {{project.title}}',
+        subjectDe: 'Hinweis für {{client.name}} — {{project.title}}',
+        bodyEn: 'Hello {{client.name}}, update for {{project.title}}.',
+        bodyDe: 'Hallo {{client.name}}, Update zu {{project.title}}.',
+        includeHtmlPart: true,
+        isActive: true,
+      })
+      .returning();
+    if (!crlfTpl) throw new Error('Failed to create CRLF template');
+
+    const [crlfRule] = await dbClient
+      .insert(workflowAutomations)
+      .values({
+        name: 'E8 CRLF Check Rule',
+        isEnabled: true,
+        triggerType: 'stage_changed',
+        triggerConfig: { toStageId: stageShotId },
+        actionsJson: [
+          { type: 'send_email', templateId: crlfTpl.id, recipientMode: 'primary_contact' },
+        ],
+      })
+      .returning();
+    if (!crlfRule) throw new Error('Failed to create CRLF rule');
+
+    const [crlfProject] = await dbClient
+      .insert(projects)
+      .values({
+        clientId: enClient.id,
+        stageId: stageInquiryId,
+        title: 'Gala\r\nBcc: injected@example.org',
+        projectTypeKey: 'wedding',
+        currency: 'EUR',
+        priceMinor: 200_000,
+      })
+      .returning();
+    if (!crlfProject) throw new Error('Failed to create CRLF project');
+
+    await transitionProjectStage(
+      { projectId: crlfProject.id, targetStageId: stageShotId },
+      ownerRow.id,
+      dbClient,
+    );
+    await runAutomationWorkerTick({ dbClient });
+    const crlfBatch = await processEmailOutboxBatch({ dbClient, transporter: smtpTransporter });
+    const crlfSentCount = crlfBatch.sentCount;
+
+    // 7. DSAR export verification
     const exportRes = await generateExport({
       clientId: enClient.id,
       format: 'json',
@@ -607,6 +665,16 @@ export async function runE8WorkerAndSmtpVerification(options: {
       exportRes.content.includes('error_summary') ||
       exportRes.content.includes('error_code');
 
+    // 8. Audit log PII-free verification (I1-S01)
+    const allAudits = await dbClient.select().from(auditEvents);
+    const serializedAudits = JSON.stringify(allAudits);
+    const auditLeaksPiiOrBodies =
+      serializedAudits.includes('emma.liam') ||
+      serializedAudits.includes('injected@example.org') ||
+      serializedAudits.includes('Autumn sessions for') ||
+      serializedAudits.includes('e8-smtp-secret') ||
+      serializedAudits.includes(runtimeKey);
+
     return {
       stageChangedSentCount,
       shootScheduledForUtc,
@@ -626,6 +694,9 @@ export async function runE8WorkerAndSmtpVerification(options: {
       dsarHasEmailsAutomations,
       dsarExportLength: exportRes.content.length,
       dsarLeaksSensitiveKeys,
+      crlfSentCount,
+      auditCount: allAudits.length,
+      auditLeaksPiiOrBodies,
     };
   } finally {
     setTestTransporter(null);

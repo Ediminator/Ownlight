@@ -4,7 +4,7 @@ export interface CapturedSmtpMessage {
   mailFrom: string;
   rcptTo: string[];
   rawMessage: string;
-  headers: Record<string, string>;
+  headers: Map<string, string>;
   subject: string;
   text: string | null;
   html: string | null;
@@ -52,15 +52,15 @@ function decodeRfc2047(value: string): string {
   );
 }
 
-function parseHeaderBlock(headerBlock: string): Record<string, string> {
+export function parseHeaderBlock(headerBlock: string): Map<string, string> {
   const unfolded = headerBlock.replace(/\r?\n[ \t]+/g, ' ');
-  const result: Record<string, string> = {};
+  const result = new Map<string, string>();
   for (const line of unfolded.split(/\r?\n/)) {
     const colonIdx = line.indexOf(':');
     if (colonIdx <= 0) continue;
     const key = line.slice(0, colonIdx).trim().toLowerCase();
     const val = line.slice(colonIdx + 1).trim();
-    Object.assign(result, { [key]: val });
+    result.set(key, val);
   }
   return result;
 }
@@ -83,11 +83,12 @@ function extractBoundary(contentType: string | undefined): string | null {
 }
 
 function extractMimeParts(
-  headers: Record<string, string>,
+  headers: Map<string, string>,
   body: string,
 ): { text: string | null; html: string | null } {
-  const contentType = (headers['content-type'] ?? 'text/plain').toLowerCase();
-  const boundary = extractBoundary(headers['content-type']);
+  const contentTypeHeader = headers.get('content-type');
+  const contentType = (contentTypeHeader ?? 'text/plain').toLowerCase();
+  const boundary = extractBoundary(contentTypeHeader);
 
   if (contentType.includes('multipart/') && boundary) {
     let text: string | null = null;
@@ -118,7 +119,7 @@ function extractMimeParts(
     return { text, html };
   }
 
-  const decoded = decodePartBody(body, headers['content-transfer-encoding']);
+  const decoded = decodePartBody(body, headers.get('content-transfer-encoding'));
   if (contentType.includes('text/html')) {
     return { text: null, html: decoded };
   }
@@ -134,7 +135,7 @@ export function parseRawSmtpMessage(
   const headerBlock = splitMatch ? rawMessage.slice(0, splitMatch.index) : rawMessage;
   const body = splitMatch ? rawMessage.slice(splitMatch.index + splitMatch[0].length) : '';
   const headers = parseHeaderBlock(headerBlock);
-  const rawSubject = headers.subject ?? '';
+  const rawSubject = headers.get('subject') ?? '';
   const subject = decodeRfc2047(rawSubject);
   const { text, html } = extractMimeParts(headers, body);
 

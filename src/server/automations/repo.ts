@@ -144,6 +144,14 @@ export interface EmailMessageListItem {
   createdAt: Date;
 }
 
+export interface AutomationProjectOption {
+  id: string;
+  title: string;
+  projectTypeKey: string;
+  clientDisplayName: string;
+  stageCategory: string;
+}
+
 export interface PauseAutomationResult {
   automation: WorkflowAutomation;
   heldRunCount: number;
@@ -1132,4 +1140,25 @@ export async function listEmailMessages(
     items,
     total: countRow?.count ?? 0,
   };
+}
+
+/**
+ * Lists non-PII project options (`id`, `title`, `projectTypeKey`, `clientDisplayName`, `stageCategory`)
+ * for the automation dry-run simulator and run-log project filter.
+ */
+export async function listAutomationProjectOptions(
+  client: DbClient = defaultDb,
+): Promise<AutomationProjectOption[]> {
+  return client
+    .select({
+      id: projects.id,
+      title: projects.title,
+      projectTypeKey: projects.projectTypeKey,
+      clientDisplayName: clients.displayName,
+      stageCategory: pipelineStages.category,
+    })
+    .from(projects)
+    .innerJoin(clients, eq(projects.clientId, clients.id))
+    .innerJoin(pipelineStages, eq(projects.stageId, pipelineStages.id))
+    .orderBy(asc(projects.title), asc(projects.id));
 }

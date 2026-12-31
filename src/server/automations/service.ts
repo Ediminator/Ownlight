@@ -15,9 +15,11 @@ import {
   retryAutomationRunInDb,
   listAutomationRuns,
   listEmailMessages,
+  listAutomationProjectOptions,
   getPendingAutomationRunCounts,
   type AutomationRunListItem,
   type EmailMessageListItem,
+  type AutomationProjectOption,
   type PauseAutomationResult,
   type ResumeAutomationResult,
   type CancelPendingRunsResult,
@@ -174,4 +176,12 @@ export async function getPendingAutomationRunCountsService(
 ): Promise<Record<string, number>> {
   const { client } = await resolveRepoAuth(authOrOptions, explicitClient);
   return getPendingAutomationRunCounts(client);
+}
+
+export async function listAutomationProjectOptionsService(
+  authOrOptions?: RepoAuthInput,
+  explicitClient?: DbClient,
+): Promise<AutomationProjectOption[]> {
+  const { client } = await resolveRepoAuth(authOrOptions, explicitClient);
+  return listAutomationProjectOptions(client);
 }

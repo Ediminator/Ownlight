@@ -112,6 +112,10 @@ vi.mock('@/server/auth/guards', () => ({
 
 const mockListAutomationsService = vi.fn<() => Promise<unknown[]>>();
 const mockGetPendingCountsService = vi.fn<() => Promise<Record<string, number>>>();
+const mockListAutomationRunsService = vi.fn<() => Promise<{ items: unknown[]; total: number }>>();
+const mockListEmailMessagesService = vi.fn<() => Promise<{ items: unknown[]; total: number }>>();
+const mockListAutomationProjectOptionsService = vi.fn<() => Promise<unknown[]>>();
+const mockGetStudioSettings = vi.fn<() => Promise<{ timezone: string }>>();
 const mockListEmailTemplates = vi.fn<() => Promise<unknown[]>>();
 const mockGetPipelineStages = vi.fn<() => Promise<unknown[]>>();
 const mockListContractTemplates = vi.fn<() => Promise<unknown[]>>();
@@ -121,6 +125,16 @@ vi.mock('@/server/automations/service', () => ({
   listAutomationsService: async (): Promise<unknown[]> => await mockListAutomationsService(),
   getPendingAutomationRunCountsService: async (): Promise<Record<string, number>> =>
     await mockGetPendingCountsService(),
+  listAutomationRunsService: async (): Promise<{ items: unknown[]; total: number }> =>
+    await mockListAutomationRunsService(),
+  listEmailMessagesService: async (): Promise<{ items: unknown[]; total: number }> =>
+    await mockListEmailMessagesService(),
+  listAutomationProjectOptionsService: async (): Promise<unknown[]> =>
+    await mockListAutomationProjectOptionsService(),
+}));
+
+vi.mock('@/server/settings/repo', () => ({
+  getStudioSettings: async (): Promise<{ timezone: string }> => await mockGetStudioSettings(),
 }));
 
 vi.mock('@/server/email/templates-repo', () => ({
@@ -231,6 +245,10 @@ describe('TASK-0103: AutomationsPage, AutomationsList & AutomationRuleModal UI t
       [seededRule0.id]: 3,
       [seededRule1.id]: 1,
     });
+    mockListAutomationRunsService.mockResolvedValue({ items: [], total: 0 });
+    mockListEmailMessagesService.mockResolvedValue({ items: [], total: 0 });
+    mockListAutomationProjectOptionsService.mockResolvedValue([]);
+    mockGetStudioSettings.mockResolvedValue({ timezone: 'Europe/Berlin' });
     mockListEmailTemplates.mockResolvedValue(emailTemplates);
     mockGetPipelineStages.mockResolvedValue(stages);
     mockListContractTemplates.mockResolvedValue(contractTemplates);

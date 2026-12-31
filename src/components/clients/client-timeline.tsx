@@ -26,6 +26,11 @@ import {
   ClipboardList,
   ClipboardCheck,
   RotateCcw,
+  Camera,
+  CalendarCheck,
+  CalendarX,
+  Zap,
+  AlertTriangle,
 } from 'lucide-react';
 import type { ResolvedTimelineItem } from '@/server/timeline/repo';
 import { formatDateTime } from '@/lib/formatters';
@@ -407,11 +412,63 @@ export function ClientTimeline({
                           aria-hidden="true"
                         />
                       )}
+                      {event.type === 'shoot.scheduled' && (
+                        <Camera
+                          className="h-4 w-4 text-blue-600 dark:text-blue-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {event.type === 'appointment.scheduled' && (
+                        <CalendarCheck
+                          className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {event.type === 'appointment.cancelled' && (
+                        <CalendarX
+                          className="h-4 w-4 text-red-600 dark:text-red-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {event.type === 'email.sent' && (
+                        <Mail
+                          className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {event.type === 'automation.executed' && (
+                        <Zap
+                          className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {event.type === 'automation.failed' && (
+                        <AlertTriangle
+                          className="h-4 w-4 text-red-600 dark:text-red-400"
+                          aria-hidden="true"
+                        />
+                      )}
                       {isNote && <FileText className="h-4 w-4 text-blue-600 dark:text-blue-400" />}
                     </span>
 
                     <div className="space-y-1 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
+                        {event.type === 'shoot.scheduled' && (
+                          <span>{t('events.shoot_scheduled')}</span>
+                        )}
+                        {event.type === 'appointment.scheduled' && (
+                          <span>{t('events.appointment_scheduled')}</span>
+                        )}
+                        {event.type === 'appointment.cancelled' && (
+                          <span>{t('events.appointment_cancelled')}</span>
+                        )}
+                        {event.type === 'email.sent' && <span>{t('events.email_sent')}</span>}
+                        {event.type === 'automation.executed' && (
+                          <span>{t('events.automation_executed')}</span>
+                        )}
+                        {event.type === 'automation.failed' && (
+                          <span>{t('events.automation_failed')}</span>
+                        )}
                         {event.type === 'proposal.sent' && <span>{t('events.proposal_sent')}</span>}
                         {event.type === 'proposal.accepted' && (
                           <span>{t('events.proposal_accepted')}</span>

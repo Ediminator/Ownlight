@@ -74,6 +74,7 @@ import {
   listAutomationsService,
   listAutomationRunsService,
   listEmailMessagesService,
+  listAutomationProjectOptionsService,
   getPendingAutomationRunCountsService,
 } from '@/server/automations/service';
 import { getPendingAutomationRunCounts } from '@/server/automations/repo';
@@ -1523,5 +1524,18 @@ describe('TASK-0099: Workflow Automation Engine, Cycle Guards, Pause/Resume, and
       dbClient,
     );
     expect(serviceCounts[inactiveRule.data.id]).toBe(2);
+
+    // TASK-0104: listAutomationProjectOptionsService returns non-PII project options
+    const projectOptions = await listAutomationProjectOptionsService(
+      { auth: ownerAuth, client: dbClient },
+      dbClient,
+    );
+    expect(projectOptions.length).toBeGreaterThan(0);
+    const firstOption = projectOptions[0];
+    expect(typeof firstOption?.id).toBe('string');
+    expect(typeof firstOption?.title).toBe('string');
+    expect(typeof firstOption?.projectTypeKey).toBe('string');
+    expect(typeof firstOption?.clientDisplayName).toBe('string');
+    expect(typeof firstOption?.stageCategory).toBe('string');
   });
 });

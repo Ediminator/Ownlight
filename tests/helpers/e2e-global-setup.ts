@@ -16,6 +16,7 @@ import {
 } from './e2e-questionnaires-helper';
 import { seedEmailTemplates } from '../../src/server/db/seeds/email-templates';
 import { seedWorkflowAutomations } from '../../src/server/db/seeds/automations';
+import { seedAllE2eAutomationLogsAndTimeline } from './e2e-automations-helper';
 import type { DbClient } from '../../src/server/db/client';
 
 export const E2E_OWNER_EMAIL = 'owner@example.com';
@@ -76,6 +77,9 @@ export default async function globalSetup() {
 
   // Seed 5 paused-by-default starter workflow automations for /automations E2E tests (TASK-0103)
   await seedWorkflowAutomations(dbClient as unknown as DbClient);
+
+  // Seed terminal/failed runs, metadata-only email logs, and E3/E4/E8 timeline events (TASK-0104)
+  await seedAllE2eAutomationLogsAndTimeline(pglite);
 
   await pglite.close();
 }

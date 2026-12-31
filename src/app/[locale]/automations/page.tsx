@@ -5,12 +5,16 @@ import { requireOwner } from '@/server/auth/guards';
 import {
   listAutomationsService,
   getPendingAutomationRunCountsService,
+  listAutomationRunsService,
+  listEmailMessagesService,
+  listAutomationProjectOptionsService,
 } from '@/server/automations/service';
 import { listEmailTemplates } from '@/server/email/templates-repo';
 import { getPipelineStages } from '@/server/projects/stages';
 import { listContractTemplates } from '@/server/contracts/template-repo';
 import { listQuestionnaireTemplates } from '@/server/questionnaires/template-repo';
-import { AutomationsList } from '@/components/automations/automations-list';
+import { getStudioSettings } from '@/server/settings/repo';
+import { AutomationsWorkspace } from '@/components/automations/automations-workspace';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -49,18 +53,26 @@ export default async function AutomationsPage({ params }: AutomationsPageProps) 
     tPages,
     initialAutomations,
     initialPendingCounts,
+    runsResult,
+    emailMessagesResult,
+    projects,
     rawEmailTemplates,
     rawStages,
     rawContractTemplates,
     rawQuestionnaireTemplates,
+    studioSettings,
   ] = await Promise.all([
     getTranslations({ locale: resolvedLocale, namespace: 'pages.automations' }),
     listAutomationsService({}, { auth }),
     getPendingAutomationRunCountsService({ auth }),
+    listAutomationRunsService({ limit: 50, offset: 0 }, { auth }),
+    listEmailMessagesService({ limit: 50, offset: 0 }, { auth }),
+    listAutomationProjectOptionsService({ auth }),
     listEmailTemplates({}, auth),
     getPipelineStages(),
     listContractTemplates({ activeOnly: true }, auth),
     listQuestionnaireTemplates({ activeOnly: true }, auth),
+    getStudioSettings(),
   ]);
 
   const stages = rawStages.map((s) => ({
@@ -96,13 +108,18 @@ export default async function AutomationsPage({ params }: AutomationsPageProps) 
         <p className="text-sm text-muted-foreground max-w-2xl">{tPages('description')}</p>
       </header>
 
-      <AutomationsList
+      <AutomationsWorkspace
         initialAutomations={initialAutomations}
         initialPendingCounts={initialPendingCounts}
+        initialRuns={runsResult.items}
+        initialEmailMessages={emailMessagesResult.items}
+        projects={projects}
         stages={stages}
         emailTemplates={emailTemplates}
         contractTemplates={contractTemplates}
         questionnaireTemplates={questionnaireTemplates}
+        locale={resolvedLocale}
+        studioTimezone={studioSettings.timezone}
       />
     </div>
   );

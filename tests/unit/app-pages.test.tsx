@@ -151,6 +151,9 @@ vi.mock('@/server/calendar/service', () => ({
 vi.mock('@/server/automations/service', () => ({
   listAutomationsService: vi.fn().mockResolvedValue([]),
   getPendingAutomationRunCountsService: vi.fn().mockResolvedValue({}),
+  listAutomationRunsService: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+  listEmailMessagesService: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+  listAutomationProjectOptionsService: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock('@/server/email/templates-repo', () => ({

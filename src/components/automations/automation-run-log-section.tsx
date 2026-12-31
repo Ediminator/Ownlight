@@ -173,7 +173,7 @@ export function AutomationRunLogSection({
         <div
           role="tablist"
           aria-label={t('runLog.tabsAria')}
-          className="inline-flex flex-wrap rounded-md border border-border bg-background p-0.5 self-start md:self-auto shrink-0 max-w-full"
+          className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto rounded-md border border-border bg-background p-0.5 self-start md:self-auto shrink-0 max-w-full"
         >
           <button
             type="button"
@@ -187,10 +187,10 @@ export function AutomationRunLogSection({
             onClick={controller.handleTabClick}
             onKeyDown={controller.handleTabKeyDown}
             className={cn(
-              'px-3 py-1.5 text-xs font-medium rounded-sm transition-colors min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'px-2.5 sm:px-3 py-1.5 text-xs font-medium text-center leading-tight rounded-sm min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               activeTab === 'runs'
                 ? 'bg-primary text-primary-foreground'
-                : 'text-muted-foreground hover:text-foreground',
+                : 'text-foreground hover:bg-muted',
             )}
           >
             {t('runLog.runsTab', { count: runs.length })}
@@ -207,10 +207,10 @@ export function AutomationRunLogSection({
             onClick={controller.handleTabClick}
             onKeyDown={controller.handleTabKeyDown}
             className={cn(
-              'px-3 py-1.5 text-xs font-medium rounded-sm transition-colors min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'px-2.5 sm:px-3 py-1.5 text-xs font-medium text-center leading-tight rounded-sm min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               activeTab === 'deliveries'
                 ? 'bg-primary text-primary-foreground'
-                : 'text-muted-foreground hover:text-foreground',
+                : 'text-foreground hover:bg-muted',
             )}
           >
             {t('runLog.deliveriesTab', { count: initialEmailMessages.length })}

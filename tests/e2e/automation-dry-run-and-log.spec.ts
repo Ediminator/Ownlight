@@ -22,6 +22,45 @@ const MARKETING_TEMPLATE_ID = '01920000-0000-7000-8000-000000000606';
 const SHOOT_REMINDER_RULE_ID =
   STARTER_WORKFLOW_AUTOMATIONS[1]?.id ?? '01920000-0000-7000-8000-000000000702';
 
+async function assertVisibleInteractiveTargets(
+  container: import('@playwright/test').Locator,
+): Promise<void> {
+  const issues = await container.evaluate((root) => {
+    const violations: string[] = [];
+    const controls = Array.from(
+      root.querySelectorAll<HTMLElement>(
+        'button, a, select, input:not([type="checkbox"]):not([type="radio"]), textarea, [role="tab"]',
+      ),
+    );
+    for (const el of controls) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) continue;
+      if (rect.width < 24 || rect.height < 24) {
+        const id = el.getAttribute('data-testid') ?? (el.id || el.textContent.trim());
+        violations.push(
+          `target<24px:${id}:${String(Math.round(rect.width))}x${String(Math.round(rect.height))}`,
+        );
+      }
+    }
+
+    const choiceLabels = Array.from(root.querySelectorAll<HTMLLabelElement>('label')).filter(
+      (lbl) => lbl.querySelector('input[type="checkbox"], input[type="radio"]'),
+    );
+    for (const lbl of choiceLabels) {
+      const rect = lbl.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) continue;
+      if (rect.width < 44 || rect.height < 44) {
+        violations.push(
+          `choice-label<44px:${lbl.getAttribute('for') ?? 'unknown'}:${String(Math.round(rect.width))}x${String(Math.round(rect.height))}`,
+        );
+      }
+    }
+    return violations;
+  });
+
+  expect(issues).toEqual([]);
+}
+
 async function assertDialogBoundsAndNoOverflow(
   dialog: import('@playwright/test').Locator,
 ): Promise<void> {
@@ -352,10 +391,9 @@ test.describe('TASK-0104: Automation Dry-Run Modal, Run/Delivery Log & ClientTim
     } as const;
 
     for (const locale of ['en', 'de'] as const) {
-      await page.emulateMedia({ colorScheme: 'light' });
-      await page.setViewportSize({ width: 1280, height: 800 });
       await page.goto(`/${locale}/clients/${clientId}`);
-      await expect(page.locator('[data-testid="client-timeline-section"]')).toBeVisible();
+      const timelineSection = page.locator('[data-testid="client-timeline-section"]');
+      await expect(timelineSection).toBeVisible();
 
       const expectedItems = locale === 'de' ? expectedByLocale.de : expectedByLocale.en;
       for (const item of expectedItems) {
@@ -365,24 +403,35 @@ test.describe('TASK-0104: Automation Dry-Run Modal, Run/Delivery Log & ClientTim
         await expect(row.locator('span[aria-hidden="true"] svg')).toBeVisible();
       }
 
-      const axeLight = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-        .analyze();
-      expect(axeLight.violations).toEqual([]);
+      for (const vp of [
+        { width: 1280, height: 800 },
+        { width: 375, height: 667 },
+      ]) {
+        await page.emulateMedia({ colorScheme: 'light' });
+        await page.setViewportSize(vp);
 
-      await page.emulateMedia({ colorScheme: 'dark' });
-      await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
-      const axeDark = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-        .analyze();
-      expect(axeDark.violations).toEqual([]);
+        if (vp.width === 375) {
+          const hasOverflow = await page.evaluate(
+            () => document.documentElement.scrollWidth > window.innerWidth,
+          );
+          expect(hasOverflow).toBe(false);
+        }
 
+        await assertVisibleInteractiveTargets(timelineSection);
+
+        const axeLight = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+          .analyze();
+        expect(axeLight.violations).toEqual([]);
+
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await page.waitForFunction(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
+        const axeDark = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+          .analyze();
+        expect(axeDark.violations).toEqual([]);
+      }
       await page.emulateMedia({ colorScheme: 'light' });
-      await page.setViewportSize({ width: 375, height: 667 });
-      const hasOverflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth,
-      );
-      expect(hasOverflow).toBe(false);
     }
   });
 
@@ -410,15 +459,37 @@ test.describe('TASK-0104: Automation Dry-Run Modal, Run/Delivery Log & ClientTim
         expect(hasSectionOverflow).toBe(false);
       }
 
-      // Check Light & Dark Axe on Runs tab and Deliveries tab at 1280px & 375px
+      // Check Light & Dark Axe + target sizes on Runs tab, Deliveries tab, and DryRunModal at 1280px & 375px
+      const runLogSection = page.locator('[data-testid="automation-run-log-section"]');
       for (const vp of [
         { width: 1280, height: 800 },
         { width: 375, height: 667 },
       ]) {
         await page.setViewportSize(vp);
+
+        // I1-U02: Ensure both Run Log tabs sit evenly on a single row at 375px without uneven wrapping
+        const [runsTabBox, deliveriesTabBox] = await Promise.all([
+          page.locator('[data-testid="run-log-tab-runs"]').boundingBox(),
+          page.locator('[data-testid="run-log-tab-deliveries"]').boundingBox(),
+        ]);
+        expect(runsTabBox).not.toBeNull();
+        expect(deliveriesTabBox).not.toBeNull();
+        if (runsTabBox && deliveriesTabBox) {
+          expect(Math.abs(runsTabBox.y - deliveriesTabBox.y)).toBeLessThanOrEqual(2);
+        }
+
+        // I1-U01: Keyboard ArrowRight / ArrowLeft moves DOM focus cleanly between tabs
+        await page.locator('[data-testid="run-log-tab-runs"]').focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator('[data-testid="run-log-tab-deliveries"]')).toBeFocused();
+        await page.keyboard.press('ArrowLeft');
+        await expect(page.locator('[data-testid="run-log-tab-runs"]')).toBeFocused();
+
         for (const tab of ['runs', 'deliveries'] as const) {
           await page.locator(`[data-testid="run-log-tab-${tab}"]`).click();
           await page.emulateMedia({ colorScheme: 'light' });
+          await assertVisibleInteractiveTargets(runLogSection);
+
           const axeLight = await new AxeBuilder({ page })
             .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
             .analyze();
@@ -436,12 +507,20 @@ test.describe('TASK-0104: Automation Dry-Run Modal, Run/Delivery Log & ClientTim
         await page.locator('[data-testid="run-log-tab-runs"]').click();
         await page.emulateMedia({ colorScheme: 'light' });
 
-        // Open DryRunModal, wait for dialog ready, check geometry + Light & Dark Axe
+        // Open DryRunModal, wait for dialog ready, check geometry + target sizes + Light & Dark Axe
         await page.locator(`[data-testid="dry-run-automation-${SHOOT_REMINDER_RULE_ID}"]`).click();
         const dryRunModal = page.locator('[data-testid="automation-dry-run-modal"]');
         await waitForDialogReady(dryRunModal);
         await expect(page.locator('[data-testid="dry-run-results"]')).toBeVisible();
         await assertDialogBoundsAndNoOverflow(dryRunModal);
+        await assertVisibleInteractiveTargets(dryRunModal);
+
+        // I1-U01: Dry-run EN/DE preview tabs also move DOM focus on ArrowRight / ArrowLeft
+        await page.locator('[data-testid="dry-run-locale-en-0"]').focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator('[data-testid="dry-run-locale-de-0"]')).toBeFocused();
+        await page.keyboard.press('ArrowLeft');
+        await expect(page.locator('[data-testid="dry-run-locale-en-0"]')).toBeFocused();
 
         const modalAxeLight = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])

@@ -508,6 +508,7 @@ describe('TASK-0104: AutomationDryRunModal, AutomationRunLogSection & ClientTime
       );
 
       expect(runsHtml).toContain('data-testid="automation-run-log-section"');
+      expect(runsHtml).toContain('grid w-full grid-cols-2 sm:inline-flex sm:w-auto');
       expect(runsHtml).toContain('data-testid="run-log-filter-status-all"');
       expect(runsHtml).toContain('data-testid="run-log-filter-status-scheduled"');
       expect(runsHtml).toContain('data-testid="run-log-filter-status-held"');

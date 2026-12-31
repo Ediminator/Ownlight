@@ -308,6 +308,11 @@ export interface AutomationDryRunControllerDeps {
   t: TranslationFunction;
 }
 
+function focusSiblingTab(currentTarget: HTMLButtonElement, selector: string): void {
+  const tablist = currentTarget.closest('[role="tablist"]');
+  tablist?.querySelector<HTMLButtonElement>(selector)?.focus();
+}
+
 /**
  * Pure controller factory for `AutomationDryRunModal`.
  */
@@ -354,15 +359,19 @@ export function createAutomationDryRunController(deps: AutomationDryRunControlle
   };
 
   const handleLocaleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    let nextLocale: AutomationLocale | null = null;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      deps.setPreviewLocale((prev) => (prev === 'en' ? 'de' : 'en'));
+      const currentLocale = e.currentTarget.dataset.locale ?? deps.previewLocale;
+      nextLocale = currentLocale === 'en' ? 'de' : 'en';
     } else if (e.key === 'Home') {
-      e.preventDefault();
-      deps.setPreviewLocale('en');
+      nextLocale = 'en';
     } else if (e.key === 'End') {
+      nextLocale = 'de';
+    }
+    if (nextLocale) {
       e.preventDefault();
-      deps.setPreviewLocale('de');
+      deps.setPreviewLocale(nextLocale);
+      focusSiblingTab(e.currentTarget, `[role="tab"][data-locale="${nextLocale}"]`);
     }
   };
 
@@ -482,15 +491,19 @@ export function createAutomationRunLogController(deps: AutomationRunLogControlle
   };
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    let nextTab: AutomationLogTab | null = null;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      deps.setActiveTab((prev) => (prev === 'runs' ? 'deliveries' : 'runs'));
+      const currentTab = e.currentTarget.dataset.tab ?? deps.activeTab;
+      nextTab = currentTab === 'runs' ? 'deliveries' : 'runs';
     } else if (e.key === 'Home') {
-      e.preventDefault();
-      deps.setActiveTab('runs');
+      nextTab = 'runs';
     } else if (e.key === 'End') {
+      nextTab = 'deliveries';
+    }
+    if (nextTab) {
       e.preventDefault();
-      deps.setActiveTab('deliveries');
+      deps.setActiveTab(nextTab);
+      focusSiblingTab(e.currentTarget, `[role="tab"][data-tab="${nextTab}"]`);
     }
   };
 

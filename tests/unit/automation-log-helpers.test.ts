@@ -443,24 +443,55 @@ describe('TASK-0104: automation-log-helpers pure helpers & controllers', () => {
     expect(previewLocale).toBe('de');
 
     const preventDefault = vi.fn();
+    const focusTarget = vi.fn();
+    const mockTablist = {
+      querySelector: vi.fn().mockReturnValue({ focus: focusTarget }),
+    };
     ctrl.handleLocaleTabKeyDown({
       key: 'ArrowLeft',
       preventDefault,
+      currentTarget: {
+        dataset: { locale: 'de' },
+        closest: () => mockTablist,
+      },
     } as unknown as React.KeyboardEvent<HTMLButtonElement>);
     expect(preventDefault).toHaveBeenCalled();
     expect(previewLocale).toBe('en');
+    expect(mockTablist.querySelector).toHaveBeenCalledWith('[role="tab"][data-locale="en"]');
+    expect(focusTarget).toHaveBeenCalledTimes(1);
 
     ctrl.handleLocaleTabKeyDown({
       key: 'End',
       preventDefault,
+      currentTarget: {
+        dataset: { locale: 'en' },
+        closest: () => mockTablist,
+      },
     } as unknown as React.KeyboardEvent<HTMLButtonElement>);
     expect(previewLocale).toBe('de');
+    expect(mockTablist.querySelector).toHaveBeenCalledWith('[role="tab"][data-locale="de"]');
 
     ctrl.handleLocaleTabKeyDown({
       key: 'Home',
       preventDefault,
+      currentTarget: {
+        dataset: { locale: 'de' },
+        closest: () => mockTablist,
+      },
     } as unknown as React.KeyboardEvent<HTMLButtonElement>);
     expect(previewLocale).toBe('en');
+
+    // Non-navigation key does not prevent default or change locale
+    const tabPreventDefault = vi.fn();
+    ctrl.handleLocaleTabKeyDown({
+      key: 'Tab',
+      preventDefault: tabPreventDefault,
+      currentTarget: {
+        dataset: {},
+        closest: () => null,
+      },
+    } as unknown as React.KeyboardEvent<HTMLButtonElement>);
+    expect(tabPreventDefault).not.toHaveBeenCalled();
 
     // Error branch (unauthenticated / server failure)
     simulateAction.mockResolvedValueOnce({
@@ -608,19 +639,52 @@ describe('TASK-0104: automation-log-helpers pure helpers & controllers', () => {
     await ctrl.retryRun('run-4');
     expect(errorMessage).toBe('errors.UNAUTHENTICATED');
 
-    // Additional controller edge & error branches
+    // Additional controller edge & error branches (including I1-U01 DOM focus sync on tabs)
+    const runTabFocus = vi.fn();
+    const runTablist = {
+      querySelector: vi.fn().mockReturnValue({ focus: runTabFocus }),
+    };
     ctrl.handleTabKeyDown({
       key: 'ArrowRight',
       preventDefault: vi.fn(),
+      currentTarget: {
+        dataset: { tab: 'runs' },
+        closest: () => runTablist,
+      },
     } as unknown as React.KeyboardEvent<HTMLButtonElement>);
+    expect(runTablist.querySelector).toHaveBeenCalledWith('[role="tab"][data-tab="deliveries"]');
+    expect(runTabFocus).toHaveBeenCalledTimes(1);
+
     ctrl.handleTabKeyDown({
       key: 'Home',
       preventDefault: vi.fn(),
+      currentTarget: {
+        dataset: { tab: 'deliveries' },
+        closest: () => runTablist,
+      },
     } as unknown as React.KeyboardEvent<HTMLButtonElement>);
+    expect(runTablist.querySelector).toHaveBeenCalledWith('[role="tab"][data-tab="runs"]');
+
     ctrl.handleTabKeyDown({
       key: 'End',
       preventDefault: vi.fn(),
+      currentTarget: {
+        dataset: { tab: 'runs' },
+        closest: () => runTablist,
+      },
     } as unknown as React.KeyboardEvent<HTMLButtonElement>);
+    expect(runTablist.querySelector).toHaveBeenCalledWith('[role="tab"][data-tab="deliveries"]');
+
+    const nonArrowPrevent = vi.fn();
+    ctrl.handleTabKeyDown({
+      key: 'Enter',
+      preventDefault: nonArrowPrevent,
+      currentTarget: {
+        dataset: {},
+        closest: () => null,
+      },
+    } as unknown as React.KeyboardEvent<HTMLButtonElement>);
+    expect(nonArrowPrevent).not.toHaveBeenCalled();
 
     ctrl.handleCancelRunOpenClick({
       currentTarget: { dataset: { runId: 'run-2' } },

@@ -33,6 +33,12 @@ export async function seedAllE2eAutomationLogsAndTimeline(pglite: PGlite): Promi
     throw new Error('Could not resolve client_id for E2E_PROJECT_INQUIRY_2_ID');
   }
 
+  const contactRes = await pglite.query<{ id: string }>(
+    `SELECT id FROM client_contacts WHERE client_id = $1 ORDER BY is_primary DESC, created_at ASC LIMIT 1`,
+    [clientId],
+  );
+  const primaryContactId = contactRes.rows[0]?.id ?? null;
+
   const starterAutomationId = '01920000-0000-7000-8000-000000000701';
   const chainId = '01920000-0000-7000-8000-000000000899';
 
@@ -143,13 +149,14 @@ export async function seedAllE2eAutomationLogsAndTimeline(pglite: PGlite): Promi
         automation_run_id, recipient_role, category, locale, subject_preview, status,
         suppression_reason, error_class, sent_at, created_at
       ) VALUES (
-        $1, $2, NULL, $3, $4, 1,
-        $5, 'primary_contact', $6, $7, $8, $9,
-        $10, NULL, $11, $12
+        $1, $2, $3, $4, $5, 1,
+        $6, 'primary_contact', $7, $8, $9, $10,
+        $11, NULL, $12, $13
       ) ON CONFLICT (id) DO NOTHING`,
       [
         msg.id,
         clientId,
+        primaryContactId,
         E2E_PROJECT_INQUIRY_2_ID,
         msg.templateId,
         msg.runId,

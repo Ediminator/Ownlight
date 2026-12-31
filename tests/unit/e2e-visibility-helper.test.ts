@@ -464,4 +464,16 @@ describe('TASK-0093: Static E2E waitForTimeout and run-artifact regression guard
     const offenders = specs.flatMap((spec) => findRunArtifactOffenders(spec.label, spec.content));
     expect(offenders).toEqual([]);
   });
+
+  it('AC-3 (TASK-0105): epic-e8-journey.spec.ts obeys Playwright guardrails (zero waitForTimeout, zero run-artifact paths, zero setup/sign-in login helpers, waitForDialogReady before dialog Axe scans)', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '../..');
+    const specPath = path.join(repoRoot, 'tests/e2e/epic-e8-journey.spec.ts');
+    const content = fs.readFileSync(specPath, 'utf8');
+
+    expect(findWaitForTimeoutOffenders('tests/e2e/epic-e8-journey.spec.ts', content)).toEqual([]);
+    expect(findRunArtifactOffenders('tests/e2e/epic-e8-journey.spec.ts', content)).toEqual([]);
+    expect(content).not.toContain('/en/setup');
+    expect(content).not.toContain('signInOwner');
+    expect(content).toContain('waitForDialogReady');
+  });
 });

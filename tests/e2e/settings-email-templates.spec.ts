@@ -208,6 +208,14 @@ test.describe('TASK-0102: Email Templates Manager & Preview UI E2E', () => {
     ).toContainText('Archived');
     await page.locator('[data-testid="email-template-filter-status-archived"]').click();
     await expect(duplicatedRow).toBeVisible();
+
+    // I1-U02: verify Archived status badge is visible at 375px mobile viewport
+    await page.setViewportSize({ width: 375, height: 667 });
+    await expect(
+      page.locator(`[data-testid="email-template-mobile-status-${E2E_DUPLICATE_TEST_SLUG}"]`),
+    ).toContainText('Archived');
+    await page.setViewportSize({ width: 1280, height: 800 });
+
     await page.locator('[data-testid="email-template-filter-status-all"]').click();
   });
 
@@ -282,6 +290,9 @@ test.describe('TASK-0102: Email Templates Manager & Preview UI E2E', () => {
 
     await page.locator('[data-testid="save-email-template-btn"]').click();
     await expect(page.locator('[data-testid="email-editor-error-summary"]')).toBeVisible();
+    // I1-U03: visible error dots appear on both EN and DE language tabs
+    await expect(page.locator('[data-testid="email-editor-tab-en-error-dot"]')).toBeVisible();
+    await expect(page.locator('[data-testid="email-editor-tab-de-error-dot"]')).toBeVisible();
     await expect(page.locator('#email-template-name-error')).toContainText(
       'Vorlagenname ist erforderlich.',
     );
@@ -300,6 +311,25 @@ test.describe('TASK-0102: Email Templates Manager & Preview UI E2E', () => {
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.goto(`/${locale}/settings/emails`);
       await expect(page.locator('[data-testid="email-templates-section"]')).toBeVisible();
+
+      // I1-U01: verify zero desktop table horizontal overflow & visible row action buttons across 1024px, 1280px, 1440px
+      for (const desktopWidth of [1024, 1280, 1440]) {
+        await page.setViewportSize({ width: desktopWidth, height: 800 });
+        const tableWrapper = page.locator('[data-testid="email-templates-table-wrapper"]');
+        const tableHasOverflow = await tableWrapper.evaluate(
+          (el) => el.scrollWidth > el.clientWidth,
+        );
+        expect(tableHasOverflow).toBe(false);
+
+        const archiveBtnBox = await page
+          .locator('[data-testid="archive-email-template-booking-confirmation"]')
+          .boundingBox();
+        expect(archiveBtnBox).not.toBeNull();
+        if (archiveBtnBox) {
+          expect(archiveBtnBox.x + archiveBtnBox.width).toBeLessThanOrEqual(desktopWidth);
+        }
+      }
+      await page.setViewportSize({ width: 1280, height: 800 });
 
       // Target size check on templates section controls
       const listTargetIssues = await page.evaluate(() => {
@@ -408,9 +438,12 @@ test.describe('TASK-0102: Email Templates Manager & Preview UI E2E', () => {
       await page.locator('[data-testid="close-email-preview-btn"]').click();
       await expect(previewDialog).not.toBeVisible();
 
-      // Mobile 375px reflow + Axe check
+      // Mobile 375px reflow + mobile status badge + Axe check
       await page.emulateMedia({ colorScheme: 'light' });
       await page.setViewportSize({ width: 375, height: 667 });
+      await expect(
+        page.locator('[data-testid="email-template-mobile-status-booking-confirmation"]'),
+      ).toBeVisible();
       const hasOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth,
       );

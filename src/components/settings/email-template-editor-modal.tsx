@@ -387,7 +387,19 @@ function EmailTemplateEditorForm({
             >
               <span>{t('templates.editor.tabEnglish')}</span>
               {hasEnErrors && (
-                <span className="sr-only">({t('templates.editor.tabHasErrors')})</span>
+                <>
+                  <span
+                    aria-hidden="true"
+                    data-testid="email-editor-tab-en-error-dot"
+                    className={cn(
+                      'h-2 w-2 rounded-full shrink-0',
+                      activeTab === 'en'
+                        ? 'bg-red-400 dark:bg-red-600'
+                        : 'bg-red-600 dark:bg-red-400',
+                    )}
+                  />
+                  <span className="sr-only">({t('templates.editor.tabHasErrors')})</span>
+                </>
               )}
             </button>
             <button
@@ -410,7 +422,19 @@ function EmailTemplateEditorForm({
             >
               <span>{t('templates.editor.tabGerman')}</span>
               {hasDeErrors && (
-                <span className="sr-only">({t('templates.editor.tabHasErrors')})</span>
+                <>
+                  <span
+                    aria-hidden="true"
+                    data-testid="email-editor-tab-de-error-dot"
+                    className={cn(
+                      'h-2 w-2 rounded-full shrink-0',
+                      activeTab === 'de'
+                        ? 'bg-red-400 dark:bg-red-600'
+                        : 'bg-red-600 dark:bg-red-400',
+                    )}
+                  />
+                  <span className="sr-only">({t('templates.editor.tabHasErrors')})</span>
+                </>
               )}
             </button>
           </div>

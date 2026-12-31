@@ -214,7 +214,9 @@ describe('TASK-0102: Email Templates Manager UI & Preview Tests', () => {
         initialTemplateToArchive={firstSeeded}
       />,
     );
+    expect(htmlList).toContain('data-testid="email-templates-table-wrapper"');
     expect(htmlList).toContain('data-testid="email-template-row-archived-old-promo"');
+    expect(htmlList).toContain('data-testid="email-template-mobile-status-archived-old-promo"');
     expect(htmlList).toContain('data-testid="restore-email-template-archived-old-promo"');
     expect(htmlList).toContain('data-testid="email-template-archive-dialog"');
     expect(htmlList).toContain('Archive Email Template?');
@@ -238,6 +240,8 @@ describe('TASK-0102: Email Templates Manager UI & Preview Tests', () => {
     );
     expect(htmlDe).toContain('E-Mail-Vorlage archivieren?');
     expect(htmlDe).toContain('Wiederherstellen');
+    expect(htmlDe).toContain('data-testid="email-template-mobile-status-archived-old-promo"');
+    expect(htmlDe).toContain('Archiviert');
   });
 
   it('AC-2, AC-3, AC-6: EmailTemplateEditorModal renders marketing consent banner, grouped tokens, unknown-token warning, and validation errors in EN and DE', () => {
@@ -274,6 +278,7 @@ describe('TASK-0102: Email Templates Manager UI & Preview Tests', () => {
     expect(htmlEn).toContain('data-testid="insert-token-shoot.date"');
     expect(htmlEn).toContain('data-testid="insert-token-project.stage"');
     expect(htmlEn).toContain('data-testid="email-editor-error-summary"');
+    expect(htmlEn).toContain('data-testid="email-editor-tab-en-error-dot"');
     expect(htmlEn).toContain('aria-invalid="true"');
 
     currentLocale = 'de';
@@ -293,6 +298,7 @@ describe('TASK-0102: Email Templates Manager UI & Preview Tests', () => {
 
     expect(htmlDe).toContain('DSGVO Art. 6 Abs. 1 lit. a');
     expect(htmlDe).toContain('Unbekannte oder unzulässige Platzhalter erkannt');
+    expect(htmlDe).toContain('data-testid="email-editor-tab-de-error-dot"');
     expect(htmlDe).toContain('data-testid="email-template-subject-de-input"');
     expect(htmlDe).toContain('data-testid="email-template-body-de-textarea"');
 

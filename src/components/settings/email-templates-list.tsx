@@ -318,29 +318,29 @@ export function EmailTemplatesList({
           </p>
         </div>
       ) : (
-        <div className="w-full max-w-full overflow-x-auto rounded-lg border bg-background">
+        <div
+          data-testid="email-templates-table-wrapper"
+          className="w-full max-w-full overflow-x-auto rounded-lg border bg-background"
+        >
           <table className="w-full text-left text-sm" data-testid="email-templates-table">
             <thead className="bg-muted/50 border-b text-xs font-semibold uppercase text-muted-foreground">
               <tr>
-                <th scope="col" className="px-3 sm:px-4 py-3">
+                <th scope="col" className="px-3 py-3">
                   {t('templates.list.table.name')}
                 </th>
-                <th scope="col" className="px-3 py-3 hidden lg:table-cell">
-                  {t('templates.list.table.slug')}
-                </th>
-                <th scope="col" className="px-3 py-3 hidden sm:table-cell">
+                <th scope="col" className="px-2.5 py-3 hidden sm:table-cell">
                   {t('templates.list.table.category')}
                 </th>
-                <th scope="col" className="px-3 py-3 hidden sm:table-cell">
+                <th scope="col" className="px-2.5 py-3 hidden sm:table-cell">
                   {t('templates.list.table.version')}
                 </th>
-                <th scope="col" className="px-3 py-3 hidden md:table-cell">
+                <th scope="col" className="px-2.5 py-3 hidden xl:table-cell">
                   {t('templates.list.table.languages')}
                 </th>
-                <th scope="col" className="px-3 py-3 hidden sm:table-cell">
+                <th scope="col" className="px-2.5 py-3 hidden sm:table-cell">
                   {t('templates.list.table.status')}
                 </th>
-                <th scope="col" className="px-3 sm:px-4 py-3 text-right">
+                <th scope="col" className="px-3 py-3 text-right">
                   {t('templates.list.table.actions')}
                 </th>
               </tr>
@@ -356,11 +356,11 @@ export function EmailTemplatesList({
                     data-testid={`email-template-row-${item.slug}`}
                     className="hover:bg-muted/30 transition-colors"
                   >
-                    <td className="px-3 sm:px-4 py-3.5 min-w-0">
+                    <td className="px-3 py-3.5 min-w-0 max-w-[200px] sm:max-w-[240px] xl:max-w-[300px]">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span
                           data-testid={`email-template-name-${item.slug}`}
-                          className="font-medium text-foreground"
+                          className="font-medium text-foreground break-words"
                         >
                           {item.name}
                         </span>
@@ -373,7 +373,15 @@ export function EmailTemplatesList({
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1 max-w-md">
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <code
+                          data-testid={`email-template-slug-${item.slug}`}
+                          className="text-xs font-mono text-muted-foreground bg-muted px-1.5 py-0.5 rounded break-all"
+                        >
+                          {item.slug}
+                        </code>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1 line-clamp-2 break-words">
                         {subjectSummary}
                       </p>
                       <div className="flex items-center gap-1.5 mt-1.5 sm:hidden flex-wrap">
@@ -390,19 +398,23 @@ export function EmailTemplatesList({
                         <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-mono font-semibold bg-muted text-foreground">
                           {t('templates.list.versionBadge', { version: item.version })}
                         </span>
+                        <span
+                          data-testid={`email-template-mobile-status-${item.slug}`}
+                          className={cn(
+                            'inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium border',
+                            item.isActive
+                              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20'
+                              : 'text-muted-foreground border-border',
+                          )}
+                        >
+                          {item.isActive
+                            ? t('templates.list.activeBadge')
+                            : t('templates.list.archivedBadge')}
+                        </span>
                       </div>
                     </td>
 
-                    <td className="px-3 py-3.5 hidden lg:table-cell">
-                      <code
-                        data-testid={`email-template-slug-${item.slug}`}
-                        className="text-xs font-mono text-muted-foreground bg-muted px-1.5 py-0.5 rounded"
-                      >
-                        {item.slug}
-                      </code>
-                    </td>
-
-                    <td className="px-3 py-3.5 hidden sm:table-cell whitespace-nowrap">
+                    <td className="px-2.5 py-3.5 hidden sm:table-cell whitespace-nowrap">
                       <span
                         data-testid={`email-template-category-${item.slug}`}
                         className={cn(
@@ -416,7 +428,7 @@ export function EmailTemplatesList({
                       </span>
                     </td>
 
-                    <td className="px-3 py-3.5 hidden sm:table-cell whitespace-nowrap">
+                    <td className="px-2.5 py-3.5 hidden sm:table-cell whitespace-nowrap">
                       <span
                         data-testid={`email-template-version-${item.slug}`}
                         className="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-mono font-semibold bg-muted text-foreground"
@@ -425,7 +437,7 @@ export function EmailTemplatesList({
                       </span>
                     </td>
 
-                    <td className="px-3 py-3.5 hidden md:table-cell whitespace-nowrap">
+                    <td className="px-2.5 py-3.5 hidden xl:table-cell whitespace-nowrap">
                       <div className="flex flex-wrap items-center gap-1">
                         <span
                           data-testid={`email-template-en-ready-${item.slug}`}
@@ -456,7 +468,7 @@ export function EmailTemplatesList({
                       </div>
                     </td>
 
-                    <td className="px-3 py-3.5 hidden sm:table-cell whitespace-nowrap">
+                    <td className="px-2.5 py-3.5 hidden sm:table-cell whitespace-nowrap">
                       {item.isActive ? (
                         <span
                           data-testid={`email-template-status-${item.slug}`}
@@ -474,51 +486,48 @@ export function EmailTemplatesList({
                       )}
                     </td>
 
-                    <td className="px-3 sm:px-4 py-3.5 text-right lg:whitespace-nowrap">
-                      <div className="flex flex-wrap lg:flex-nowrap items-center justify-end gap-1">
+                    <td className="px-2.5 sm:px-3 py-3.5 text-right">
+                      <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-0.5">
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
+                          title={t('templates.list.previewAction')}
                           data-testid={`preview-email-template-${item.slug}`}
                           data-id={item.id}
                           onClick={controller.handlePreviewRowClick}
                           className="min-h-[36px] min-w-[36px] px-2 text-foreground hover:bg-muted"
                         >
-                          <Eye className="h-3.5 w-3.5 lg:mr-1" aria-hidden="true" />
-                          <span className="sr-only lg:not-sr-only lg:inline">
-                            {t('templates.list.previewAction')}
-                          </span>
+                          <Eye className="h-4 w-4" aria-hidden="true" />
+                          <span className="sr-only">{t('templates.list.previewAction')}</span>
                         </Button>
 
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
+                          title={t('templates.list.editAction')}
                           data-testid={`edit-email-template-${item.slug}`}
                           data-id={item.id}
                           onClick={controller.handleEditRowClick}
                           className="min-h-[36px] min-w-[36px] px-2 text-foreground hover:bg-muted"
                         >
-                          <Pencil className="h-3.5 w-3.5 lg:mr-1" aria-hidden="true" />
-                          <span className="sr-only lg:not-sr-only lg:inline">
-                            {t('templates.list.editAction')}
-                          </span>
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
+                          <span className="sr-only">{t('templates.list.editAction')}</span>
                         </Button>
 
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
+                          title={t('templates.list.duplicateAction')}
                           data-testid={`duplicate-email-template-${item.slug}`}
                           data-id={item.id}
                           onClick={controller.handleDuplicateRowClick}
                           className="min-h-[36px] min-w-[36px] px-2 text-foreground hover:bg-muted"
                         >
-                          <Copy className="h-3.5 w-3.5 lg:mr-1" aria-hidden="true" />
-                          <span className="sr-only lg:not-sr-only lg:inline">
-                            {t('templates.list.duplicateAction')}
-                          </span>
+                          <Copy className="h-4 w-4" aria-hidden="true" />
+                          <span className="sr-only">{t('templates.list.duplicateAction')}</span>
                         </Button>
 
                         {item.isActive ? (
@@ -526,30 +535,28 @@ export function EmailTemplatesList({
                             type="button"
                             variant="ghost"
                             size="sm"
+                            title={t('templates.list.archiveAction')}
                             data-testid={`archive-email-template-${item.slug}`}
                             data-id={item.id}
                             onClick={controller.handleArchiveRowClick}
                             className="min-h-[36px] min-w-[36px] px-2 text-red-600 dark:text-red-400 hover:bg-destructive/10"
                           >
-                            <Archive className="h-3.5 w-3.5 lg:mr-1" aria-hidden="true" />
-                            <span className="sr-only lg:not-sr-only lg:inline">
-                              {t('templates.list.archiveAction')}
-                            </span>
+                            <Archive className="h-4 w-4" aria-hidden="true" />
+                            <span className="sr-only">{t('templates.list.archiveAction')}</span>
                           </Button>
                         ) : (
                           <Button
                             type="button"
                             variant="ghost"
                             size="sm"
+                            title={t('templates.list.restoreAction')}
                             data-testid={`restore-email-template-${item.slug}`}
                             data-id={item.id}
                             onClick={controller.handleRestoreRowClick}
                             className="min-h-[36px] min-w-[36px] px-2 text-foreground hover:bg-muted"
                           >
-                            <RotateCcw className="h-3.5 w-3.5 lg:mr-1" aria-hidden="true" />
-                            <span className="sr-only lg:not-sr-only lg:inline">
-                              {t('templates.list.restoreAction')}
-                            </span>
+                            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                            <span className="sr-only">{t('templates.list.restoreAction')}</span>
                           </Button>
                         )}
                       </div>

@@ -7,6 +7,7 @@ import type { QueryClient } from '@/server/settings/repo';
 
 export interface CreateIsolatedTestDatabaseOptions {
   fresh?: boolean;
+  drizzleDir?: string;
 }
 
 export interface TestDatabaseInstance {
@@ -152,7 +153,7 @@ export async function createIsolatedTestDatabase(
 
   if (options?.fresh === true) {
     client = new PGlite();
-    await client.exec(loadMigrationSql());
+    await client.exec(loadMigrationSql(options.drizzleDir));
   } else {
     const snapshotBlob = await getSnapshotBlob();
     client = new PGlite({

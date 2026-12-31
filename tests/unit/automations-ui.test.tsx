@@ -298,8 +298,10 @@ describe('TASK-0103: AutomationsPage, AutomationsList & AutomationRuleModal UI t
     expect(htmlPause).toContain('data-testid="automation-cancel-pending-dialog"');
     expect(htmlPause).toContain('data-testid="automation-delete-dialog"');
     expect(htmlPause).toContain(`data-testid="dry-run-automation-${activeRule.id}"`);
-    // I1-U01: All 3 confirmation dialog headers reserve pr-10 text-left clearance for close button
-    expect(htmlPause.match(/pr-10 text-left/g)?.length).toBeGreaterThanOrEqual(3);
+    // I1-U01 / I2-U01: All 3 confirmation dialogs reserve pr-10 text-left, max-w-lg min-w-0, and wrapping footers
+    expect(htmlPause.match(/pr-10 text-left min-w-0/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(htmlPause.match(/max-w-lg min-w-0/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(htmlPause.match(/sm:flex-wrap sm:space-x-0/g)?.length).toBeGreaterThanOrEqual(3);
     // I1-U03: Trigger and actions summary pills wrap cleanly inside single inline text containers
     expect(htmlPause).toContain('inline-block rounded-md border border-border bg-muted/40');
 

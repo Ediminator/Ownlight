@@ -513,10 +513,10 @@ export function AutomationsList({
         <DialogContent
           data-testid="automation-toggle-dialog"
           closeAriaLabel={t('closeDialogAriaLabel')}
-          className="w-[calc(100vw-2rem)] max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6"
+          className="w-[calc(100vw-2rem)] max-w-lg min-w-0 max-h-[90vh] overflow-y-auto p-4 sm:p-6"
           onCloseAutoFocus={controller.handleToggleDialogCloseAutoFocus}
         >
-          <DialogHeader className="pr-10 text-left">
+          <DialogHeader className="pr-10 text-left min-w-0">
             <DialogTitle className="text-lg font-bold">
               {toggleTarget?.isEnabled
                 ? t('list.toggleDialog.pauseTitle')
@@ -529,7 +529,7 @@ export function AutomationsList({
             </DialogDescription>
           </DialogHeader>
 
-          <DialogFooter className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-4 border-t mt-4">
+          <DialogFooter className="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:space-x-0 items-stretch sm:items-center justify-end gap-2 pt-4 border-t mt-4 min-w-0">
             <Button
               type="button"
               variant="outline"
@@ -565,10 +565,10 @@ export function AutomationsList({
         <DialogContent
           data-testid="automation-cancel-pending-dialog"
           closeAriaLabel={t('closeDialogAriaLabel')}
-          className="w-[calc(100vw-2rem)] max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6"
+          className="w-[calc(100vw-2rem)] max-w-lg min-w-0 max-h-[90vh] overflow-y-auto p-4 sm:p-6"
           onCloseAutoFocus={controller.handleCancelPendingDialogCloseAutoFocus}
         >
-          <DialogHeader className="pr-10 text-left">
+          <DialogHeader className="pr-10 text-left min-w-0">
             <DialogTitle className="text-lg font-bold">
               {t('list.cancelPendingDialog.title')}
             </DialogTitle>
@@ -582,7 +582,7 @@ export function AutomationsList({
             </DialogDescription>
           </DialogHeader>
 
-          <DialogFooter className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-4 border-t mt-4">
+          <DialogFooter className="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:space-x-0 items-stretch sm:items-center justify-end gap-2 pt-4 border-t mt-4 min-w-0">
             <Button
               type="button"
               variant="outline"
@@ -614,10 +614,10 @@ export function AutomationsList({
         <DialogContent
           data-testid="automation-delete-dialog"
           closeAriaLabel={t('closeDialogAriaLabel')}
-          className="w-[calc(100vw-2rem)] max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6"
+          className="w-[calc(100vw-2rem)] max-w-lg min-w-0 max-h-[90vh] overflow-y-auto p-4 sm:p-6"
           onCloseAutoFocus={controller.handleDeleteDialogCloseAutoFocus}
         >
-          <DialogHeader className="pr-10 text-left">
+          <DialogHeader className="pr-10 text-left min-w-0">
             <DialogTitle className="text-lg font-bold">{t('list.deleteDialog.title')}</DialogTitle>
             <DialogDescription className="text-sm text-muted-foreground mt-2">
               {t('list.deleteDialog.description', {
@@ -626,7 +626,7 @@ export function AutomationsList({
             </DialogDescription>
           </DialogHeader>
 
-          <DialogFooter className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-4 border-t mt-4">
+          <DialogFooter className="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:space-x-0 items-stretch sm:items-center justify-end gap-2 pt-4 border-t mt-4 min-w-0">
             <Button
               type="button"
               variant="outline"

@@ -15,6 +15,36 @@ const E2E_CYCLE_HELPER_NAME = 'E2E Cycle Bridge A to B';
 const E2E_CYCLE_REVERSE_NAME = 'E2E Cycle Bridge B to A';
 const E2E_SHOOT_TITLE = 'E2E Automation Trigger Shoot';
 
+async function assertConfirmationDialogGeometry(
+  dialog: import('@playwright/test').Locator,
+): Promise<void> {
+  const hasOverflow = await dialog.evaluate((el) => el.scrollWidth > el.clientWidth);
+  expect(hasOverflow).toBe(false);
+
+  const [dialogBox, titleBox, closeBox] = await Promise.all([
+    dialog.boundingBox(),
+    dialog.locator('h2').boundingBox(),
+    dialog.locator('button:has(svg.lucide-x)').boundingBox(),
+  ]);
+  expect(dialogBox).not.toBeNull();
+  expect(titleBox).not.toBeNull();
+  expect(closeBox).not.toBeNull();
+  if (dialogBox && titleBox && closeBox) {
+    expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(closeBox.x);
+    const footerButtons = dialog
+      .locator('button')
+      .filter({ hasNot: dialog.page().locator('svg.lucide-x') });
+    const count = await footerButtons.count();
+    for (let i = 0; i < count; i += 1) {
+      const btnBox = await footerButtons.nth(i).boundingBox();
+      expect(btnBox).not.toBeNull();
+      if (btnBox) {
+        expect(btnBox.x + btnBox.width).toBeLessThanOrEqual(dialogBox.x + dialogBox.width + 0.5);
+      }
+    }
+  }
+}
+
 async function deleteRuleByNameIfPresent(
   page: import('@playwright/test').Page,
   ruleName: string,
@@ -404,6 +434,28 @@ test.describe('TASK-0103: Workflow Automations Workspace & Rule Modal E2E', () =
       '1 held run(s) restored to scheduled',
     );
 
+    // I2-U01: Verify automation-cancel-pending-dialog geometry at 1280px & 375px in EN and DE
+    for (const locale of ['en', 'de'] as const) {
+      await page.goto(`/${locale}/automations`);
+      const localizedCancelBtn = page.locator(
+        `[data-testid="cancel-pending-automation-${ruleId}"]`,
+      );
+      for (const vp of [
+        { width: 1280, height: 800 },
+        { width: 375, height: 667 },
+      ]) {
+        await page.setViewportSize(vp);
+        await localizedCancelBtn.click();
+        const cancelDialog = page.locator('[data-testid="automation-cancel-pending-dialog"]');
+        await waitForDialogReady(cancelDialog);
+        await assertConfirmationDialogGeometry(cancelDialog);
+        await page.locator('[data-testid="cancel-cancel-pending-btn"]').click();
+        await expect(cancelDialog).not.toBeVisible();
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/en/automations');
+
     // Cancel all pending runs
     await cancelPendingBtn.click();
     const cancelDialog = page.locator('[data-testid="automation-cancel-pending-dialog"]');
@@ -520,37 +572,27 @@ test.describe('TASK-0103: Workflow Automations Workspace & Rule Modal E2E', () =
         .analyze();
       expect(mobileAxeDark.violations).toEqual([]);
 
-      // I1-U01: Verify confirmation dialog title clears close (X) button at 375px in EN & DE
+      // I1-U01 / I2-U01: Verify confirmation dialogs clear close (X) button & fit inside container at 1280px & 375px in EN & DE
       await page.emulateMedia({ colorScheme: 'light' });
-      await page.locator(`[data-testid="toggle-automation-${firstStarter.id}"]`).click();
-      const toggleDialog = page.locator('[data-testid="automation-toggle-dialog"]');
-      await waitForDialogReady(toggleDialog);
-      const [toggleTitleBox, toggleCloseBox] = await Promise.all([
-        toggleDialog.locator('h2').boundingBox(),
-        toggleDialog.locator('button:has(svg.lucide-x)').boundingBox(),
-      ]);
-      expect(toggleTitleBox).not.toBeNull();
-      expect(toggleCloseBox).not.toBeNull();
-      if (toggleTitleBox && toggleCloseBox) {
-        expect(toggleTitleBox.x + toggleTitleBox.width).toBeLessThanOrEqual(toggleCloseBox.x);
-      }
-      await page.locator('[data-testid="cancel-toggle-automation-btn"]').click();
-      await expect(toggleDialog).not.toBeVisible();
+      for (const vp of [
+        { width: 1280, height: 800 },
+        { width: 375, height: 667 },
+      ]) {
+        await page.setViewportSize(vp);
+        await page.locator(`[data-testid="toggle-automation-${firstStarter.id}"]`).click();
+        const toggleDialog = page.locator('[data-testid="automation-toggle-dialog"]');
+        await waitForDialogReady(toggleDialog);
+        await assertConfirmationDialogGeometry(toggleDialog);
+        await page.locator('[data-testid="cancel-toggle-automation-btn"]').click();
+        await expect(toggleDialog).not.toBeVisible();
 
-      await page.locator(`[data-testid="delete-automation-${firstStarter.id}"]`).click();
-      const deleteDialog = page.locator('[data-testid="automation-delete-dialog"]');
-      await waitForDialogReady(deleteDialog);
-      const [deleteTitleBox, deleteCloseBox] = await Promise.all([
-        deleteDialog.locator('h2').boundingBox(),
-        deleteDialog.locator('button:has(svg.lucide-x)').boundingBox(),
-      ]);
-      expect(deleteTitleBox).not.toBeNull();
-      expect(deleteCloseBox).not.toBeNull();
-      if (deleteTitleBox && deleteCloseBox) {
-        expect(deleteTitleBox.x + deleteTitleBox.width).toBeLessThanOrEqual(deleteCloseBox.x);
+        await page.locator(`[data-testid="delete-automation-${firstStarter.id}"]`).click();
+        const deleteDialog = page.locator('[data-testid="automation-delete-dialog"]');
+        await waitForDialogReady(deleteDialog);
+        await assertConfirmationDialogGeometry(deleteDialog);
+        await page.locator('[data-testid="cancel-delete-automation-btn"]').click();
+        await expect(deleteDialog).not.toBeVisible();
       }
-      await page.locator('[data-testid="cancel-delete-automation-btn"]').click();
-      await expect(deleteDialog).not.toBeVisible();
     }
   });
 });

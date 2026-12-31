@@ -1,12 +1,9 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import nodemailer, { type Transporter } from 'nodemailer';
-import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
 import { eq, and, desc } from 'drizzle-orm';
-import * as schema from '@/server/db/schema';
 import type { DbClient } from '@/server/db/client';
+import { createIsolatedTestDatabase } from './db-test-helper';
 import { user } from '@/server/db/schema/auth';
 import { clients, clientContacts } from '@/server/db/schema/clients';
 import { consentRecords } from '@/server/db/schema/consents';
@@ -65,27 +62,6 @@ export interface E8WorkerDriverResult {
   dsarLeaksSensitiveKeys: boolean;
 }
 
-function loadMigrationSqlFromDir(drizzleDir: string): string {
-  const metaJournalPath = path.resolve(drizzleDir, 'meta/_journal.json');
-  if (fs.existsSync(metaJournalPath)) {
-    const journal = JSON.parse(fs.readFileSync(metaJournalPath, 'utf8')) as {
-      entries: { tag: string }[];
-    };
-    return journal.entries
-      .map((entry) => {
-        const sqlFile = path.resolve(drizzleDir, `${entry.tag}.sql`);
-        return fs.existsSync(sqlFile) ? fs.readFileSync(sqlFile, 'utf8') : '';
-      })
-      .join('\n');
-  }
-  return fs
-    .readdirSync(drizzleDir)
-    .filter((f) => f.endsWith('.sql'))
-    .sort()
-    .map((f) => fs.readFileSync(path.resolve(drizzleDir, f), 'utf8'))
-    .join('\n');
-}
-
 export async function runE8WorkerAndSmtpVerification(options: {
   smtpPort: number;
   drizzleDir: string;
@@ -98,9 +74,11 @@ export async function runE8WorkerAndSmtpVerification(options: {
   resetEphemeralTestOutboxKeyForTests();
   resetEphemeralTestQuestionnaireTokenKeyForTests();
 
-  const pglite = new PGlite();
-  await pglite.exec(loadMigrationSqlFromDir(options.drizzleDir));
-  const dbClient = drizzle(pglite, { schema }) as unknown as DbClient;
+  const testDb = await createIsolatedTestDatabase({
+    fresh: true,
+    drizzleDir: options.drizzleDir,
+  });
+  const dbClient = testDb.db as unknown as DbClient;
 
   const globalBag = globalThis as unknown as {
     db?: DbClient;
@@ -654,7 +632,7 @@ export async function runE8WorkerAndSmtpVerification(options: {
     globalBag.db = prevGlobalDb;
     delete globalBag.__e8MockCookies;
     delete globalBag.__e8MockHeaders;
-    await pglite.close();
+    await testDb.destroy();
     if (origEncKey === undefined) {
       delete process.env.ENCRYPTION_KEY;
     } else {

@@ -12,6 +12,7 @@
     "clients": "Kund:innen",
     "projects": "Projekte",
     "calendar": "Kalender",
+    "automations": "Automatisierungen",
     "settings": "Einstellungen",
     "skipLink": "Zum Hauptinhalt springen",
     "openMenu": "Navigationsmenü öffnen",
@@ -55,6 +56,10 @@
     "calendar": {
       "title": "Kalender",
       "description": "Kalenderansicht für Foto-Sessions, Fristen und Buchungen."
+    },
+    "automations": {
+      "title": "Automatisierungen",
+      "description": "Automatisieren Sie Kunden-Nachrichten, Shooting-Erinnerungen, Aufgaben und Pipeline-Phasen."
     },
     "settings": {
       "title": "Einstellungen",
@@ -4025,5 +4030,186 @@
       "GENERIC": "Ein Fehler ist aufgetreten. Bitte versuchen Sie es erneut."
     },
     "studioFooter": "Fragen? Kontaktieren Sie {studioName}."
+  },
+  "automations": {
+    "closeDialogAriaLabel": "Dialog schließen",
+    "list": {
+      "title": "Workflow-Automatisierungen",
+      "description": "Erstellen Sie Regeln für Phasenwechsel, Shooting-Termine, signierte Verträge oder abgeschlossene Fragebögen. Standardregeln bleiben pausiert, bis Sie sie aktivieren.",
+      "createButton": "Neue Automatisierung",
+      "searchLabel": "Automatisierungen suchen",
+      "searchPlaceholder": "Nach Regelname oder Beschreibung suchen...",
+      "statusFilterLabel": "Nach Status filtern",
+      "filters": {
+        "all": "Alle",
+        "active": "Aktiv",
+        "paused": "Pausiert"
+      },
+      "emptyTitle": "Keine passenden Automatisierungen",
+      "emptyDescription": "Keine Workflow-Automatisierungen entsprechen dem aktuellen Filter oder es wurden noch keine erstellt.",
+      "status": {
+        "active": "Aktiv",
+        "paused": "Pausiert"
+      },
+      "systemBadge": "Vorlage",
+      "allProjectTypes": "Alle Projekttypen",
+      "pendingCount": "{count, plural, =0 {0 ausstehend} one {# ausstehend} other {# ausstehend}}",
+      "actionsCount": "{count, plural, one {# Aktion} other {# Aktionen}}",
+      "pauseButton": "Pausieren",
+      "resumeButton": "Aktivieren",
+      "cancelPendingButton": "Ausstehende abbrechen",
+      "dryRunButton": "Testlauf",
+      "editButton": "Bearbeiten",
+      "deleteButton": "Löschen",
+      "pausedSuccess": "Automatisierung pausiert. {count} geplante Ausführung(en) wurden zurückgestellt.",
+      "resumedSuccess": "Automatisierung aktiviert. {count} zurückgestellte Ausführung(en) wurden wieder eingeplant.",
+      "resumedWithStaleSuccess": "Automatisierung aktiviert. {resumed} zurückgestellte Ausführung(en) wieder eingeplant und {stale} überfällige (>24h) übersprungen (Stale-Fenster).",
+      "cancelledPendingSuccess": "{count} ausstehende Ausführung(en) für diese Automatisierung abgebrochen.",
+      "deletedSuccess": "Automatisierung gelöscht.",
+      "savedSuccess": "Automatisierungsregel gespeichert.",
+      "toggleDialog": {
+        "pauseTitle": "Automatisierungsregel pausieren?",
+        "pauseDescription": "Das Pausieren von „{name}“ stoppt neue Auslöser sofort und verschiebt geplante Ausführungen in den Status „Zurückgestellt“, sodass während der Pause nichts gesendet wird.",
+        "pauseConfirm": "Regel pausieren",
+        "resumeTitle": "Automatisierungsregel aktivieren?",
+        "resumeDescription": "Das Aktivieren von „{name}“ schaltet diese Regel frei und plant zurückgestellte Ausführungen wieder ein. Ausführungen, die mehr als 24 Stunden überfällig sind, werden automatisch übersprungen (Stale-Fenster), statt verspätet gesendet zu werden.",
+        "resumeConfirm": "Regel aktivieren",
+        "cancelButton": "Abbrechen",
+        "submittingButton": "Wird aktualisiert..."
+      },
+      "cancelPendingDialog": {
+        "title": "Alle ausstehenden Ausführungen abbrechen?",
+        "description": "Dadurch werden {count} geplante oder zurückgestellte Ausführung(en) für „{name}“ endgültig abgebrochen. Abgebrochene Ausführungen werden beim Aktivieren nicht nachgeholt.",
+        "confirmButton": "Alle ausstehenden abbrechen",
+        "cancellingButton": "Wird abgebrochen...",
+        "cancelButton": "Ausführungen behalten"
+      },
+      "deleteDialog": {
+        "title": "Automatisierungsregel löschen?",
+        "description": "Das Löschen von „{name}“ entfernt die Regel dauerhaft und bricht alle geplanten oder zurückgestellten Ausführungen ab.",
+        "confirmButton": "Regel löschen",
+        "deletingButton": "Wird gelöscht...",
+        "cancelButton": "Abbrechen"
+      }
+    },
+    "triggers": {
+      "stage_changed": "Phase geändert",
+      "days_before_shoot": "Tage vor dem Shooting",
+      "days_after_shoot": "Tage nach dem Shooting",
+      "document_signed": "Vertrag signiert",
+      "questionnaire_completed": "Fragebogen ausgefüllt",
+      "summary": {
+        "stageChangedAny": "Beliebige Phase -> {toStage}",
+        "stageChangedFromTo": "{fromStage} -> {toStage}",
+        "daysBeforeShoot": "{days} Tag(e) vor Shooting · {time} (Shooting-Zeitzone)",
+        "daysAfterShoot": "{days} Tag(e) nach Shooting · {time} (Shooting-Zeitzone)",
+        "documentSignedAny": "Jeder vollständig signierte Vertrag",
+        "documentSignedTemplate": "Vertrag signiert: {template}",
+        "questionnaireCompletedAny": "Jeder ausgefüllte Fragebogen",
+        "questionnaireCompletedTemplate": "Fragebogen ausgefüllt: {template}"
+      }
+    },
+    "actionsSummary": {
+      "sendEmail": "E-Mail senden: {template}",
+      "createTask": "Aufgabe erstellen: {title}",
+      "moveStage": "Phase wechseln -> {stage}",
+      "moreCount": "+{count} weitere"
+    },
+    "projectTypes": {
+      "all": "Alle Projekttypen",
+      "wedding": "Hochzeit",
+      "portrait": "Porträt",
+      "commercial": "Kommerziell",
+      "event": "Event",
+      "video": "Video",
+      "general": "Allgemein"
+    },
+    "recipientModes": {
+      "primary_contact": "Hauptkontakt",
+      "all_contacts": "Alle Kontakte",
+      "owner": "Studio-Inhaber:in"
+    },
+    "modal": {
+      "createTitle": "Neue Automatisierungsregel",
+      "editTitle": "Automatisierungsregel bearbeiten",
+      "description": "Legen Sie einen Auslöser und bis zu 5 geordnete Aktionen fest. Regeln bleiben pausiert, sofern sie nicht explizit aktiviert werden.",
+      "validationSummary": "Bitte beheben Sie {count} Validierungsfehler vor dem Speichern.",
+      "nameLabel": "Regelname",
+      "namePlaceholder": "z.B. Buchungsbestätigung per E-Mail",
+      "descriptionLabel": "Beschreibung",
+      "descriptionPlaceholder": "Optionale interne Notiz, wann diese Regel greift",
+      "projectTypeLabel": "Projekttyp-Filter",
+      "enabledLabel": "Regel sofort aktivieren",
+      "enabledHelp": "Standardregeln und neue Regeln sind standardmäßig pausiert, bis Sie sie aktivieren (Privacy by Default).",
+      "triggerSectionTitle": "Auslöser",
+      "triggerTypeLabel": "Auslösendes Ereignis",
+      "fromStageLabel": "Von Phase (optional)",
+      "anyStageOption": "Beliebige Phase",
+      "toStageLabel": "Zu Phase",
+      "selectStageOption": "Pipeline-Phase auswählen...",
+      "offsetDaysLabel": "Tagesabstand (1–365)",
+      "sendTimeLocalLabel": "Sendezeit (24h HH:MM)",
+      "sendTimeHelp": "Wird in der IANA-Zeitzone des Shootings (shoot.timezone) berechnet, nicht in der Browser-Zeitzone.",
+      "primaryShootOnlyLabel": "Nur Haupt-Shooting",
+      "primaryShootOnlyHelp": "Nur für das früheste Haupt-Shooting des Projekts planen statt für jeden Termin.",
+      "contractTemplateLabel": "Vertragsvorlagen-Filter (optional)",
+      "anyContractTemplateOption": "Beliebige Vertragsvorlage",
+      "documentSignedNoteTitle": "Nur vollständig signierte Verträge",
+      "documentSignedNoteBody": "Dieser Auslöser wird erst ausgelöst, wenn ein Vertrag vollständig unterzeichnet ist (status === 'signed') und alle erforderlichen Unterschriften vorliegen.",
+      "questionnaireTemplateLabel": "Fragebogenvorlagen-Filter (optional)",
+      "anyQuestionnaireTemplateOption": "Beliebige Fragebogenvorlage",
+      "actionsSectionTitle": "Aktionen (1–5 in Reihenfolge)",
+      "actionsLimitHint": "{count} / 5 Aktionen",
+      "addActionButton": "Aktion hinzufügen",
+      "actionItemHeading": "Aktion #{index}",
+      "actionTypeLabel": "Aktionstyp",
+      "actionTypes": {
+        "send_email": "E-Mail senden",
+        "create_task": "Projektaufgabe erstellen",
+        "move_stage": "Pipeline-Phase wechseln"
+      },
+      "moveUpAria": "Aktion #{index} nach oben verschieben",
+      "moveDownAria": "Aktion #{index} nach unten verschieben",
+      "removeActionAria": "Aktion #{index} entfernen",
+      "emailTemplateLabel": "E-Mail-Vorlage",
+      "selectTemplateOption": "E-Mail-Vorlage auswählen...",
+      "archivedTemplateSuffix": "(Archiviert)",
+      "recipientModeLabel": "Empfänger",
+      "taskTitleLabel": "Aufgabentitel",
+      "taskTitlePlaceholder": "z.B. Vorbereitungs-Checkliste senden",
+      "taskStageLabel": "Aufgaben-Phase (optional)",
+      "noStageOption": "Keine bestimmte Phase",
+      "taskDueOffsetLabel": "Fälligkeits-Abstand in Tagen (optional)",
+      "taskDueOffsetHelp": "Tage relativ zum Auslöse- oder Shooting-Datum (-365 bis 365).",
+      "targetStageLabel": "Zielphase",
+      "cancelButton": "Abbrechen",
+      "saveButton": "Regel speichern",
+      "savingButton": "Wird gespeichert..."
+    },
+    "errors": {
+      "CYCLE_DETECTED": "Zyklus erkannt: Diese Regel würde eine Endlosschleife bei Phasenwechseln auslösen. Passen Sie Auslöser oder Zielphase vor dem Speichern an.",
+      "CYCLE_DETECTED_WITH_PATH": "Zyklus erkannt ({path}): Diese Regel würde eine Endlosschleife bei Phasenwechseln auslösen. Passen Sie Auslöser oder Zielphase vor dem Speichern an.",
+      "VALIDATION_FAILED": "Bitte prüfen Sie Ihre Angaben und füllen Sie alle Pflichtfelder aus.",
+      "NOT_FOUND": "Die angeforderte Automatisierungsregel oder referenzierte Vorlage/Phase wurde nicht gefunden.",
+      "INVALID_STATE": "Diese Aktion kann im aktuellen Zustand nicht ausgeführt werden.",
+      "UNAUTHENTICATED": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
+      "FORBIDDEN": "Nur Studio-Inhaber:innen dürfen Workflow-Automatisierungen verwalten.",
+      "INTERNAL_ERROR": "Die Workflow-Automatisierung konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut."
+    },
+    "modalValidation": {
+      "nameRequired": "Regelname ist erforderlich.",
+      "nameTooLong": "Der Regelname darf maximal 150 Zeichen lang sein.",
+      "descriptionTooLong": "Die Beschreibung darf maximal 500 Zeichen lang sein.",
+      "toStageRequired": "Die Ziel-Auslöserphase ist erforderlich.",
+      "offsetDaysRange": "Der Tagesabstand muss eine ganze Zahl zwischen 1 und 365 sein.",
+      "sendTimeInvalid": "Die Sendezeit muss eine gültige 24-Stunden-Zeit im Format HH:MM sein (z. B. 09:00).",
+      "actionsRequired": "Mindestens eine Aktion ist erforderlich.",
+      "actionsMax": "Pro Regel sind maximal 5 Aktionen zulässig.",
+      "templateRequired": "Bitte wählen Sie eine E-Mail-Vorlage aus.",
+      "taskTitleRequired": "Ein Aufgabentitel ist erforderlich.",
+      "taskTitleTooLong": "Der Aufgabentitel darf maximal 255 Zeichen lang sein.",
+      "dueOffsetRange": "Der Fälligkeits-Abstand muss eine ganze Zahl zwischen -365 und 365 sein.",
+      "targetStageRequired": "Bitte wählen Sie eine Zielphase aus."
+    }
   }
 }

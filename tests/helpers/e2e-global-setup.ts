@@ -15,6 +15,7 @@ import {
   seedPublicStateE2eQuestionnaires,
 } from './e2e-questionnaires-helper';
 import { seedEmailTemplates } from '../../src/server/db/seeds/email-templates';
+import { seedWorkflowAutomations } from '../../src/server/db/seeds/automations';
 import type { DbClient } from '../../src/server/db/client';
 
 export const E2E_OWNER_EMAIL = 'owner@example.com';
@@ -72,6 +73,9 @@ export default async function globalSetup() {
 
   // Seed 6 bilingual starter email templates for /settings/emails E2E tests (TASK-0102)
   await seedEmailTemplates(dbClient as unknown as DbClient);
+
+  // Seed 5 paused-by-default starter workflow automations for /automations E2E tests (TASK-0103)
+  await seedWorkflowAutomations(dbClient as unknown as DbClient);
 
   await pglite.close();
 }

@@ -74,7 +74,9 @@ import {
   listAutomationsService,
   listAutomationRunsService,
   listEmailMessagesService,
+  getPendingAutomationRunCountsService,
 } from '@/server/automations/service';
+import { getPendingAutomationRunCounts } from '@/server/automations/repo';
 import {
   handleDomainTriggerEvent,
   scheduleShootDateAutomations,
@@ -1482,5 +1484,44 @@ describe('TASK-0099: Workflow Automation Engine, Cycle Guards, Pause/Resume, and
       (await listEmailMessagesService(undefined, { auth: ownerAuth, client: dbClient }, dbClient))
         .total,
     ).toBeGreaterThan(0);
+
+    // TASK-0103: getPendingAutomationRunCounts counts scheduled + held runs per rule
+    await dbClient.insert(automationRuns).values([
+      {
+        id: generateUuidV7(),
+        automationId: inactiveRule.data.id,
+        automationNameSnapshot: inactiveRule.data.name,
+        projectId,
+        clientId,
+        triggerType: 'document_signed',
+        dedupeKey: `sched-${generateUuidV7()}`,
+        status: 'scheduled',
+        scheduledFor: new Date(Date.now() + 3600_000),
+        chainId: generateUuidV7(),
+        chainDepth: 0,
+        visitedAutomationIds: [],
+      },
+      {
+        id: generateUuidV7(),
+        automationId: inactiveRule.data.id,
+        automationNameSnapshot: inactiveRule.data.name,
+        projectId,
+        clientId,
+        triggerType: 'document_signed',
+        dedupeKey: `held-${generateUuidV7()}`,
+        status: 'held',
+        scheduledFor: new Date(Date.now() + 7200_000),
+        chainId: generateUuidV7(),
+        chainDepth: 0,
+        visitedAutomationIds: [],
+      },
+    ]);
+    const rawCounts = await getPendingAutomationRunCounts(dbClient);
+    expect(rawCounts[inactiveRule.data.id]).toBe(2);
+    const serviceCounts = await getPendingAutomationRunCountsService(
+      { auth: ownerAuth, client: dbClient },
+      dbClient,
+    );
+    expect(serviceCounts[inactiveRule.data.id]).toBe(2);
   });
 });

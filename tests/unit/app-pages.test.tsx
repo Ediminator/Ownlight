@@ -19,6 +19,9 @@ import ProjectsPage, {
 import CalendarPage, {
   generateMetadata as generateCalendarMetadata,
 } from '@/app/[locale]/calendar/page';
+import AutomationsPage, {
+  generateMetadata as generateAutomationsMetadata,
+} from '@/app/[locale]/automations/page';
 import AvailabilitySettingsPage, {
   generateMetadata as generateAvailabilityMetadata,
 } from '@/app/[locale]/settings/calendar/availability/page';
@@ -143,6 +146,27 @@ vi.mock('@/server/calendar/service', () => ({
   getAvailabilitySchedules: vi.fn().mockResolvedValue([]),
   getAllAvailabilityOverrides: vi.fn().mockResolvedValue([]),
   getBookingTypes: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock('@/server/automations/service', () => ({
+  listAutomationsService: vi.fn().mockResolvedValue([]),
+  getPendingAutomationRunCountsService: vi.fn().mockResolvedValue({}),
+}));
+
+vi.mock('@/server/email/templates-repo', () => ({
+  listEmailTemplates: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock('@/server/projects/stages', () => ({
+  getPipelineStages: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock('@/server/contracts/template-repo', () => ({
+  listContractTemplates: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock('@/server/questionnaires/template-repo', () => ({
+  listQuestionnaireTemplates: vi.fn().mockResolvedValue([]),
 }));
 
 describe('App placeholder and auth pages', () => {
@@ -311,6 +335,45 @@ describe('App placeholder and auth pages', () => {
       params: Promise.resolve({ locale: 'de' }),
     });
     expect(metaDeFallback.title).toBe('Studiokalender · Ownlight');
+  });
+
+  it('AC-1: renders AutomationsPage component', async () => {
+    const el = await AutomationsPage({
+      params: Promise.resolve({ locale: 'en' }),
+    });
+    expect(React.isValidElement(el)).toBe(true);
+  });
+
+  it('AC-6: redirects unauthenticated users to sign-in on AutomationsPage', async () => {
+    const { requireOwner } = await import('@/server/auth/guards');
+    const { redirect } = await import('next/navigation');
+    vi.mocked(requireOwner).mockRejectedValueOnce(new Error('Unauthorized'));
+
+    const el = await AutomationsPage({
+      params: Promise.resolve({ locale: 'de' }),
+    });
+    expect(el).toBeNull();
+    expect(redirect).toHaveBeenCalledWith('/de/sign-in?callbackUrl=/de/automations');
+  });
+
+  it('AC-1: generates metadata for AutomationsPage', async () => {
+    const metaEn = await generateAutomationsMetadata({
+      params: Promise.resolve({ locale: 'en' }),
+    });
+    expect(metaEn.title).toContain('translated-title');
+
+    const { getTranslations } = await import('next-intl/server');
+    vi.mocked(getTranslations).mockRejectedValueOnce(new Error('Metadata translation fail'));
+    const metaDeFallback = await generateAutomationsMetadata({
+      params: Promise.resolve({ locale: 'de' }),
+    });
+    expect(metaDeFallback.title).toBe('Automatisierungen · Ownlight');
+
+    vi.mocked(getTranslations).mockRejectedValueOnce(new Error('Metadata translation fail en'));
+    const metaEnFallback = await generateAutomationsMetadata({
+      params: Promise.resolve({ locale: 'en' }),
+    });
+    expect(metaEnFallback.title).toBe('Automations · Ownlight');
   });
 
   it('renders SettingsPage component', () => {

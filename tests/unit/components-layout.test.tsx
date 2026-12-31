@@ -57,11 +57,20 @@ describe('Shell Layout and Navigation Components', () => {
     expect(html).toContain('translated-skipLink');
   });
 
-  it('renders NavLinks component with active and non-active links and triggers onNavigate', () => {
+  it('AC-1: renders NavLinks with Automations (/automations) between Calendar and Settings', () => {
     const onNavigate = vi.fn();
     const html = renderToStaticMarkup(<NavLinks onNavigate={onNavigate} />);
     expect(html).toContain('href="/leads"');
     expect(html).toContain('aria-current="page"');
+    expect(html).toContain('href="/automations"');
+    expect(html).toContain('translated-automations');
+
+    const calendarIdx = html.indexOf('href="/calendar"');
+    const automationsIdx = html.indexOf('href="/automations"');
+    const settingsIdx = html.indexOf('href="/settings"');
+    expect(calendarIdx).toBeGreaterThan(-1);
+    expect(automationsIdx).toBeGreaterThan(calendarIdx);
+    expect(settingsIdx).toBeGreaterThan(automationsIdx);
 
     // Trigger onNavigate
     const el = NavLinks({ onNavigate }) as React.ReactElement<{

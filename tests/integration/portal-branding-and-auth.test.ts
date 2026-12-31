@@ -298,7 +298,7 @@ describe('TASK-0107: Portal Branding, Logo API, Session Auth & Rate Limiters Int
     expect(tamperRes.status).toBe(500);
 
     // Remove logo clears DB and deletes file
-    const removeRes = await removePortalLogoAction({ client: dbClient, storageDir: tmpStorageDir });
+    const removeRes = await removePortalLogoAction(dbClient);
     expect(removeRes.success).toBe(true);
     const afterRemoveGet = await getPublicBrandingLogo(
       new NextRequest('http://localhost:3000/api/public/branding/logo'),
@@ -310,9 +310,9 @@ describe('TASK-0107: Portal Branding, Logo API, Session Auth & Rate Limiters Int
     const removeAgainRes = await removePortalLogoAction(dbClient);
     expect(removeAgainRes.success).toBe(true);
 
-    // Upload via { client, storageDir } options, test missing/empty/malformed inputs & 404 missing file / 500 DB error
+    // Test missing/empty/malformed inputs & 404 missing file / 500 DB error
     const missingFileForm = new FormData();
-    expect(await uploadPortalLogoAction(missingFileForm, { client: dbClient })).toMatchObject({
+    expect(await uploadPortalLogoAction(missingFileForm, dbClient)).toMatchObject({
       success: false,
       code: 'VALIDATION_FAILED',
     });
@@ -355,10 +355,7 @@ describe('TASK-0107: Portal Branding, Logo API, Session Auth & Rate Limiters Int
 
     const webpForm = new FormData();
     webpForm.set('file', new File([new Uint8Array(rawWebp)], 'logo.webp', { type: 'image/webp' }));
-    const webpUploadRes = await uploadPortalLogoAction(webpForm, {
-      client: dbClient,
-      storageDir: tmpStorageDir,
-    });
+    const webpUploadRes = await uploadPortalLogoAction(webpForm, dbClient);
     expect(webpUploadRes.success).toBe(true);
     if (!webpUploadRes.success) throw new Error('Expected WebP upload success');
     expect(webpUploadRes.data.logoMimeType).toBe('image/webp');
@@ -638,12 +635,13 @@ describe('TASK-0107: Portal Branding, Logo API, Session Auth & Rate Limiters Int
     const beforeRollbackFiles = await fsp
       .readdir(path.resolve(tmpStorageDir, 'branding'))
       .catch(() => []);
-    const rollbackRes = await uploadPortalLogoAction(rollbackForm, {
-      client: failingUpdateDb,
-      storageDir: tmpStorageDir,
-    });
+    const rollbackRes = await uploadPortalLogoAction(rollbackForm, failingUpdateDb);
     expect(rollbackRes.success).toBe(false);
-    if (!rollbackRes.success) expect(rollbackRes.code).toBe('INTERNAL_ERROR');
+    if (!rollbackRes.success) {
+      expect(rollbackRes.code).toBe('INTERNAL_ERROR');
+      expect(rollbackRes.error).toBe('Failed to upload portal logo');
+      expect(rollbackRes.error).not.toContain('Simulated DB write error');
+    }
     const afterRollbackFiles = await fsp
       .readdir(path.resolve(tmpStorageDir, 'branding'))
       .catch(() => []);

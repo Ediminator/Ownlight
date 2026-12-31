@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import fs from 'node:fs';
 import path from 'node:path';
 
 vi.mock('server-only', () => ({}));
@@ -92,5 +93,15 @@ describe('TASK-0107: Portal Branding Audit Allowlist & Server Action Guardrails'
     const normalizedFiles = result.discoveredFiles.map((f) => f.replace(/\\/g, '/'));
     expect(normalizedFiles).toContain('server/portal/branding-actions.ts');
     expect(result.violations).toEqual([]);
+  });
+
+  it('I1-CI01: server action module src/server/portal/branding-actions.ts never accepts storageDir or driver parameters', () => {
+    const actionsSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/server/portal/branding-actions.ts'),
+      'utf8',
+    );
+    expect(actionsSource).not.toContain('storageDir');
+    expect(actionsSource).not.toContain('StorageDriver');
+    expect(actionsSource).not.toContain('PortalBrandingActionOptions');
   });
 });

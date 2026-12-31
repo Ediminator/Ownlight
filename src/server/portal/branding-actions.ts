@@ -6,7 +6,6 @@ import { z } from 'zod';
 import { db as defaultDb, type DbClient } from '@/server/db/client';
 import { requireOwner, ForbiddenError, type AuthContext } from '@/server/auth/guards';
 import { logger } from '@/server/log';
-import type { StorageDriver } from '@/server/storage/driver';
 import { MAX_PORTAL_LOGO_BYTES, BrandingStorageValidationError } from '@/server/portal/storage';
 import {
   QuestionnaireFileTooLargeError,
@@ -22,42 +21,10 @@ import {
   removePortalLogo,
   getPortalBrandingSettings,
   type PortalBrandingSettings,
-  type PortalLogoStorageOptions,
 } from './branding-service';
 
 export type PortalBrandingActionResult<T = unknown> =
   { success: true; data: T } | { success: false; code: string; error: string; fields?: string[] };
-
-export interface PortalBrandingActionOptions extends PortalLogoStorageOptions {
-  client?: DbClient;
-}
-
-function isDbClientLike(value: unknown): value is DbClient {
-  return (
-    value !== null &&
-    value !== undefined &&
-    typeof value === 'object' &&
-    ('select' in value || 'query' in value || 'transaction' in value)
-  );
-}
-
-function resolveActionArgs(
-  clientOrOptions?: DbClient | PortalBrandingActionOptions,
-  extraOptions?: PortalLogoStorageOptions,
-): { client: DbClient; driver?: StorageDriver; storageDir?: string } {
-  if (isDbClientLike(clientOrOptions)) {
-    return {
-      client: clientOrOptions,
-      driver: extraOptions?.driver,
-      storageDir: extraOptions?.storageDir,
-    };
-  }
-  return {
-    client: clientOrOptions?.client ?? defaultDb,
-    driver: clientOrOptions?.driver ?? extraOptions?.driver,
-    storageDir: clientOrOptions?.storageDir ?? extraOptions?.storageDir,
-  };
-}
 
 function safeRevalidate(path: string): void {
   try {
@@ -120,7 +87,7 @@ function mapBrandingError(
   return {
     success: false,
     code: 'INTERNAL_ERROR',
-    error: err instanceof Error ? err.message : fallbackMessage,
+    error: fallbackMessage,
   };
 }
 
@@ -153,11 +120,8 @@ export async function getPortalBrandingSettingsAction(
  */
 export async function uploadPortalLogoAction(
   formData: FormData,
-  clientOrOptions?: DbClient | PortalBrandingActionOptions,
-  extraOptions?: PortalLogoStorageOptions,
+  client: DbClient = defaultDb,
 ): Promise<PortalBrandingActionResult<PortalBrandingSettings>> {
-  const { client, driver, storageDir } = resolveActionArgs(clientOrOptions, extraOptions);
-
   let auth: AuthContext;
   try {
     auth = await requireOwner({ client });
@@ -192,7 +156,7 @@ export async function uploadPortalLogoAction(
 
   try {
     const rawBuffer = Buffer.from(await entry.arrayBuffer());
-    const data = await uploadPortalLogo({ rawBuffer, driver, storageDir }, { auth, client });
+    const data = await uploadPortalLogo({ rawBuffer }, { auth, client });
     safeRevalidate('/settings/portal');
     safeRevalidate('/portal');
     return { success: true, data };
@@ -206,11 +170,8 @@ export async function uploadPortalLogoAction(
  * Strictly requires authenticated studio owner.
  */
 export async function removePortalLogoAction(
-  clientOrOptions?: DbClient | PortalBrandingActionOptions,
-  extraOptions?: PortalLogoStorageOptions,
+  client: DbClient = defaultDb,
 ): Promise<PortalBrandingActionResult<PortalBrandingSettings>> {
-  const { client, driver, storageDir } = resolveActionArgs(clientOrOptions, extraOptions);
-
   let auth: AuthContext;
   try {
     auth = await requireOwner({ client });
@@ -219,7 +180,7 @@ export async function removePortalLogoAction(
   }
 
   try {
-    const data = await removePortalLogo({ driver, storageDir }, { auth, client });
+    const data = await removePortalLogo(undefined, { auth, client });
     safeRevalidate('/settings/portal');
     safeRevalidate('/portal');
     return { success: true, data };

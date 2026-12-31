@@ -10,7 +10,14 @@ export type ConsentPurpose = (typeof CONSENT_PURPOSES)[number];
 export const CONSENT_STATUSES = ['granted', 'withdrawn'] as const;
 export type ConsentStatus = (typeof CONSENT_STATUSES)[number];
 
-export const CONSENT_METHODS = ['in_person', 'paper_form', 'email', 'phone', 'other'] as const;
+export const CONSENT_METHODS = [
+  'in_person',
+  'paper_form',
+  'email',
+  'phone',
+  'unsubscribe_link',
+  'other',
+] as const;
 export type ConsentMethod = (typeof CONSENT_METHODS)[number];
 
 /**
@@ -44,7 +51,7 @@ export const consentRecords = pgTable(
     check('consent_records_status_check', sql`status IN ('granted', 'withdrawn')`),
     check(
       'consent_records_method_check',
-      sql`method IN ('in_person', 'paper_form', 'email', 'phone', 'other')`,
+      sql`method IN ('in_person', 'paper_form', 'email', 'phone', 'unsubscribe_link', 'other')`,
     ),
     check(
       'consent_records_actor_type_check',

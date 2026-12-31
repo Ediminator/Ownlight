@@ -204,6 +204,13 @@
       "when": 1797891100720,
       "tag": "0028_strong_enchantress",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798753198546,
+      "tag": "0029_bouncy_ben_grimm",
+      "breakpoints": true
     }
   ]
 }

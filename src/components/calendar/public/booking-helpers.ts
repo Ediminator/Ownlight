@@ -521,6 +521,7 @@ export interface ExecutePublicSlotLoadParams {
   setErrorBanner: (error: string | null) => void;
   setSlots: (slots: AvailableSlot[]) => void;
   updateSelectedDate: (updater: (prev: string) => string) => void;
+  syncViewMonth?: (year: number, month: number) => void;
   generalErrorText: string;
 }
 
@@ -540,6 +541,7 @@ export async function executePublicSlotLoad({
   setErrorBanner,
   setSlots,
   updateSelectedDate,
+  syncViewMonth,
   generalErrorText,
 }: ExecutePublicSlotLoadParams): Promise<void> {
   setLoading(true);
@@ -564,7 +566,31 @@ export async function executePublicSlotLoad({
     if (res.success && res.data) {
       const nextSlots = res.data.slots;
       setSlots(nextSlots);
-      updateSelectedDate((prev) => resolveSelectedDateAfterSlotLoad(prev, nextSlots));
+      let resolvedDate = '';
+      updateSelectedDate((prev) => {
+        resolvedDate = resolveSelectedDateAfterSlotLoad(prev, nextSlots);
+        return resolvedDate;
+      });
+
+      if (!options?.preserveErrorBanner && syncViewMonth && nextSlots.length > 0) {
+        const viewedPrefix = `${String(year)}-${String(month + 1).padStart(2, '0')}-`;
+        const hasViewedMonthSlots = nextSlots.some((s) => s.date.startsWith(viewedPrefix));
+        const targetDate = resolvedDate || (nextSlots[0]?.date ?? '');
+        const dateMatch = /^(\d{4})-(\d{2})-\d{2}$/.exec(targetDate);
+        if (!hasViewedMonthSlots && dateMatch) {
+          const resolvedYear = Number(dateMatch[1]);
+          const resolvedMonth = Number(dateMatch[2]) - 1;
+          const resolvedPrefix = `${String(resolvedYear)}-${String(resolvedMonth + 1).padStart(2, '0')}-`;
+          if (
+            resolvedMonth >= 0 &&
+            resolvedMonth <= 11 &&
+            (resolvedYear !== year || resolvedMonth !== month) &&
+            nextSlots.some((s) => s.date.startsWith(resolvedPrefix))
+          ) {
+            syncViewMonth(resolvedYear, resolvedMonth);
+          }
+        }
+      }
     }
   } catch {
     setErrorBanner(generalErrorText);

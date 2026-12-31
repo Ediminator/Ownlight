@@ -14,6 +14,8 @@ import {
   seedCompletedE2eQuestionnaire,
   seedPublicStateE2eQuestionnaires,
 } from './e2e-questionnaires-helper';
+import { seedEmailTemplates } from '../../src/server/db/seeds/email-templates';
+import type { DbClient } from '../../src/server/db/client';
 
 export const E2E_OWNER_EMAIL = 'owner@example.com';
 export const E2E_OWNER_PASSWORD = 'ValidOwnerPassword123!';
@@ -67,6 +69,9 @@ export default async function globalSetup() {
   await seedAllE2eQuestionnaireTemplates(pglite);
   await seedCompletedE2eQuestionnaire(pglite);
   await seedPublicStateE2eQuestionnaires(pglite);
+
+  // Seed 6 bilingual starter email templates for /settings/emails E2E tests (TASK-0102)
+  await seedEmailTemplates(dbClient as unknown as DbClient);
 
   await pglite.close();
 }

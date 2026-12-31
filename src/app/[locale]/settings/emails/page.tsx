@@ -6,9 +6,11 @@ import { Link } from '@/i18n/navigation';
 import { requireOwner } from '@/server/auth/guards';
 import { getSmtpSettingsSummary } from '@/server/email/smtp-config';
 import { resolveEnvSmtpConfig } from '@/server/email/smtp-env';
+import { listEmailTemplates } from '@/server/email/templates-repo';
 import { SettingsNav } from '@/components/settings/settings-nav';
 import { SmtpSettingsCard } from '@/components/settings/smtp-settings-card';
 import { SendTestEmailDialog } from '@/components/settings/send-test-email-dialog';
+import { EmailTemplatesList } from '@/components/settings/email-templates-list';
 import type { EnvSmtpFallbackSummary } from '@/components/settings/smtp-settings-helpers';
 
 export const dynamic = 'force-dynamic';
@@ -39,18 +41,18 @@ export default async function EmailsSettingsPage({
 }) {
   const { locale } = await params;
 
-  let ownerEmail = '';
+  let auth;
   try {
-    const auth = await requireOwner();
-    ownerEmail = auth.user.email;
+    auth = await requireOwner();
   } catch {
     redirect(`/${locale}/sign-in?callbackUrl=/${locale}/settings/emails`);
   }
 
   const resolvedLocale = locale === 'de' ? 'de' : 'en';
-  const [t, summary] = await Promise.all([
+  const [t, summary, initialTemplates] = await Promise.all([
     getTranslations({ locale: resolvedLocale, namespace: 'settings.emails' }),
     getSmtpSettingsSummary(),
+    listEmailTemplates({}, auth),
   ]);
 
   const envConfig = resolveEnvSmtpConfig();
@@ -65,7 +67,7 @@ export default async function EmailsSettingsPage({
     <div className="container mx-auto px-4 py-6">
       <SettingsNav />
 
-      <div className="space-y-6 max-w-4xl mx-auto" data-testid="settings-emails-view">
+      <div className="space-y-8 max-w-5xl mx-auto" data-testid="settings-emails-view">
         {/* Breadcrumbs */}
         <nav
           aria-label={t('breadcrumbs.ariaLabel')}
@@ -93,7 +95,7 @@ export default async function EmailsSettingsPage({
             <p className="text-sm text-muted-foreground max-w-2xl">{t('description')}</p>
           </div>
 
-          <SendTestEmailDialog defaultRecipientEmail={ownerEmail} locale={resolvedLocale} />
+          <SendTestEmailDialog defaultRecipientEmail={auth.user.email} locale={resolvedLocale} />
         </div>
 
         <SmtpSettingsCard
@@ -101,6 +103,8 @@ export default async function EmailsSettingsPage({
           envFallback={envFallback}
           locale={resolvedLocale}
         />
+
+        <EmailTemplatesList initialTemplates={initialTemplates} locale={resolvedLocale} />
       </div>
     </div>
   );

@@ -260,7 +260,10 @@ test.describe
     test.setTimeout(120000);
 
     // 1. Cookieless client fills and submits the questionnaire with repeatable timeline entries
-    const clientContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const clientContext = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+      extraHTTPHeaders: { 'x-forwarded-for': '192.0.2.185' },
+    });
     const clientPage = await clientContext.newPage();
     try {
       await clientPage.goto(`/en/q/${activeShareToken}`);

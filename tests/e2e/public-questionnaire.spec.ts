@@ -137,6 +137,7 @@ test.describe.serial('TASK-0084: Cookieless Public Questionnaire Completion Page
     const clientContext = await browser.newContext({
       storageState: { cookies: [], origins: [] },
       timezoneId: 'America/New_York',
+      extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.184' },
     });
 
     try {
@@ -216,6 +217,7 @@ test.describe.serial('TASK-0084: Cookieless Public Questionnaire Completion Page
     const clientContext = await browser.newContext({
       storageState: { cookies: [], origins: [] },
       timezoneId: 'America/New_York',
+      extraHTTPHeaders: { 'x-forwarded-for': '203.0.113.186' },
     });
 
     try {

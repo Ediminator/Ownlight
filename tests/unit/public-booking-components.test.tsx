@@ -1513,6 +1513,100 @@ describe('Public Booking Components & Routes (Unit Tests)', () => {
       expect(currentErrorBanner).toBe('Something went wrong. Please try again.');
     });
 
+    it('AC-4: executePublicSlotLoad invokes syncViewMonth when viewed month has 0 slots and nextSlots starts in next month, and skips when viewed month has slots or preserveErrorBanner is true', async () => {
+      const janSlot = createMockSlot({
+        date: '2027-01-01',
+        starts_at: '2027-01-01T09:00:00.000Z',
+        ends_at: '2027-01-01T09:45:00.000Z',
+        startsAt: '2027-01-01T09:00:00.000Z',
+        endsAt: '2027-01-01T09:45:00.000Z',
+        startsAtUtc: '2027-01-01T09:00:00.000Z',
+        endsAtUtc: '2027-01-01T09:45:00.000Z',
+      });
+      const decSlot = createMockSlot({
+        date: '2026-12-31',
+        starts_at: '2026-12-31T10:00:00.000Z',
+        ends_at: '2026-12-31T10:45:00.000Z',
+        startsAt: '2026-12-31T10:00:00.000Z',
+        endsAt: '2026-12-31T10:45:00.000Z',
+        startsAtUtc: '2026-12-31T10:00:00.000Z',
+        endsAtUtc: '2026-12-31T10:45:00.000Z',
+      });
+
+      const syncViewMonth = vi.fn();
+      let selected = '2026-12-31';
+
+      // 1. Viewed month 2026-12 has 0 slots, first available slot is 2027-01-01 -> syncViewMonth(2027, 0)
+      await executePublicSlotLoad({
+        slug: 'discovery-consultation',
+        year: 2026,
+        month: 11,
+        timezone: 'Europe/Berlin',
+        fetchSlots: vi.fn().mockResolvedValue({
+          success: true,
+          data: { slots: [janSlot], studioTimezone: 'Europe/Berlin' },
+        }),
+        setLoading: () => undefined,
+        setErrorBanner: () => undefined,
+        setSlots: () => undefined,
+        updateSelectedDate: (updater) => {
+          selected = updater(selected);
+        },
+        syncViewMonth,
+        generalErrorText: 'Something went wrong. Please try again.',
+      });
+      expect(selected).toBe('2027-01-01');
+      expect(syncViewMonth).toHaveBeenCalledTimes(1);
+      expect(syncViewMonth).toHaveBeenCalledWith(2027, 0);
+
+      // 2. Viewed month 2026-12 has slots -> syncViewMonth not called
+      syncViewMonth.mockClear();
+      selected = '2026-12-31';
+      await executePublicSlotLoad({
+        slug: 'discovery-consultation',
+        year: 2026,
+        month: 11,
+        timezone: 'Europe/Berlin',
+        fetchSlots: vi.fn().mockResolvedValue({
+          success: true,
+          data: { slots: [decSlot, janSlot], studioTimezone: 'Europe/Berlin' },
+        }),
+        setLoading: () => undefined,
+        setErrorBanner: () => undefined,
+        setSlots: () => undefined,
+        updateSelectedDate: (updater) => {
+          selected = updater(selected);
+        },
+        syncViewMonth,
+        generalErrorText: 'Something went wrong. Please try again.',
+      });
+      expect(syncViewMonth).not.toHaveBeenCalled();
+
+      // 3. preserveErrorBanner: true -> syncViewMonth not called
+      syncViewMonth.mockClear();
+      selected = '2026-12-31';
+      await executePublicSlotLoad({
+        slug: 'discovery-consultation',
+        year: 2026,
+        month: 11,
+        timezone: 'Europe/Berlin',
+        options: { preserveErrorBanner: true },
+        fetchSlots: vi.fn().mockResolvedValue({
+          success: true,
+          data: { slots: [janSlot], studioTimezone: 'Europe/Berlin' },
+        }),
+        setLoading: () => undefined,
+        setErrorBanner: () => undefined,
+        setSlots: () => undefined,
+        updateSelectedDate: (updater) => {
+          selected = updater(selected);
+        },
+        syncViewMonth,
+        generalErrorText: 'Something went wrong. Please try again.',
+      });
+      expect(syncViewMonth).not.toHaveBeenCalled();
+    });
+
     it('AC-5: renders localized collision alert banner with role="alert" in en and de matching catalogues', () => {
       const enMessages = JSON.parse(
         fs.readFileSync(path.resolve(process.cwd(), 'messages/en.json'), 'utf8'),

@@ -198,6 +198,42 @@ test.describe('App Shell, Theming, and Internationalization E2E', () => {
     await expect(menuTrigger).toBeFocused();
   });
 
+  test('AC-1: desktop sidebar and MobileNav show Automations between Calendar and Settings in EN and DE', async ({
+    page,
+  }) => {
+    for (const [locale, expectedOrder] of [
+      ['en', ['Calendar', 'Automations', 'Settings']],
+      ['de', ['Kalender', 'Automatisierungen', 'Einstellungen']],
+    ] as const) {
+      // Desktop sidebar
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`/${locale}`);
+      const sidebarLabels = await page.locator('aside nav a span').allInnerTexts();
+      const calIdx = sidebarLabels.indexOf(expectedOrder[0]);
+      const autoIdx = sidebarLabels.indexOf(expectedOrder[1]);
+      const setIdx = sidebarLabels.indexOf(expectedOrder[2]);
+      expect(calIdx).toBeGreaterThan(-1);
+      expect(autoIdx).toBe(calIdx + 1);
+      expect(setIdx).toBe(autoIdx + 1);
+      await expect(page.locator(`aside nav a[href="/${locale}/automations"]`)).toBeVisible();
+
+      // MobileNav drawer
+      await page.setViewportSize({ width: 375, height: 667 });
+      await page.locator('[data-testid="mobile-menu-trigger"]').click();
+      const drawer = page.locator('[data-testid="mobile-drawer"]');
+      await expect(drawer).toBeVisible();
+      const mobileLabels = await drawer.locator('nav a span').allInnerTexts();
+      const mCalIdx = mobileLabels.indexOf(expectedOrder[0]);
+      const mAutoIdx = mobileLabels.indexOf(expectedOrder[1]);
+      const mSetIdx = mobileLabels.indexOf(expectedOrder[2]);
+      expect(mCalIdx).toBeGreaterThan(-1);
+      expect(mAutoIdx).toBe(mCalIdx + 1);
+      expect(mSetIdx).toBe(mAutoIdx + 1);
+      await page.keyboard.press('Escape');
+      await expect(drawer).toBeHidden();
+    }
+  });
+
   test('AC-5: browser makes zero requests to third-party hosts on production build', async ({
     page,
   }) => {
@@ -244,7 +280,15 @@ test.describe('App Shell, Theming, and Internationalization E2E', () => {
   });
 
   test.describe('AC-3: Axe accessibility audit across all shell pages, locales, themes, and viewports', () => {
-    const pages = ['/', '/leads', '/clients', '/projects', '/calendar', '/settings'];
+    const pages = [
+      '/',
+      '/leads',
+      '/clients',
+      '/projects',
+      '/calendar',
+      '/automations',
+      '/settings',
+    ];
     const viewports = [
       { name: 'mobile', width: 375, height: 667 },
       { name: 'desktop', width: 1440, height: 900 },

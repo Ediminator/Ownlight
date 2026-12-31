@@ -154,6 +154,7 @@ export function PublicBookingScheduler({
   }, [bookingType.slug]);
 
   // Load available slots for the current month and timezone (AC-1, AC-2)
+  const hasSyncedInitialMonthRef = useRef(false);
   const loadSlots = useCallback(
     async (year: number, month: number, tz: string, options?: LoadSlotsOptions) => {
       await executePublicSlotLoad({
@@ -167,10 +168,17 @@ export function PublicBookingScheduler({
         setErrorBanner,
         setSlots,
         updateSelectedDate: setSelectedDate,
+        syncViewMonth: hasSyncedInitialMonthRef.current
+          ? undefined
+          : (nextYear, nextMonth) => {
+              hasSyncedInitialMonthRef.current = true;
+              setViewYear(nextYear);
+              setViewMonth(nextMonth);
+            },
         generalErrorText: tRef.current('errors.general'),
       });
     },
-    [bookingType.slug],
+    [bookingType.slug, setViewYear, setViewMonth],
   );
 
   useEffect(() => {
@@ -189,6 +197,7 @@ export function PublicBookingScheduler({
 
   // Month navigation handlers
   const handlePrevMonth = () => {
+    hasSyncedInitialMonthRef.current = true;
     setErrorBanner(null);
     const prev = getPrevMonth(viewYear, viewMonth);
     setViewYear(prev.year);
@@ -196,6 +205,7 @@ export function PublicBookingScheduler({
   };
 
   const handleNextMonth = () => {
+    hasSyncedInitialMonthRef.current = true;
     setErrorBanner(null);
     const next = getNextMonth(viewYear, viewMonth);
     setViewYear(next.year);

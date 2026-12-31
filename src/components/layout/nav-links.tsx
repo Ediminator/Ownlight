@@ -2,7 +2,15 @@
 
 import * as React from 'react';
 import { useTranslations } from 'next-intl';
-import { LayoutDashboard, Inbox, Users, FolderKanban, Calendar, Settings } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Inbox,
+  Users,
+  FolderKanban,
+  Calendar,
+  Workflow,
+  Settings,
+} from 'lucide-react';
 import { Link, usePathname } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
 
@@ -65,6 +73,7 @@ export function NavLinks({ onNavigate, className, newLeadsCount }: NavLinksProps
     { href: '/clients', label: t('clients'), icon: Users },
     { href: '/projects', label: t('projects'), icon: FolderKanban },
     { href: '/calendar', label: t('calendar'), icon: Calendar },
+    { href: '/automations', label: t('automations'), icon: Workflow },
     { href: '/settings', label: t('settings'), icon: Settings },
   ];
 

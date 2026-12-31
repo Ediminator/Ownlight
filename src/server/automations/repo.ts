@@ -290,6 +290,28 @@ export async function listAutomations(
   return query.orderBy(asc(workflowAutomations.name), asc(workflowAutomations.createdAt));
 }
 
+/**
+ * Counts pending (`scheduled` + `held`) automation runs grouped by `automationId`.
+ */
+export async function getPendingAutomationRunCounts(
+  client: DbClient = defaultDb,
+): Promise<Record<string, number>> {
+  const rows = await client
+    .select({
+      automationId: automationRuns.automationId,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(automationRuns)
+    .where(inArray(automationRuns.status, ['scheduled', 'held']))
+    .groupBy(automationRuns.automationId);
+
+  const counts: Record<string, number> = {};
+  for (const row of rows) {
+    counts[row.automationId] = row.count;
+  }
+  return counts;
+}
+
 export async function getAutomationById(
   id: string,
   client: DbClient = defaultDb,

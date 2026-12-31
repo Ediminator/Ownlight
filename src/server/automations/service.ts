@@ -15,6 +15,7 @@ import {
   retryAutomationRunInDb,
   listAutomationRuns,
   listEmailMessages,
+  getPendingAutomationRunCounts,
   type AutomationRunListItem,
   type EmailMessageListItem,
   type PauseAutomationResult,
@@ -165,4 +166,12 @@ export async function listEmailMessagesService(
   const { client } = await resolveRepoAuth(authOrOptions, explicitClient);
   const parsed = listEmailMessagesSchema.parse(rawInput);
   return listEmailMessages(parsed, client);
+}
+
+export async function getPendingAutomationRunCountsService(
+  authOrOptions?: RepoAuthInput,
+  explicitClient?: DbClient,
+): Promise<Record<string, number>> {
+  const { client } = await resolveRepoAuth(authOrOptions, explicitClient);
+  return getPendingAutomationRunCounts(client);
 }

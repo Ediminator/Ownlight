@@ -294,6 +294,23 @@ test.describe
       await expectNoHorizontalOverflow(clientPage);
       await assertInteractiveTargetsInContainer(shell);
       await expectLightAndDarkAxeClean(clientPage);
+
+      // I1-U01: Tabbing from active tab onto #portal-tabpanel-de preserves a visible focus indicator
+      const activeTab = clientPage.locator('[data-testid="portal-tab-overview"]');
+      await activeTab.focus();
+      await clientPage.keyboard.press('Tab');
+      const tabPanelFocusStyle = await clientPage.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el) return null;
+        const style = window.getComputedStyle(el);
+        return {
+          role: el.getAttribute('role'),
+          boxShadow: style.boxShadow,
+          outlineStyle: style.outlineStyle,
+        };
+      });
+      expect(tabPanelFocusStyle?.role).toBe('tabpanel');
+      expect(tabPanelFocusStyle?.boxShadow).not.toBe('none');
     } finally {
       await clientContext.close();
     }
@@ -333,10 +350,21 @@ test.describe
       // Unread owner message badge clears after opening Messages tab
       await expect(clientPage.locator('[data-testid="portal-tab-badge-messages"]')).toHaveCount(0);
 
-      // > 4,000 char validation disables submit and shows error alert
+      // > 4,000 char validation disables submit and shows error alert directly below textarea (I1-U02)
       const textarea = clientPage.locator('[data-testid="portal-client-message-input"]');
       await textarea.fill('x'.repeat(4001));
-      await expect(clientPage.locator('[data-testid="portal-client-message-error"]')).toBeVisible();
+      const msgError = clientPage.locator('[data-testid="portal-client-message-error"]');
+      await expect(msgError).toBeVisible();
+      await expect(msgError).toContainText('4,000');
+      const [textareaBox, errorBox] = await Promise.all([
+        textarea.boundingBox(),
+        msgError.boundingBox(),
+      ]);
+      expect(textareaBox).not.toBeNull();
+      expect(errorBox).not.toBeNull();
+      if (textareaBox && errorBox) {
+        expect(errorBox.y).toBeGreaterThanOrEqual(textareaBox.y + textareaBox.height - 1);
+      }
       await expect(textarea).toHaveAttribute('aria-invalid', 'true');
       await expect(
         clientPage.locator('[data-testid="portal-client-message-submit-btn"]'),
@@ -483,9 +511,13 @@ test.describe
       await expect(page.locator('[data-testid="portal-magic-link-continue-btn"]')).toBeVisible();
       await expectLightAndDarkAxeClean(page);
 
-      // 4. Explicit POST ("Continue to Portal") mints HttpOnly cookie & loads /portal/session
+      // I1-V01: Switching locale on /portal/access/[token] to DE preserves /de/portal/session after POST
+      await page.locator('[data-testid="portal-access-locale-de"]').click();
+      await expect(page).toHaveURL(new RegExp(`/de/portal/access/${E2E_VALID_MAGIC_LINK_TOKEN}`));
+
+      // 4. Explicit POST ("Continue to Portal") mints HttpOnly cookie & loads /de/portal/session
       await page.locator('[data-testid="portal-magic-link-continue-btn"]').click();
-      await expect(page).toHaveURL(/\/(en|de)\/portal\/session/, { timeout: 10000 });
+      await expect(page).toHaveURL(/\/de\/portal\/session/, { timeout: 10000 });
       await expect(page.locator('[data-testid="portal-shell"]')).toHaveAttribute(
         'data-access-mode',
         'session',

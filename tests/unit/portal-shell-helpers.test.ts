@@ -353,9 +353,19 @@ describe('TASK-0113: Portal Shell Helpers Unit Tests', () => {
     const tooLongCheck = validateClientMessageDraft(
       'a'.repeat(PORTAL_CLIENT_MESSAGE_MAX_LENGTH + 1),
       mockT,
+      PORTAL_CLIENT_MESSAGE_MAX_LENGTH,
+      'de',
     );
     expect(tooLongCheck.isTooLong).toBe(true);
-    expect(tooLongCheck.error).toContain(String(PORTAL_CLIENT_MESSAGE_MAX_LENGTH));
+    expect(tooLongCheck.error).toContain('4.000');
+
+    const tooLongCheckEn = validateClientMessageDraft(
+      'a'.repeat(PORTAL_CLIENT_MESSAGE_MAX_LENGTH + 1),
+      mockT,
+      PORTAL_CLIENT_MESSAGE_MAX_LENGTH,
+      'en',
+    );
+    expect(tooLongCheckEn.error).toContain('4,000');
 
     expect(mapClientPortalErrorCode('RATE_LIMITED', mockT)).toBe('errors.RATE_LIMITED');
     expect(mapClientPortalErrorCode('SERVICE_UNAVAILABLE', mockT)).toBe(
@@ -663,7 +673,7 @@ describe('TASK-0113: Portal Shell Helpers Unit Tests', () => {
       .mockResolvedValueOnce({ success: false, code: 'TOKEN_CONSUMED', error: 'used' })
       .mockRejectedValueOnce(new Error('net'));
     const confirmCtrl = createMagicLinkConfirmController({
-      locale: 'en',
+      locale: 'de',
       token: 'magic-tok',
       setServerError: setConfirmErr,
       setIsSubmitting: vi.fn(),
@@ -675,7 +685,8 @@ describe('TASK-0113: Portal Shell Helpers Unit Tests', () => {
       preventDefault: vi.fn(),
     } as unknown as React.SyntheticEvent<HTMLFormElement>);
     await confirmCtrl.confirmExchange();
-    expect(routerPush).toHaveBeenCalledWith('/en/portal/session');
+    // I1-V01: preserves active confirmation page locale ('de') even when client preferredLocale is 'en'
+    expect(routerPush).toHaveBeenCalledWith('/de/portal/session');
     await confirmCtrl.confirmExchange();
     expect(setConfirmErr).toHaveBeenCalledWith('errors.TOKEN_CONSUMED');
     await confirmCtrl.confirmExchange();

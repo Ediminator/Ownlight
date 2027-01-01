@@ -63,7 +63,12 @@ export function PortalMessagesView({
   const [messages, setMessages] = React.useState<PortalMessageDto[]>(initialMessages);
   const [draftBody, setDraftBody] = React.useState<string>(initialDraftBody);
   const [honeypotValue, setHoneypotValue] = React.useState<string>('');
-  const initialValidation = validateClientMessageDraft(initialDraftBody, t);
+  const initialValidation = validateClientMessageDraft(
+    initialDraftBody,
+    t,
+    PORTAL_CLIENT_MESSAGE_MAX_LENGTH,
+    locale,
+  );
   const [errorMessage, setErrorMessage] = React.useState<string | null>(
     initialErrorMessage ?? initialValidation.error,
   );
@@ -72,12 +77,18 @@ export function PortalMessagesView({
 
   const markedBatchRef = React.useRef<number>(0);
   const unreadOwnerCount = countUnreadOwnerMessages(messages);
-  const validation = validateClientMessageDraft(draftBody, t);
+  const validation = validateClientMessageDraft(
+    draftBody,
+    t,
+    PORTAL_CLIENT_MESSAGE_MAX_LENGTH,
+    locale,
+  );
   const numberFmt = new Intl.NumberFormat(locale);
 
   const controller = createPortalMessagesViewController({
     accessMode,
     portalToken,
+    locale,
     draftBody,
     honeypotValue,
     setMessages,
@@ -122,30 +133,6 @@ export function PortalMessagesView({
           {t('messages.description', { studioName })}
         </p>
       </div>
-
-      {statusMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="portal-client-message-status"
-          className="rounded-md border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-xs text-emerald-900 dark:text-emerald-200 flex items-center gap-2"
-        >
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="[overflow-wrap:anywhere]">{statusMessage}</span>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div
-          id="portal-client-message-error"
-          role="alert"
-          data-testid="portal-client-message-error"
-          className="rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-red-700 dark:text-red-300 font-medium flex items-center gap-2"
-        >
-          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="[overflow-wrap:anywhere]">{errorMessage}</span>
-        </div>
-      )}
 
       {messages.length === 0 ? (
         <div
@@ -255,6 +242,30 @@ export function PortalMessagesView({
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y min-h-[96px]"
           />
         </div>
+
+        {statusMessage && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="portal-client-message-status"
+            className="rounded-md border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 text-xs text-emerald-900 dark:text-emerald-200 flex items-center gap-2"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="[overflow-wrap:anywhere]">{statusMessage}</span>
+          </div>
+        )}
+
+        {errorMessage && (
+          <div
+            id="portal-client-message-error"
+            role="alert"
+            data-testid="portal-client-message-error"
+            className="rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-red-700 dark:text-red-300 font-medium flex items-center gap-2"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="[overflow-wrap:anywhere]">{errorMessage}</span>
+          </div>
+        )}
 
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <span

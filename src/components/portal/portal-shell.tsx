@@ -252,7 +252,7 @@ export function PortalShell({
         role="tabpanel"
         aria-labelledby={`portal-tab-${activeTab}`}
         tabIndex={0}
-        className="focus-visible:outline-none"
+        className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
         {activeTab === 'overview' && (
           <PortalOverviewSection workspace={workspace} onSelectTab={controller.handleSelectTab} />

@@ -586,18 +586,20 @@ export function validateClientMessageDraft(
   body: string,
   t: PortalTranslateFn,
   maxLength: number = PORTAL_CLIENT_MESSAGE_MAX_LENGTH,
+  locale: 'en' | 'de' = 'en',
 ): ClientMessageValidationResult {
   const rawLength = body.length;
   const trimmedLength = body.trim().length;
   const isEmpty = trimmedLength === 0;
   const isTooLong = rawLength > maxLength;
+  const formattedMax = new Intl.NumberFormat(locale).format(maxLength);
 
   return {
     rawLength,
     trimmedLength,
     isEmpty,
     isTooLong,
-    error: isTooLong ? t('messages.validationTooLong', { max: maxLength }) : null,
+    error: isTooLong ? t('messages.validationTooLong', { max: formattedMax }) : null,
   };
 }
 
@@ -735,6 +737,7 @@ export function createPortalShellController(deps: PortalShellControllerDeps) {
 export interface PortalMessagesViewControllerDeps {
   accessMode: 'token' | 'session';
   portalToken?: string;
+  locale?: 'en' | 'de';
   draftBody: string;
   honeypotValue: string;
   setMessages: React.Dispatch<React.SetStateAction<PortalMessageDto[]>>;
@@ -754,11 +757,18 @@ export interface PortalMessagesViewControllerDeps {
  * Pure controller factory for `PortalMessagesView`.
  */
 export function createPortalMessagesViewController(deps: PortalMessagesViewControllerDeps) {
+  const activeLocale = deps.locale ?? 'en';
+
   const handleDraftChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const nextValue = e.target.value;
     deps.setDraftBody(nextValue);
     deps.setStatusMessage(null);
-    const validation = validateClientMessageDraft(nextValue, deps.t);
+    const validation = validateClientMessageDraft(
+      nextValue,
+      deps.t,
+      PORTAL_CLIENT_MESSAGE_MAX_LENGTH,
+      activeLocale,
+    );
     deps.setErrorMessage(validation.error);
   };
 
@@ -767,7 +777,12 @@ export function createPortalMessagesViewController(deps: PortalMessagesViewContr
   };
 
   const submitMessage = async () => {
-    const validation = validateClientMessageDraft(deps.draftBody, deps.t);
+    const validation = validateClientMessageDraft(
+      deps.draftBody,
+      deps.t,
+      PORTAL_CLIENT_MESSAGE_MAX_LENGTH,
+      activeLocale,
+    );
     if (validation.isEmpty) {
       deps.setErrorMessage(deps.t('messages.validationEmpty'));
       return;
@@ -962,8 +977,7 @@ export function createMagicLinkConfirmController(deps: MagicLinkConfirmControlle
         deps.setServerError(mapClientPortalErrorCode(res.code, deps.t));
         return;
       }
-      const targetLocale = res.data.locale;
-      deps.router.push(`/${targetLocale}/portal/session`);
+      deps.router.push(`/${deps.locale}/portal/session`);
       deps.router.refresh();
     } catch {
       deps.setServerError(deps.t('errors.GENERIC'));

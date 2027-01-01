@@ -228,6 +228,9 @@ describe('TASK-0113: Portal Shell, Overview, Messages, and Magic-Link UI Tests',
     expect(tokenHtmlEn).not.toContain('Coming Soon');
     expect(tokenHtmlEn).not.toContain('data-testid="portal-sign-out-btn"');
     expect(tokenHtmlEn).toContain('href="/de/portal/tok-en-123"');
+    // I1-U01: focusable tabpanel must include visible focus-visible ring replacement
+    expect(tokenHtmlEn).toContain('focus-visible:ring-2');
+    expect(tokenHtmlEn).toContain('focus-visible:ring-ring');
 
     currentLocale = 'de';
     const sessionHtmlDe = renderToStaticMarkup(
@@ -350,6 +353,15 @@ describe('TASK-0113: Portal Shell, Overview, Messages, and Magic-Link UI Tests',
     expect(htmlDe).toContain('data-testid="portal-client-messages-empty"');
     expect(htmlDe).toContain('data-testid="portal-client-message-status"');
     expect(htmlDe).toContain('4.001 / 4.000');
+    // I1-U03: German validation error formats 4.000 consistently with counter
+    expect(htmlDe).toContain('Die Nachricht darf maximal 4.000 Zeichen lang sein.');
+    // I1-U02: error and status banners render after textarea inside form, adjacent to counter
+    expect(htmlDe.indexOf('data-testid="portal-client-message-error"')).toBeGreaterThan(
+      htmlDe.indexOf('data-testid="portal-client-message-input"'),
+    );
+    expect(htmlDe.indexOf('data-testid="portal-client-message-error"')).toBeLessThan(
+      htmlDe.indexOf('data-testid="portal-client-message-counter"'),
+    );
   });
 
   it('AC-3, AC-4 & AC-5: renders PortalMagicLinkRequestForm, PortalMagicLinkConfirmCard, and PortalUnavailableView in EN and DE without PII leaks', () => {

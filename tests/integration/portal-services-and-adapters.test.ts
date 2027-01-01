@@ -1723,20 +1723,14 @@ describe('TASK-0109 Integration: Portal Domain Services, Public Actions & E5/E6/
     signOutOwner();
 
     // 6. Rate-limit outage during sendClientPortalMessageAction fails closed with SERVICE_UNAVAILABLE
-    const rateLimitOutageDb = new Proxy(dbClient, {
-      get(target, prop, receiver) {
-        if (prop === 'insert') {
-          return () => {
-            throw new Error('rate_limits insert failed');
-          };
-        }
-        return Reflect.get(target, prop, receiver);
-      },
-    }) as DbClient;
+    const insertSpy = vi.spyOn(dbClient, 'insert').mockImplementationOnce(() => {
+      throw new Error('rate_limits insert failed');
+    });
     const outageMsgRes = await sendClientPortalMessageAction(
       { portalToken: linkNoContact.data.rawToken, body: 'Should fail closed' },
-      rateLimitOutageDb,
+      dbClient,
     );
+    insertSpy.mockRestore();
     expect(outageMsgRes.success).toBe(false);
     if (!outageMsgRes.success) expect(outageMsgRes.code).toBe('SERVICE_UNAVAILABLE');
 
@@ -1755,18 +1749,12 @@ describe('TASK-0109 Integration: Portal Domain Services, Public Actions & E5/E6/
     expect(badRotateId.success).toBe(false);
     if (!badRotateId.success) expect(badRotateId.code).toBe('VALIDATION_FAILED');
 
-    // Proxy DB that passes requireOwner (select) and throws on transaction to exercise actions.ts INTERNAL_ERROR catch
-    const txOutageDb = new Proxy(dbClient, {
-      get(target, prop, receiver) {
-        if (prop === 'transaction') {
-          return () => {
-            throw new Error('simulated tx failure');
-          };
-        }
-        return Reflect.get(target, prop, receiver);
-      },
-    }) as DbClient;
-    const txOutageRotate = await rotatePortalLinkAction(noContactProjectId, txOutageDb);
+    // Spy that passes requireOwner (select) and throws on transaction to exercise actions.ts INTERNAL_ERROR catch
+    const txSpy = vi.spyOn(dbClient, 'transaction').mockImplementationOnce(() => {
+      throw new Error('simulated tx failure');
+    });
+    const txOutageRotate = await rotatePortalLinkAction(noContactProjectId, dbClient);
+    txSpy.mockRestore();
     expect(txOutageRotate.success).toBe(false);
     if (!txOutageRotate.success) expect(txOutageRotate.code).toBe('INTERNAL_ERROR');
     signOutOwner();

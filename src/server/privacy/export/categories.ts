@@ -621,6 +621,39 @@ export const INITIAL_CATEGORIES: readonly CategoryDefinition[] = [
       de: 'Automatisch erzeugt durch Workflow-Auslöser, Shooting-Meilensteine und Studio-E-Mail-Versand.',
     },
   },
+  {
+    id: 'client_portal',
+    titleKey: 'privacy.export.categories.client_portal.title',
+    purposeKey: 'privacy.export.categories.client_portal.purpose',
+    lawfulBasisKey: 'privacy.export.categories.client_portal.lawful_basis',
+    retentionKey: 'privacy.export.categories.client_portal.retention',
+    recipientsKey: 'privacy.export.categories.client_portal.recipients',
+    sourceKey: 'privacy.export.categories.client_portal.source',
+    title: {
+      en: 'Client Portal, Messages & Unsubscribe',
+      de: 'Kundenportal, Nachrichten & Abmeldung',
+    },
+    purpose: {
+      en: 'Provision of per-project client portal access, magic-link authentication sessions, client-studio messaging, and self-service marketing opt-out management. Pursuant to Art. 15(4) GDPR, portal messages mentioning third parties may require redaction before external sharing.',
+      de: 'Bereitstellung des projektbezogenen Kundenportals, Magic-Link-Anmeldesitzungen, direkter Kunden-Studio-Nachrichten und der Selbstbedienungs-Abmeldung vom Marketingversand. Hinweis gemäß Art. 15 Abs. 4 DSGVO: Portalnachrichten mit Angaben zu Dritten sind vor einer Weitergabe ggf. zu schwärzen.',
+    },
+    lawfulBasis: {
+      en: 'Art. 6(1)(b) GDPR (Performance of a contract / project communication), Art. 7(3) GDPR & § 7 UWG (Marketing opt-out), and Art. 32 GDPR (Access security).',
+      de: 'Art. 6 Abs. 1 lit. b DSGVO (Vertragserfüllung / Projektkommunikation), Art. 7 Abs. 3 DSGVO & § 7 UWG (Widerruf der Werbeeinwilligung) sowie Art. 32 DSGVO (Sicherheit des Zugangs).',
+    },
+    retention: {
+      en: 'Expired/consumed magic-link tokens and expired/revoked portal sessions are purged 24 hours after expiry/revocation; revoked or expired portal links are purged after 12 months; portal messages on archived projects are purged after 36 months (CLIENT_RETENTION_MONTHS) with zero 10-year tax hold.',
+      de: 'Abgelaufene/eingelöste Magic-Link-Tokens sowie abgelaufene/widerrufene Portal-Sitzungen werden 24 Stunden nach Ablauf/Widerruf gelöscht; widerrufene oder abgelaufene Portal-Links nach 12 Monaten; Portalnachrichten archivierter Projekte nach 36 Monaten (CLIENT_RETENTION_MONTHS) ohne 10-jährige steuerrechtliche Aufbewahrungssperre.',
+    },
+    recipients: {
+      en: 'None (stored locally on the self-hosted studio instance; transactional notifications sent without raw message content via configured studio SMTP relay if enabled).',
+      de: 'Keine (ausschließlich lokale Speicherung auf der selbst gehosteten Studio-Instanz; transaktionale Benachrichtigungen erfolgen ohne Nachrichteninhalt über den konfigurierten Studio-SMTP-Server, sofern aktiviert).',
+    },
+    source: {
+      en: 'Generated upon portal access, magic-link authentication, client-studio messaging, or marketing unsubscribe action.',
+      de: 'Erfasst bei Portalzugriff, Magic-Link-Anmeldung, Kunden-Studio-Nachrichten oder Marketing-Abmeldung.',
+    },
+  },
 ];
 
 const categoryRegistry = new Map<string, CategoryDefinition>();

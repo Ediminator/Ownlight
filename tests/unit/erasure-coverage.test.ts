@@ -130,6 +130,35 @@ describe('TASK-0016: Erasure schema coverage (AC-8)', () => {
     expect(ids.indexOf('automations')).toBeLessThan(ids.indexOf('projects'));
   });
 
+  it('AC-1: all 5 E9 portal tables pass full erasure verification with zero exemptions and run before projectsErasureProvider', () => {
+    const portalTables = [
+      'portal_links',
+      'portal_magic_link_tokens',
+      'portal_sessions',
+      'portal_messages',
+      'unsubscribe_tokens',
+    ] as const;
+
+    const providers = getErasureProviders();
+    const portalProvider = providers.find((p) => p.id === 'portal');
+    expect(portalProvider).toBeDefined();
+    expect(portalProvider?.category).toBe('client_portal');
+
+    const coveredTables = new Set(providers.flatMap((p) => p.coveredTables));
+    for (const table of portalTables) {
+      expect(coveredTables.has(table)).toBe(true);
+    }
+
+    const portalExemptions = ERASURE_COVERAGE_ALLOWLIST.filter((e) =>
+      (portalTables as readonly string[]).includes(e.tableName),
+    );
+    expect(portalExemptions).toHaveLength(0);
+
+    const ids = providers.map((p) => p.id);
+    expect(ids.indexOf('portal')).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf('portal')).toBeLessThan(ids.indexOf('projects'));
+  });
+
   it('AC-8: fails naming the unmapped table when a fixture table with client_id is not covered', () => {
     // Define a test-only fixture table with a client_id column
     const fixtureUnmappedTable = pgTable('fixture_unmapped_erasure_client', {

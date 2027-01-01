@@ -1,4 +1,4 @@
-import { lt, notInArray, inArray, and, eq, sql, asc } from 'drizzle-orm';
+import { lt, notInArray, inArray, and, or, eq, sql, asc } from 'drizzle-orm';
 import type { DbClient } from '@/server/db/client';
 import { auditEvents, type AuditEvent } from '@/server/db/schema/audit';
 import { session, rateLimits, type Session, type RateLimit } from '@/server/db/schema/auth';
@@ -15,6 +15,12 @@ import {
   questionnaireFiles,
 } from '@/server/db/schema/questionnaires';
 import { automationRuns, emailMessages } from '@/server/db/schema/automations';
+import {
+  portalLinks,
+  portalMagicLinkTokens,
+  portalSessions,
+  portalMessages,
+} from '@/server/db/schema/portal';
 import { findActiveClientIds } from '@/server/clients/activity';
 import { env } from '@/env';
 
@@ -780,6 +786,131 @@ export function createDefaultPolicies(): RetentionPolicy[] {
     },
   });
 
+  // 14. Expired/consumed portal magic-link tokens and expired/revoked portal sessions older than 24h (ADR-0022 §9, TASK-0108 AC-3)
+  const expiredPortalAuthPolicy = defineRetentionPolicy<{ id: string }>({
+    id: 'expired-portal-auth',
+    entity: 'portal_auth',
+    description:
+      'Purges expired/consumed portal magic-link tokens and expired/revoked portal sessions older than 24 hours',
+    after: { hours: 24 },
+    action: 'delete',
+    batchSize: 500,
+    getCandidates: async (client, cutoff, limit, excludedIds) => {
+      const magicPredicate = and(
+        or(
+          lt(portalMagicLinkTokens.expiresAt, cutoff),
+          lt(portalMagicLinkTokens.consumedAt, cutoff),
+        ),
+        excludedIds.length > 0 ? notInArray(portalMagicLinkTokens.id, excludedIds) : undefined,
+      );
+
+      const magicRows = await client
+        .select({ id: portalMagicLinkTokens.id })
+        .from(portalMagicLinkTokens)
+        .where(magicPredicate)
+        .orderBy(asc(portalMagicLinkTokens.expiresAt), asc(portalMagicLinkTokens.id))
+        .limit(limit);
+
+      const remaining = limit - magicRows.length;
+      if (remaining <= 0) {
+        return magicRows;
+      }
+
+      const sessionPredicate = and(
+        or(lt(portalSessions.expiresAt, cutoff), lt(portalSessions.revokedAt, cutoff)),
+        excludedIds.length > 0 ? notInArray(portalSessions.id, excludedIds) : undefined,
+      );
+
+      const sessionRows = await client
+        .select({ id: portalSessions.id })
+        .from(portalSessions)
+        .where(sessionPredicate)
+        .orderBy(asc(portalSessions.expiresAt), asc(portalSessions.id))
+        .limit(remaining);
+
+      return [...magicRows, ...sessionRows];
+    },
+    deleteBatch: async (client, ids) => {
+      if (ids.length === 0) return;
+      await client.delete(portalMagicLinkTokens).where(inArray(portalMagicLinkTokens.id, ids));
+      await client.delete(portalSessions).where(inArray(portalSessions.id, ids));
+    },
+  });
+
+  // 15. Stale portal messages on archived projects (> CLIENT_RETENTION_MONTHS) and revoked/expired portal links (> 12m) (ADR-0022 §9, TASK-0108 AC-3)
+  const stalePortalMessagesPolicy = defineRetentionPolicy<{ id: string }>({
+    id: 'stale-portal-messages',
+    entity: 'portal_messages',
+    description:
+      'Purges portal messages on archived projects older than CLIENT_RETENTION_MONTHS (36m default) and revoked/expired portal links older than 12 months',
+    action: 'delete',
+    batchSize: 500,
+    getCandidates: async (client, now, limit, excludedIds) => {
+      const messagesCutoff = computeCutoff(now, { months: getClientRetentionMonths() });
+      const linksCutoff = computeCutoff(now, { months: 12 });
+
+      const archivedProjectCondition = sql`EXISTS (
+        SELECT 1 FROM projects p
+        INNER JOIN pipeline_stages ps ON p.stage_id = ps.id
+        WHERE p.id = ${portalMessages.projectId}
+          AND ps.category = 'archived'
+      )`;
+
+      const messagePredicate = and(
+        lt(portalMessages.createdAt, messagesCutoff),
+        archivedProjectCondition,
+        excludedIds.length > 0 ? notInArray(portalMessages.id, excludedIds) : undefined,
+      );
+
+      const messageRows = await client
+        .select({ id: portalMessages.id })
+        .from(portalMessages)
+        .where(messagePredicate)
+        .orderBy(asc(portalMessages.createdAt), asc(portalMessages.id))
+        .limit(limit);
+
+      const remaining = limit - messageRows.length;
+      if (remaining <= 0) {
+        return messageRows;
+      }
+
+      const staleLinkCondition = or(
+        lt(portalLinks.revokedAt, linksCutoff),
+        lt(portalLinks.expiresAt, linksCutoff),
+        and(eq(portalLinks.isEnabled, false), lt(portalLinks.updatedAt, linksCutoff)),
+        and(
+          lt(portalLinks.updatedAt, linksCutoff),
+          sql`EXISTS (
+            SELECT 1 FROM projects p
+            INNER JOIN pipeline_stages ps ON p.stage_id = ps.id
+            WHERE p.id = ${portalLinks.projectId}
+              AND ps.category = 'archived'
+              AND p.updated_at < ${linksCutoff.toISOString()}::timestamptz
+          )`,
+        ),
+      );
+
+      const linkPredicate = and(
+        staleLinkCondition,
+        excludedIds.length > 0 ? notInArray(portalLinks.id, excludedIds) : undefined,
+      );
+
+      const linkRows = await client
+        .select({ id: portalLinks.id })
+        .from(portalLinks)
+        .where(linkPredicate)
+        .orderBy(asc(portalLinks.updatedAt), asc(portalLinks.id))
+        .limit(remaining);
+
+      return [...messageRows, ...linkRows];
+    },
+    deleteBatch: async (client, ids) => {
+      if (ids.length === 0) return;
+      await client.delete(portalMessages).where(inArray(portalMessages.id, ids));
+      await client.delete(portalLinks).where(inArray(portalLinks.id, ids));
+    },
+  });
+
   return [
     auditEventsPolicy as unknown as RetentionPolicy,
     expiredSessionsPolicy as unknown as RetentionPolicy,
@@ -794,6 +925,8 @@ export function createDefaultPolicies(): RetentionPolicy[] {
     staleQuestionnairesPolicy,
     automationRunsPolicy,
     emailMessagesPolicy,
+    expiredPortalAuthPolicy,
+    stalePortalMessagesPolicy,
   ];
 }
 

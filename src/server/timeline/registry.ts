@@ -151,6 +151,26 @@ const INITIAL_EVENT_TYPES: TimelineEventTypeDefinition[] = [
     dataKeys: ['automation_id', 'automation_run_id', 'trigger_type'],
     messageKey: 'clients.timeline.events.automation_failed',
   },
+  {
+    type: 'portal.access_sent',
+    dataKeys: ['portal_link_id'],
+    messageKey: 'clients.timeline.events.portal_access_sent',
+  },
+  {
+    type: 'portal.link_revoked',
+    dataKeys: ['portal_link_id'],
+    messageKey: 'clients.timeline.events.portal_link_revoked',
+  },
+  {
+    type: 'portal.message_received',
+    dataKeys: ['portal_message_id', 'project_id'],
+    messageKey: 'clients.timeline.events.portal_message_received',
+  },
+  {
+    type: 'portal.message_sent',
+    dataKeys: ['portal_message_id', 'project_id'],
+    messageKey: 'clients.timeline.events.portal_message_sent',
+  },
 ];
 
 const registry = new Map<string, TimelineEventTypeDefinition>();

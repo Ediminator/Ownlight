@@ -54,6 +54,9 @@ export const ALLOWLISTED_MERGE_TOKENS = [
   // questionnaire namespace
   'questionnaire.title',
   'questionnaire.due_date',
+
+  // portal namespace
+  'portal.url',
 ] as const;
 
 export type AllowlistedMergeToken = (typeof ALLOWLISTED_MERGE_TOKENS)[number];
@@ -113,6 +116,9 @@ export interface ContractMergeData {
   questionnaire?: {
     title?: string | null;
     due_date?: string | null;
+  };
+  portal?: {
+    url?: string | null;
   };
   [key: string]: unknown;
 }
@@ -280,4 +286,28 @@ export function resolveContractMergePreview(
     formatPlainMergeValue,
     false,
   );
+}
+
+/**
+ * Resolves a single allowlisted merge token (e.g. `'portal.url'` or `'{{portal.url}}'`)
+ * into a sanitized plain-text value, returning `''` if unallowlisted or missing.
+ */
+export function resolveMergeToken(
+  token: string,
+  mergeData?: ContractMergeData | Record<string, unknown> | null,
+): string {
+  const cleaned = token
+    .trim()
+    .replace(/^\{\{\s*/, '')
+    .replace(/\s*\}\}$/, '')
+    .trim();
+  if (!ALLOWLISTED_TOKENS_SET.has(cleaned)) {
+    return '';
+  }
+  const flatData = extractFlatValues(mergeData);
+  const rawVal = flatData.get(cleaned);
+  if (rawVal === null || rawVal === undefined || rawVal === '') {
+    return '';
+  }
+  return formatPlainMergeValue(rawVal);
 }

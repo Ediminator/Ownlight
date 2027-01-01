@@ -110,6 +110,23 @@ const GERMAN_COLUMN_HEADERS: Record<string, string> = {
   scheduled_for: 'Geplant für',
   executed_at: 'Ausgeführt am',
   skip_reason: 'Übersprungsgrund',
+  portal_link_id: 'Portal-Link-ID',
+  is_enabled: 'Aktiviert',
+  magic_link_enabled: 'Magic-Link aktiviert',
+  expires_at: 'Läuft ab am',
+  revoked_at: 'Widerrufen am',
+  last_accessed_at: 'Zuletzt aufgerufen am',
+  last_invited_at: 'Zuletzt eingeladen am',
+  updated_at: 'Zuletzt aktualisiert am',
+  author_role: 'Absenderrolle',
+  body: 'Nachricht',
+  read_by_owner_at: 'Vom Studio gelesen am',
+  read_by_client_at: 'Vom Kunden gelesen am',
+  third_party_rights_notice: 'Hinweis zu Rechten Dritter (Art. 15 Abs. 4 DSGVO)',
+  consumed_at: 'Eingelöst am',
+  max_expires_at: 'Maximale Gültigkeit bis',
+  last_seen_at: 'Zuletzt aktiv am',
+  last_used_at: 'Zuletzt verwendet am',
 };
 
 /**

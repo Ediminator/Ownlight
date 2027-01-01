@@ -216,6 +216,7 @@ describe('TASK-0016: Erasure with retention-lock awareness integration', () => {
       proposals: 0,
       questionnaires: 0,
       emails_automations: 0,
+      client_portal: 0,
       projects: 0,
       appointments: 0,
     });
@@ -403,6 +404,7 @@ describe('TASK-0016: Erasure with retention-lock awareness integration', () => {
         proposals: 0,
         questionnaires: 0,
         emails_automations: 0,
+        client_portal: 0,
         projects: 0,
         appointments: 0,
       },

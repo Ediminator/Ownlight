@@ -7,6 +7,7 @@ import { projectsActivityProvider } from '@/server/projects/privacy/activity-pro
 import { proposalsActivityProvider } from '@/server/proposals/privacy/activity-provider';
 import { contractsActivityProvider } from '@/server/contracts/privacy/activity-provider';
 import { questionnairesActivityProvider } from '@/server/questionnaires/privacy/activity-provider';
+import { portalActivityProvider } from '@/server/portal/privacy';
 
 export interface ActivityProvider {
   id: string;
@@ -80,6 +81,7 @@ const DEFAULT_ACTIVITY_PROVIDERS: readonly ActivityProvider[] = [
   proposalsActivityProvider,
   contractsActivityProvider,
   questionnairesActivityProvider,
+  portalActivityProvider,
 ];
 
 function initDefaultProviders(): void {

@@ -1659,7 +1659,8 @@
             "package": "Package",
             "studio": "Studio",
             "contract": "Contract",
-            "questionnaire": "Questionnaire"
+            "questionnaire": "Questionnaire",
+            "portal": "Client Portal"
           }
         },
         "errors": {
@@ -1801,6 +1802,10 @@
         "email_sent": "Automated email sent",
         "automation_executed": "Workflow automation executed",
         "automation_failed": "Workflow automation failed",
+        "portal_access_sent": "Portal access link sent",
+        "portal_link_revoked": "Portal link revoked",
+        "portal_message_received": "Portal message received from client",
+        "portal_message_sent": "Portal message sent to client",
         "deleted_item": "Deleted item"
       },
       "note": {

@@ -87,7 +87,7 @@ describe('Retention policy utility and definition branches', () => {
 
   it('createDefaultPolicies constructs policies that exercise getCandidates and deleteBatch branches', async () => {
     const policies = createDefaultPolicies();
-    expect(policies).toHaveLength(13);
+    expect(policies).toHaveLength(15);
 
     const [
       auditPolicy,
@@ -103,6 +103,8 @@ describe('Retention policy utility and definition branches', () => {
       staleQuestionnairesPolicy,
       automationRunsPolicy,
       emailMessagesPolicy,
+      expiredPortalAuthPolicy,
+      stalePortalMessagesPolicy,
     ] = policies;
     expect(auditPolicy).toBeDefined();
     expect(sessionPolicy).toBeDefined();
@@ -117,6 +119,8 @@ describe('Retention policy utility and definition branches', () => {
     expect(staleQuestionnairesPolicy).toBeDefined();
     expect(automationRunsPolicy).toBeDefined();
     expect(emailMessagesPolicy).toBeDefined();
+    expect(expiredPortalAuthPolicy).toBeDefined();
+    expect(stalePortalMessagesPolicy).toBeDefined();
 
     // Mock DB client
     let deletedCount = 0;
@@ -463,6 +467,31 @@ describe('Retention policy utility and definition branches', () => {
       expect(c2).toHaveLength(1);
       await emailMessagesPolicy.deleteBatch(mockClient, []);
       await emailMessagesPolicy.deleteBatch(mockClient, ['msg-1']);
+    }
+
+    if (expiredPortalAuthPolicy) {
+      expect(expiredPortalAuthPolicy.id).toBe('expired-portal-auth');
+      expect(expiredPortalAuthPolicy.after?.hours).toBe(24);
+      const c1 = await expiredPortalAuthPolicy.getCandidates(mockClient, now, 10, ['ex-1']);
+      expect(c1).toHaveLength(2);
+      const c2 = await expiredPortalAuthPolicy.getCandidates(mockClient, now, 10, []);
+      expect(c2).toHaveLength(2);
+      const cFull = await expiredPortalAuthPolicy.getCandidates(mockClient, now, 1, []);
+      expect(cFull).toHaveLength(1);
+      await expiredPortalAuthPolicy.deleteBatch(mockClient, []);
+      await expiredPortalAuthPolicy.deleteBatch(mockClient, ['auth-1']);
+    }
+
+    if (stalePortalMessagesPolicy) {
+      expect(stalePortalMessagesPolicy.id).toBe('stale-portal-messages');
+      const c1 = await stalePortalMessagesPolicy.getCandidates(mockClient, now, 10, ['ex-1']);
+      expect(c1).toHaveLength(2);
+      const c2 = await stalePortalMessagesPolicy.getCandidates(mockClient, now, 10, []);
+      expect(c2).toHaveLength(2);
+      const cFull = await stalePortalMessagesPolicy.getCandidates(mockClient, now, 1, []);
+      expect(cFull).toHaveLength(1);
+      await stalePortalMessagesPolicy.deleteBatch(mockClient, []);
+      await stalePortalMessagesPolicy.deleteBatch(mockClient, ['pm-1']);
     }
   });
 

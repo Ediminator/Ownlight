@@ -191,6 +191,7 @@ export function PortalDocumentsTabs({
             locale={locale}
             studioName={studioName}
             studioEmail={documents.studioContact.email}
+            embeddedMode
             onSaveDraft={createPortalQuestionnaireDraftAdapter(
               item.questionnaire.id,
               portalToken,

@@ -545,11 +545,15 @@ export function PublicContractView({
         </footer>
       )}
 
-      {/* Floating / Sticky Action Bar for Active Contracts */}
+      {/* Inline / Sticky Action Bar for Active Contracts */}
       {lifecycleState === 'active' && (
         <div
           data-testid="signing-action-bar"
-          className="sticky bottom-4 z-30 w-full min-w-0 rounded-lg border border-border bg-card/95 backdrop-blur p-4 shadow-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+          className={
+            embeddedMode
+              ? 'w-full min-w-0 rounded-lg border border-border bg-muted/30 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3'
+              : 'sticky bottom-4 z-30 w-full min-w-0 rounded-lg border border-border bg-card/95 backdrop-blur p-4 shadow-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3'
+          }
         >
           <div className="min-w-0">
             <p className="text-sm font-semibold text-foreground truncate">{contractState.title}</p>

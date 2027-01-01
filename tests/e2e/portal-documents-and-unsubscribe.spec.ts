@@ -442,6 +442,10 @@ test.describe
       // 2. Contracts Tab: open signing modal, Axe audit modal, sign inline, verify proxy PDF download
       await page.locator('[data-testid="portal-tab-contracts"]').click();
       await expect(page.locator('[data-testid="portal-documents-contracts"]')).toBeVisible();
+      const signingBarPosition = await page
+        .locator('[data-testid="signing-action-bar"]')
+        .evaluate((el) => getComputedStyle(el).position);
+      expect(signingBarPosition).toBe('static');
       await expectLightAndDarkAxeClean(page);
 
       await page.locator('[data-testid="open-signing-modal-btn"]').click();
@@ -477,6 +481,13 @@ test.describe
       // 3. Questionnaires Tab: autosave, upload PNG via proxy, download via proxy, submit inline
       await page.locator('[data-testid="portal-tab-questionnaires"]').click();
       await expect(page.locator('[data-testid="portal-documents-questionnaires"]')).toBeVisible();
+      await expect(page.locator('h1')).toHaveCount(1);
+      await expect(
+        page.locator('[data-testid="portal-documents-questionnaires"] footer'),
+      ).toHaveCount(0);
+      await expect(
+        page.locator('[data-testid="portal-documents-questionnaires"] h2').first(),
+      ).toBeVisible();
       await page.locator('[data-testid="input-preferred_date"]').fill('2027-08-20');
       await page.locator('[data-testid="save-draft-btn"]').click();
       await expect(page.locator('[data-testid="autosave-status"]')).toContainText(

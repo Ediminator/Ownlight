@@ -71,6 +71,7 @@ vi.mock('next-intl', () => ({
 
 import { PublicProposalView } from '@/components/proposals/public/public-proposal-view';
 import { PublicContractView } from '@/components/contracts/public-contract-view';
+import { PublicQuestionnaireForm } from '@/components/questionnaires/public-questionnaire-form';
 import { PortalShell } from '@/components/portal/portal-shell';
 import { PortalDocumentsTabs } from '@/components/portal/portal-documents-tabs';
 import {
@@ -361,6 +362,136 @@ describe('TASK-0114: Inline E5/E6/E7 Portal Documents & Cookieless /u/[token] UI
     );
     expect(contractStandalone).toContain('href="/c/standalone-ctr-tok/pdf"');
     expect(contractStandalone).toContain('<footer');
+  });
+
+  it('I1-U01 & I1-U02: embeddedMode renders non-sticky contract signing-action-bar, single h1 in PortalShell Questionnaires tab, h2/h3/h4 questionnaire headings, and omits duplicate chrome while preserving standalone /c/[token] & /q/[token]', () => {
+    currentLocale = 'en';
+    const firstContract = sampleDocuments.contracts[0];
+    const firstQuestionnaire = sampleDocuments.questionnaires[0];
+    if (!firstContract || !firstQuestionnaire) {
+      throw new Error('Expected sample contract and questionnaire');
+    }
+
+    const activeContract = {
+      ...firstContract.contract,
+      status: 'sent' as const,
+      clientSignedAt: null,
+      clientSignerName: null,
+      clientSignerEmail: null,
+      clientSignatureType: null,
+      pdfSha256: null,
+    };
+
+    const embeddedActiveContractHtml = renderToStaticMarkup(
+      <PublicContractView
+        contract={activeContract}
+        studioContact={sampleDocuments.studioContact}
+        pricingSummary={firstContract.pricingSummary}
+        token="portal-tok-123"
+        locale="en"
+        embeddedMode
+        onSign={vi.fn()}
+      />,
+    );
+    expect(embeddedActiveContractHtml).toContain('data-testid="signing-action-bar"');
+    expect(embeddedActiveContractHtml).not.toContain('sticky bottom-4');
+    expect(embeddedActiveContractHtml).toContain('bg-muted/30');
+
+    const standaloneActiveContractHtml = renderToStaticMarkup(
+      <PublicContractView
+        contract={activeContract}
+        studioContact={sampleDocuments.studioContact}
+        pricingSummary={firstContract.pricingSummary}
+        token="standalone-ctr-tok"
+        locale="en"
+      />,
+    );
+    expect(standaloneActiveContractHtml).toContain('data-testid="signing-action-bar"');
+    expect(standaloneActiveContractHtml).toContain('sticky bottom-4 z-30');
+
+    const embeddedQuestionnaireHtml = renderToStaticMarkup(
+      <PublicQuestionnaireForm
+        questionnaire={firstQuestionnaire.questionnaire}
+        initialFiles={[]}
+        token="portal-tok-123"
+        locale="en"
+        studioName="Lichtwerk Studio"
+        studioEmail="hello@lichtwerk.example.org"
+        embeddedMode
+      />,
+    );
+    expect(embeddedQuestionnaireHtml).not.toContain('<h1');
+    expect(embeddedQuestionnaireHtml).toContain('<h2');
+    expect(embeddedQuestionnaireHtml).toContain('Day-Of Timeline');
+    expect(embeddedQuestionnaireHtml).not.toContain('<footer');
+    expect(embeddedQuestionnaireHtml).not.toContain('Lichtwerk Studio');
+    expect(embeddedQuestionnaireHtml).toContain('p-4 sm:p-6');
+
+    const completedSchema = {
+      version: 1 as const,
+      fields: [
+        {
+          id: 'schedule_sec',
+          type: 'section' as const,
+          title_en: 'Schedule Details',
+          title_de: 'Zeitplan',
+          label_en: 'Schedule Details',
+          label_de: 'Zeitplan',
+          required: false,
+        },
+        ...firstQuestionnaire.questionnaire.schemaSnapshot.fields,
+      ],
+    };
+
+    const embeddedCompletedHtml = renderToStaticMarkup(
+      <PublicQuestionnaireForm
+        questionnaire={{
+          ...firstQuestionnaire.questionnaire,
+          status: 'completed',
+          schemaSnapshot: completedSchema,
+          submittedAt: '2027-02-01T12:00:00.000Z',
+          submittedAnswers: { ceremony_notes: 'Botanical Garden' },
+        }}
+        initialFiles={[]}
+        token="portal-tok-123"
+        locale="en"
+        studioName="Lichtwerk Studio"
+        studioEmail="hello@lichtwerk.example.org"
+        embeddedMode
+      />,
+    );
+    expect(embeddedCompletedHtml).not.toContain('<h1');
+    expect(embeddedCompletedHtml).toContain('<h2');
+    expect(embeddedCompletedHtml).toContain('<h3');
+    expect(embeddedCompletedHtml).toContain('<h4');
+    expect(embeddedCompletedHtml).toContain('Schedule Details');
+    expect(embeddedCompletedHtml).not.toContain('<footer');
+
+    const standaloneQuestionnaireHtml = renderToStaticMarkup(
+      <PublicQuestionnaireForm
+        questionnaire={firstQuestionnaire.questionnaire}
+        initialFiles={[]}
+        token="standalone-q-tok"
+        locale="en"
+        studioName="Lichtwerk Studio"
+        studioEmail="hello@lichtwerk.example.org"
+      />,
+    );
+    expect(standaloneQuestionnaireHtml.match(/<h1\b/g)?.length).toBe(1);
+    expect(standaloneQuestionnaireHtml).toContain('<footer');
+    expect(standaloneQuestionnaireHtml).toContain('Lichtwerk Studio');
+
+    const shellQuestionnairesHtml = renderToStaticMarkup(
+      <PortalShell
+        workspace={basePortalWorkspace}
+        portalToken="tok-portal-1"
+        initialTab="questionnaires"
+        enableDocumentTabs
+        documents={sampleDocuments}
+      />,
+    );
+    expect(shellQuestionnairesHtml.match(/<h1\b/g)?.length).toBe(1);
+    expect(shellQuestionnairesHtml).not.toContain('hello@lichtwerk.example.org');
   });
 
   it('AC-1 & AC-5: PortalShell + PortalDocumentsTabs render Proposals, Contracts, and Questionnaires inline and localized empty states in EN and DE', () => {

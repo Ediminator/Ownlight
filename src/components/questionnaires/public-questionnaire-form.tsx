@@ -59,6 +59,7 @@ export interface PublicQuestionnaireFormProps {
   uploadBasePath?: string;
   initialSectionIndex?: number;
   initialConflict?: DraftConflictState | null;
+  embeddedMode?: boolean;
 }
 
 const OTHER_SENTINEL = '__other__';
@@ -102,6 +103,7 @@ interface CompletedSummaryViewProps {
   files: readonly PublicQuestionnaireFileDto[];
   locale: 'en' | 'de';
   basePath: string;
+  embeddedMode?: boolean;
   t: (key: string, params?: Record<string, string | number>) => string;
 }
 
@@ -111,14 +113,20 @@ function CompletedSummaryView({
   files,
   locale,
   basePath,
+  embeddedMode = false,
   t,
 }: CompletedSummaryViewProps) {
+  const SummaryHeadingTag = embeddedMode ? 'h3' : 'h2';
+  const SectionHeadingTag = embeddedMode ? 'h4' : 'h3';
+
   return (
     <section
       data-testid="questionnaire-completed-summary"
       className="space-y-6 rounded-lg border border-border bg-card p-4 sm:p-6 min-w-0"
     >
-      <h2 className="text-lg font-semibold text-foreground">{t('completed.summaryHeading')}</h2>
+      <SummaryHeadingTag className="text-lg font-semibold text-foreground">
+        {t('completed.summaryHeading')}
+      </SummaryHeadingTag>
       {sections.map((section) => (
         <div
           key={section.id}
@@ -126,7 +134,9 @@ function CompletedSummaryView({
         >
           {section.title && (
             <div className="space-y-1">
-              <h3 className="text-base font-semibold text-foreground">{section.title}</h3>
+              <SectionHeadingTag className="text-base font-semibold text-foreground">
+                {section.title}
+              </SectionHeadingTag>
               {section.description && (
                 <p className="text-xs text-muted-foreground">{section.description}</p>
               )}
@@ -609,6 +619,7 @@ export function PublicQuestionnaireForm({
   uploadBasePath,
   initialSectionIndex = 0,
   initialConflict = null,
+  embeddedMode = false,
 }: PublicQuestionnaireFormProps) {
   const t = useTranslations('publicQuestionnaire');
 
@@ -735,18 +746,28 @@ export function PublicQuestionnaireForm({
   );
   const headerTitle = questionnaire.title.trim() ? questionnaire.title : t('pageTitle');
   const hasDateBadges = Boolean(questionnaire.dueAt ?? questionnaire.validUntil);
+  const TitleTag = embeddedMode ? 'h2' : 'h1';
+  const SectionHeadingTag = embeddedMode ? 'h3' : 'h2';
 
   return (
     <div
       data-testid="public-questionnaire-view"
-      className="mx-auto w-full max-w-3xl px-3 sm:px-6 py-6 sm:py-10 space-y-6 min-w-0"
+      className={
+        embeddedMode
+          ? 'w-full min-w-0 space-y-6 p-4 sm:p-6'
+          : 'mx-auto w-full max-w-3xl px-3 sm:px-6 py-6 sm:py-10 space-y-6 min-w-0'
+      }
     >
       {/* Header */}
       <header className="space-y-3 border-b border-border pb-5 min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {studioName}
-          </p>
+        <div
+          className={`flex flex-wrap items-center gap-2 ${embeddedMode ? 'justify-end' : 'justify-between'}`}
+        >
+          {!embeddedMode && (
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {studioName}
+            </p>
+          )}
           <span
             data-testid="questionnaire-status-badge"
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${getStatusBadgeClasses(status)}`}
@@ -756,9 +777,15 @@ export function PublicQuestionnaireForm({
           </span>
         </div>
 
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground break-words">
+        <TitleTag
+          className={
+            embeddedMode
+              ? 'text-xl sm:text-2xl font-bold tracking-tight text-foreground break-words'
+              : 'text-2xl sm:text-3xl font-bold tracking-tight text-foreground break-words'
+          }
+        >
           {headerTitle}
-        </h1>
+        </TitleTag>
 
         {questionnaire.description && (
           <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap break-words">
@@ -801,7 +828,9 @@ export function PublicQuestionnaireForm({
             aria-hidden="true"
           />
           <div className="space-y-1 min-w-0">
-            <h2 className="text-sm font-semibold">{t('art9Banner.title')}</h2>
+            <SectionHeadingTag className="text-sm font-semibold">
+              {t('art9Banner.title')}
+            </SectionHeadingTag>
             <p className="text-xs leading-relaxed">{t('art9Banner.body')}</p>
           </div>
         </div>
@@ -821,7 +850,9 @@ export function PublicQuestionnaireForm({
                 aria-hidden="true"
               />
               <div className="space-y-1">
-                <h2 className="text-base font-semibold">{t('completed.title')}</h2>
+                <SectionHeadingTag className="text-base font-semibold">
+                  {t('completed.title')}
+                </SectionHeadingTag>
                 <p className="text-sm leading-relaxed">
                   {t('completed.message', {
                     date: formatPublicDateTime(submittedAt ?? new Date().toISOString(), locale),
@@ -838,6 +869,7 @@ export function PublicQuestionnaireForm({
             files={files}
             locale={locale}
             basePath={uploadPath}
+            embeddedMode={embeddedMode}
             t={t as (key: string, params?: Record<string, string | number>) => string}
           />
         </>
@@ -858,9 +890,9 @@ export function PublicQuestionnaireForm({
               <div className="flex items-start gap-2.5">
                 <AlertTriangle className="h-5 w-5 mt-0.5 shrink-0" aria-hidden="true" />
                 <div className="space-y-1">
-                  <h2 className="text-sm font-semibold">
+                  <SectionHeadingTag className="text-sm font-semibold">
                     {t('conflictBanner.title', { serverRevision: conflict.serverRevision })}
-                  </h2>
+                  </SectionHeadingTag>
                   <p className="text-xs leading-relaxed">
                     {t('conflictBanner.message', { clientRevision: conflict.clientRevision })}
                   </p>
@@ -939,7 +971,9 @@ export function PublicQuestionnaireForm({
             >
               {activeSection.title && (
                 <div className="space-y-1">
-                  <h2 className="text-lg font-semibold text-foreground">{activeSection.title}</h2>
+                  <SectionHeadingTag className="text-lg font-semibold text-foreground">
+                    {activeSection.title}
+                  </SectionHeadingTag>
                   {activeSection.description && (
                     <p className="text-sm text-muted-foreground">{activeSection.description}</p>
                   )}
@@ -1045,17 +1079,19 @@ export function PublicQuestionnaireForm({
       )}
 
       {/* Footer */}
-      <footer className="border-t border-border pt-4 text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2">
-        <span>{t('studioFooter', { studioName })}</span>
-        {studioEmail && (
-          <a
-            href={`mailto:${studioEmail}`}
-            className="underline hover:text-foreground min-h-[24px] inline-flex items-center"
-          >
-            {studioEmail}
-          </a>
-        )}
-      </footer>
+      {!embeddedMode && (
+        <footer className="border-t border-border pt-4 text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2">
+          <span>{t('studioFooter', { studioName })}</span>
+          {studioEmail && (
+            <a
+              href={`mailto:${studioEmail}`}
+              className="underline hover:text-foreground min-h-[24px] inline-flex items-center"
+            >
+              {studioEmail}
+            </a>
+          )}
+        </footer>
+      )}
     </div>
   );
 }

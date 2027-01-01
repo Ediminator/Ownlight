@@ -5,6 +5,7 @@ import { unsubscribeTokens } from '@/server/db/schema/portal';
 import { clientContacts, clients, type ClientLocale } from '@/server/db/schema/clients';
 import { consentRecords } from '@/server/db/schema/consents';
 import { getStudioSettings } from '@/server/settings/repo';
+import { getTodayDateString } from '@/server/consents/schema';
 import { audit } from '@/server/audit';
 import { recordTimelineEvent } from '@/server/timeline/service';
 import { logger } from '@/server/log';
@@ -60,12 +61,20 @@ function isRedactedContactEmail(email: string | null | undefined): boolean {
   return trimmed.length === 0 || trimmed.endsWith('@redacted.local');
 }
 
-async function loadStudioNameSafe(db: DbClient): Promise<string> {
+async function loadStudioSettingsSafe(
+  db: DbClient,
+): Promise<{ studioName: string; timezone: string }> {
   try {
     const settings = await getStudioSettings(db);
-    return settings.studio_name || 'Photo Studio';
+    return {
+      studioName: settings.studio_name || 'Photo Studio',
+      timezone: settings.timezone || 'UTC',
+    };
   } catch {
-    return 'Photo Studio';
+    return {
+      studioName: 'Photo Studio',
+      timezone: 'UTC',
+    };
   }
 }
 
@@ -180,7 +189,7 @@ export async function getUnsubscribeConfirmationInfo(
   rawToken: string,
   db: DbClient = defaultDb,
 ): Promise<UnsubscribeConfirmationInfo> {
-  const studioName = await loadStudioNameSafe(db);
+  const { studioName } = await loadStudioSettingsSafe(db);
   const cleanToken = normalizeRawToken(rawToken);
   if (!cleanToken) {
     return { valid: false, studioName, alreadyWithdrawn: false };
@@ -239,7 +248,6 @@ export async function confirmUnsubscribeByToken(
 
   const db = options.db ?? defaultDb;
   const now = options.now ?? new Date();
-  const todayUtc = now.toISOString().slice(0, 10);
   const tokenHash = hashPortalToken(cleanToken);
 
   return await db.transaction(
@@ -261,7 +269,8 @@ export async function confirmUnsubscribeByToken(
         return { status: 'invalid' };
       }
 
-      const studioName = await loadStudioNameSafe(tx);
+      const { studioName, timezone: studioTimezone } = await loadStudioSettingsSafe(tx);
+      const todayInStudio = getTodayDateString(studioTimezone, now);
 
       await tx
         .update(unsubscribeTokens)
@@ -269,7 +278,11 @@ export async function confirmUnsubscribeByToken(
         .where(eq(unsubscribeTokens.id, row.unsubscribeTokenId));
 
       const [latestConsent] = await tx
-        .select({ status: consentRecords.status })
+        .select({
+          status: consentRecords.status,
+          effectiveOn: consentRecords.effectiveOn,
+          createdAt: consentRecords.createdAt,
+        })
         .from(consentRecords)
         .where(
           and(eq(consentRecords.contactId, row.contactId), eq(consentRecords.purpose, 'marketing')),
@@ -291,6 +304,18 @@ export async function confirmUnsubscribeByToken(
         };
       }
 
+      // Clamp effectiveOn >= latestConsent.effectiveOn and enforce strictly monotonic createdAt
+      // so self-service / RFC 8058 withdrawals unconditionally supersede prior grants across
+      // positive-UTC-offset midnight crossings, westward timezone shifts, and clock skew.
+      const effectiveOn =
+        latestConsent && latestConsent.effectiveOn > todayInStudio
+          ? latestConsent.effectiveOn
+          : todayInStudio;
+      const recordCreatedAt =
+        latestConsent && latestConsent.createdAt >= now
+          ? new Date(latestConsent.createdAt.getTime() + 1)
+          : now;
+
       const [inserted] = await tx
         .insert(consentRecords)
         .values({
@@ -298,13 +323,13 @@ export async function confirmUnsubscribeByToken(
           contactId: row.contactId,
           purpose: 'marketing',
           status: 'withdrawn',
-          effectiveOn: todayUtc,
+          effectiveOn,
           method: 'unsubscribe_link',
           scope: null,
           evidenceNote: null,
           recordedByActorType: 'token',
           recordedByActorId: row.unsubscribeTokenId,
-          createdAt: now,
+          createdAt: recordCreatedAt,
         })
         .returning({ id: consentRecords.id });
 

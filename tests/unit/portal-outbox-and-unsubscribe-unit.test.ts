@@ -24,6 +24,7 @@ import {
   getAutomationEmailHeaders,
   renderAutomationEmailContent,
 } from '@/server/email/automation-outbox';
+import { getTodayDateString } from '@/server/consents/schema';
 import { PUBLIC_AUTH_ACTIONS } from '@/server/auth/public-actions';
 import { scanServerActions, checkAllowlistComments } from '../helpers/server-action-scanner';
 import { buildRetention } from '../../scripts/build-retention.mjs';
@@ -237,7 +238,19 @@ describe('TASK-0110 Unit: Portal Email Templates, RFC 8058 Headers & Worker Bund
     expect(deRendered.html).toContain('https://studio.example.com/de/u/utok_2');
   });
 
-  it('AC-4: confirmUnsubscribeAction is registered in PUBLIC_AUTH_ACTIONS, passes AST scanner, and worker.mjs bundles with zero next/headers', async () => {
+  it('AC-1, AC-2: getTodayDateString formats positive-offset (Europe/Berlin) and negative-offset (America/Los_Angeles) UTC midnight boundary timestamps and falls back to UTC', () => {
+    const berlinMidnightCrossing = new Date('2027-01-01T23:25:00Z');
+    expect(getTodayDateString('Europe/Berlin', berlinMidnightCrossing)).toBe('2027-01-02');
+    expect(getTodayDateString('UTC', berlinMidnightCrossing)).toBe('2027-01-01');
+    expect(getTodayDateString('America/Los_Angeles', berlinMidnightCrossing)).toBe('2027-01-01');
+    expect(getTodayDateString('Invalid/Zone', berlinMidnightCrossing)).toBe('2027-01-01');
+
+    const westMidnightCrossing = new Date('2027-01-03T01:30:00Z');
+    expect(getTodayDateString('Europe/Berlin', westMidnightCrossing)).toBe('2027-01-03');
+    expect(getTodayDateString('America/Los_Angeles', westMidnightCrossing)).toBe('2027-01-02');
+  });
+
+  it('AC-4, AC-5: confirmUnsubscribeAction is registered in PUBLIC_AUTH_ACTIONS, passes AST scanner, and worker.mjs bundles with zero next/headers', async () => {
     expect(PUBLIC_AUTH_ACTIONS).toContain('confirmUnsubscribeAction');
 
     const rootDir = path.resolve(process.cwd(), 'src');

@@ -25,6 +25,7 @@ import {
   type PublicContractLifecycleState,
   type PublicContractPricingSummary,
   type PublicContractStudioContact,
+  type SignContractActionFn,
   createPrefixedTranslator,
   createPublicContractViewController,
   formatContractDate,
@@ -43,6 +44,9 @@ export interface PublicContractViewProps {
   clientContactEmail?: string;
   initialModalOpen?: boolean;
   initialSignatureType?: ContractSignatureType;
+  onSign?: SignContractActionFn;
+  pdfDownloadPath?: string;
+  embeddedMode?: boolean;
 }
 
 const EMPTY_CONTRACT_PLACEHOLDER: PublicContractData = {
@@ -91,6 +95,9 @@ export function PublicContractView({
   clientContactEmail = '',
   initialModalOpen = false,
   initialSignatureType = 'drawn',
+  onSign = signContractAction,
+  pdfDownloadPath,
+  embeddedMode = false,
 }: PublicContractViewProps) {
   const t = useTranslations('contracts.client_signing');
   const triggerRef = React.useRef<HTMLButtonElement | null>(null);
@@ -124,9 +131,9 @@ export function PublicContractView({
         setServerError,
         setContractState,
         tError: translateError,
-        signAction: signContractAction,
+        signAction: onSign,
       }),
-    [token, translateError],
+    [token, translateError, onSign],
   );
 
   const showDocumentContent =
@@ -134,7 +141,10 @@ export function PublicContractView({
     lifecycleState === 'signed_by_client' ||
     lifecycleState === 'signed';
 
-  const pdfDownloadHref = `/c/${encodeURIComponent(token)}/pdf`;
+  const pdfDownloadHref = pdfDownloadPath ?? `/c/${encodeURIComponent(token)}/pdf`;
+
+  const TitleTag = embeddedMode ? 'h2' : 'h1';
+  const SectionHeadingTag = embeddedMode ? 'h3' : 'h2';
 
   const hasPricingCard = Boolean(
     pricingSummary &&
@@ -147,24 +157,32 @@ export function PublicContractView({
   return (
     <div
       data-testid="public-contract-view"
-      className={`mx-auto w-full min-w-0 max-w-4xl px-4 py-8 sm:px-6 lg:px-8 space-y-6 ${
-        lifecycleState === 'active' ? 'pb-28' : 'pb-12'
-      }`}
+      className={
+        embeddedMode
+          ? 'rounded-xl border border-border bg-card p-4 sm:p-6 shadow-xs space-y-6 min-w-0 w-full'
+          : `mx-auto w-full min-w-0 max-w-4xl px-4 py-8 sm:px-6 lg:px-8 space-y-6 ${
+              lifecycleState === 'active' ? 'pb-28' : 'pb-12'
+            }`
+      }
     >
       {/* Studio Brand Header */}
       <header className="border-b border-border/50 pb-6 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div className="space-y-1.5 min-w-0 max-w-full">
-          <div className="flex items-center gap-2 text-primary font-semibold text-sm tracking-wide uppercase">
-            <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="break-words [overflow-wrap:anywhere]">{studioContact.studioName}</span>
-          </div>
+          {!embeddedMode && (
+            <div className="flex items-center gap-2 text-primary font-semibold text-sm tracking-wide uppercase">
+              <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="break-words [overflow-wrap:anywhere]">
+                {studioContact.studioName}
+              </span>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
-            <h1
+            <TitleTag
               lang={locale}
               className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground break-words [overflow-wrap:anywhere] hyphens-auto min-w-0 max-w-full"
             >
               {showDocumentContent && contractState.title ? contractState.title : t('pageTitle')}
-            </h1>
+            </TitleTag>
             <span
               data-testid="contract-lifecycle-badge"
               className={`inline-flex max-w-full items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${getStatusBadgeClasses(lifecycleState)}`}
@@ -411,13 +429,13 @@ export function PublicContractView({
         >
           {/* Deliverables Card */}
           <div className="rounded-lg border border-border bg-card p-5 shadow-sm space-y-3">
-            <h2
+            <SectionHeadingTag
               id="deliverables-summary-heading"
               className="text-base font-semibold text-foreground flex items-center gap-2"
             >
               <PackageCheck className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
               <span>{t('summary.deliverablesTitle')}</span>
-            </h2>
+            </SectionHeadingTag>
             {pricingSummary.packageName && (
               <p className="text-sm font-medium text-foreground">{pricingSummary.packageName}</p>
             )}
@@ -444,9 +462,9 @@ export function PublicContractView({
 
           {/* Financial Summary Card */}
           <div className="rounded-lg border border-border bg-card p-5 shadow-sm space-y-3">
-            <h2 className="text-base font-semibold text-foreground">
+            <SectionHeadingTag className="text-base font-semibold text-foreground">
               {t('summary.financialTitle')}
-            </h2>
+            </SectionHeadingTag>
             <dl className="space-y-2 text-sm">
               {pricingSummary.subtotalText && (
                 <div className="flex items-center justify-between text-muted-foreground">
@@ -492,13 +510,13 @@ export function PublicContractView({
           className="rounded-lg border border-border bg-card p-6 sm:p-8 shadow-sm space-y-4"
         >
           <div className="flex items-center justify-between gap-2 border-b border-border/50 pb-3">
-            <h2
+            <SectionHeadingTag
               id="contract-clauses-heading"
               className="text-lg font-semibold text-foreground flex items-center gap-2"
             >
               <FileText className="h-5 w-5 text-primary shrink-0" aria-hidden="true" />
               <span>{t('clauses.heading')}</span>
-            </h2>
+            </SectionHeadingTag>
           </div>
 
           <div
@@ -518,12 +536,14 @@ export function PublicContractView({
       )}
 
       {/* Footer Studio Contact */}
-      <footer className="text-center text-xs text-muted-foreground pt-4 border-t border-border/40 space-y-1">
-        <p>{t('studioContact.footerNotice', { studioName: studioContact.studioName })}</p>
-        {Boolean(studioContact.email ?? studioContact.phone) && (
-          <p>{[studioContact.email, studioContact.phone].filter(Boolean).join(' · ')}</p>
-        )}
-      </footer>
+      {!embeddedMode && (
+        <footer className="text-center text-xs text-muted-foreground pt-4 border-t border-border/40 space-y-1">
+          <p>{t('studioContact.footerNotice', { studioName: studioContact.studioName })}</p>
+          {Boolean(studioContact.email ?? studioContact.phone) && (
+            <p>{[studioContact.email, studioContact.phone].filter(Boolean).join(' · ')}</p>
+          )}
+        </footer>
+      )}
 
       {/* Floating / Sticky Action Bar for Active Contracts */}
       {lifecycleState === 'active' && (

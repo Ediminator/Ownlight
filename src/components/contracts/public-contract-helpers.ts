@@ -929,6 +929,15 @@ export interface SignContractActionFnResult {
   };
 }
 
+export type SignContractActionFn = (input: {
+  token: string;
+  signerName: string;
+  signerEmail: string;
+  signatureType: ContractSignatureType;
+  signatureData: string;
+  consentConfirmed: true;
+}) => Promise<SignContractActionFnResult>;
+
 export interface PublicContractViewController {
   handleOpenModal: () => void;
   handleCloseModal: () => void;
@@ -951,14 +960,7 @@ export function createPublicContractViewController(params: {
   setServerError: (error: string | null) => void;
   setContractState: React.Dispatch<React.SetStateAction<PublicContractData>>;
   tError: (key: string) => string;
-  signAction: (input: {
-    token: string;
-    signerName: string;
-    signerEmail: string;
-    signatureType: ContractSignatureType;
-    signatureData: string;
-    consentConfirmed: true;
-  }) => Promise<SignContractActionFnResult>;
+  signAction: SignContractActionFn;
 }): PublicContractViewController {
   const {
     token,

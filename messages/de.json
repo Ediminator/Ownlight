@@ -4655,6 +4655,16 @@
       "galleryDescription": "Ihr Galeriebereich steht mit freigegebenen Dateien bereit.",
       "invoicesDescription": "Abgeschlossene Rechnungen und Zahlungsdetails zu diesem Projekt ansehen."
     },
+    "documents": {
+      "empty": {
+        "proposalsTitle": "Noch keine Angebote",
+        "proposalsDescription": "Ihr Studio hat für dieses Projekt bisher noch kein Angebot versendet.",
+        "contractsTitle": "Noch keine Verträge",
+        "contractsDescription": "Ihr Studio hat für dieses Projekt bisher noch keinen Vertrag versendet.",
+        "questionnairesTitle": "Noch keine Fragebögen",
+        "questionnairesDescription": "Ihr Studio hat für dieses Projekt bisher noch keinen Fragebogen zugewiesen."
+      }
+    },
     "messages": {
       "title": "Nachrichten",
       "description": "Direkte Nur-Text-Unterhaltung zwischen Ihnen und {studioName}.",
@@ -4729,6 +4739,33 @@
     },
     "footer": {
       "poweredBy": "{studioName} · Geschütztes Kundenportal"
+    }
+  },
+  "unsubscribe": {
+    "meta": {
+      "title": "Von Marketing-E-Mails abmelden"
+    },
+    "confirm": {
+      "title": "Von Marketing-E-Mails abmelden",
+      "description": "Bestätigen Sie unten, um keine Marketing- und Werbe-E-Mails von {studioName} mehr zu erhalten. Wichtige projektbezogene Nachrichten zu Buchungen, Verträgen oder Ihrem Portal werden weiterhin zugestellt.",
+      "button": "Abmeldung bestätigen",
+      "submitting": "Einstellungen werden gespeichert...",
+      "prefetchNote": "Es wird nichts geändert, bevor Sie auf die Schaltfläche oben klicken."
+    },
+    "confirmed": {
+      "title": "Sie wurden abgemeldet",
+      "description": "Sie erhalten ab sofort keine Marketing-E-Mails mehr von {studioName}.",
+      "alreadyDescription": "Marketing-E-Mails von {studioName} sind für Ihren Kontakt bereits deaktiviert."
+    },
+    "invalid": {
+      "title": "Abmelde-Link nicht verfügbar",
+      "description": "Dieser Abmelde-Link ist ungültig oder nicht mehr aktiv. Bitte kontaktieren Sie {studioName}, wenn Sie Hilfe bei Ihren E-Mail-Einstellungen benötigen."
+    },
+    "errors": {
+      "RATE_LIMITED": "Zu viele Anfragen. Bitte warten Sie einen Moment und versuchen Sie es erneut.",
+      "SERVICE_UNAVAILABLE": "Der Dienst ist vorübergehend nicht erreichbar. Bitte versuchen Sie es gleich erneut.",
+      "NOT_FOUND": "Dieser Abmelde-Link ist ungültig oder nicht mehr aktiv.",
+      "GENERIC": "Ihre E-Mail-Einstellungen konnten nicht aktualisiert werden. Bitte versuchen Sie es erneut."
     }
   }
 }

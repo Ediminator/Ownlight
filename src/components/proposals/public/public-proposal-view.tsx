@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import {
   type PublicLineItem,
   type ClientItemSelection,
+  type ProposalAcceptActionFn,
   resolveProposalLifecycleState,
   formatProposalCurrency,
   formatProposalDate,
@@ -50,6 +51,8 @@ export interface PublicProposalViewProps {
   locale: string;
   clientContactName?: string;
   clientContactEmail?: string;
+  onAccept?: ProposalAcceptActionFn;
+  embeddedMode?: boolean;
 }
 
 export function PublicProposalView({
@@ -59,6 +62,8 @@ export function PublicProposalView({
   locale,
   clientContactName = '',
   clientContactEmail = '',
+  onAccept = acceptProposalAction,
+  embeddedMode = false,
 }: PublicProposalViewProps) {
   const t = useTranslations('proposals.public');
   const triggerRef = React.useRef<HTMLButtonElement | null>(null);
@@ -125,9 +130,9 @@ export function PublicProposalView({
       setModalOpen,
       setCurrentStatus,
       setAcceptedDetails,
-      acceptAction: acceptProposalAction,
+      acceptAction: onAccept,
     });
-  }, [token, proposal.lineItems]);
+  }, [token, proposal.lineItems, onAccept]);
 
   const handleModalSubmit = React.useCallback(
     async (formData: { name: string; email: string }) => {
@@ -136,22 +141,31 @@ export function PublicProposalView({
     [controller, selections],
   );
 
+  const TitleTag = embeddedMode ? 'h2' : 'h1';
+  const SectionHeadingTag = embeddedMode ? 'h3' : 'h2';
+
   return (
     <div
       data-testid="public-proposal-view"
-      className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8 space-y-8"
+      className={
+        embeddedMode
+          ? 'rounded-xl border border-border bg-card p-4 sm:p-6 shadow-xs space-y-6 min-w-0'
+          : 'mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8 space-y-8'
+      }
     >
       {/* Studio Brand Header */}
       <header className="border-b border-border/40 pb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-primary font-semibold text-sm tracking-wide uppercase">
-            <Building2 className="h-4 w-4" aria-hidden="true" />
-            <span>{studioName}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 mt-1">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+          {!embeddedMode && (
+            <div className="flex items-center gap-2 text-primary font-semibold text-sm tracking-wide uppercase">
+              <Building2 className="h-4 w-4" aria-hidden="true" />
+              <span>{studioName}</span>
+            </div>
+          )}
+          <div className={`flex flex-wrap items-center gap-3 ${embeddedMode ? '' : 'mt-1'}`}>
+            <TitleTag className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
               {proposal.title}
-            </h1>
+            </TitleTag>
             <span
               data-testid="proposal-lifecycle-badge"
               className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
@@ -260,13 +274,13 @@ export function PublicProposalView({
       {/* Base Package Section */}
       {basePackages.length > 0 && (
         <section aria-labelledby="base-package-heading" className="space-y-4">
-          <h2
+          <SectionHeadingTag
             id="base-package-heading"
             className="text-lg font-semibold tracking-tight text-foreground flex items-center gap-2"
           >
             <PackageCheck className="h-5 w-5 text-primary" aria-hidden="true" />
             <span>{t('basePackageTitle')}</span>
-          </h2>
+          </SectionHeadingTag>
 
           <div className="space-y-3">
             {basePackages.map((pkg) => (
@@ -309,12 +323,12 @@ export function PublicProposalView({
       {addons.length > 0 && (
         <section aria-labelledby="addons-heading" className="space-y-4">
           <div>
-            <h2
+            <SectionHeadingTag
               id="addons-heading"
               className="text-lg font-semibold tracking-tight text-foreground"
             >
               {t('addonsTitle')}
-            </h2>
+            </SectionHeadingTag>
             <p className="text-sm text-muted-foreground">{t('addonsSubtitle')}</p>
           </div>
 
@@ -446,12 +460,12 @@ export function PublicProposalView({
         aria-labelledby="pricing-summary-heading"
         className="rounded-lg border border-border bg-card p-6 shadow-sm space-y-4"
       >
-        <h2
+        <SectionHeadingTag
           id="pricing-summary-heading"
           className="text-base font-semibold tracking-tight text-foreground"
         >
           {t('pricingSummaryTitle')}
-        </h2>
+        </SectionHeadingTag>
 
         <div className="space-y-2 text-sm">
           <div className="flex items-center justify-between text-muted-foreground">
@@ -513,9 +527,11 @@ export function PublicProposalView({
       </section>
 
       {/* Studio Support Footer */}
-      <footer className="text-center text-xs text-muted-foreground pt-4 border-t border-border/40">
-        <p>{t('studioContact', { studioName })}</p>
-      </footer>
+      {!embeddedMode && (
+        <footer className="text-center text-xs text-muted-foreground pt-4 border-t border-border/40">
+          <p>{t('studioContact', { studioName })}</p>
+        </footer>
+      )}
 
       {/* Acceptance Modal */}
       <AcceptProposalModal

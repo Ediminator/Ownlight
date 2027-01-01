@@ -15,6 +15,10 @@ import { getPortalWorkspaceData } from '@/server/portal/workspace';
 import { PortalShell } from '@/components/portal/portal-shell';
 import { PortalRateLimitView } from '@/components/portal/portal-magic-link-form';
 import { serializePortalWorkspaceData } from '@/components/portal/portal-shell-helpers';
+import {
+  serializePortalDocumentsData,
+  type PortalDocumentsDto,
+} from '@/components/portal/portal-documents-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,12 +96,14 @@ export default async function PortalSessionPage({ params }: PortalSessionPagePro
   }
 
   let workspaceDto = null;
+  let documentsDto: PortalDocumentsDto | undefined;
   let shouldRedirectToAccess = false;
 
   try {
     const session = await resolvePortalSessionByCookie();
     const workspace = await getPortalWorkspaceData(session, safeLocale);
     workspaceDto = serializePortalWorkspaceData(workspace);
+    documentsDto = serializePortalDocumentsData(workspace);
   } catch (err) {
     if (err instanceof PortalUnauthorizedError || err instanceof PortalExpiredError) {
       shouldRedirectToAccess = true;
@@ -110,5 +116,5 @@ export default async function PortalSessionPage({ params }: PortalSessionPagePro
     redirect(`/${safeLocale}/portal/access`);
   }
 
-  return <PortalShell workspace={workspaceDto} />;
+  return <PortalShell workspace={workspaceDto} enableDocumentTabs documents={documentsDto} />;
 }

@@ -1,5 +1,10 @@
+import { createHash } from 'node:crypto';
 import { type PGlite } from '@electric-sql/pglite';
-import { E2E_PROJECT_DELIVERED_ID } from './e2e-projects-helper';
+import {
+  E2E_PROJECT_DELIVERED_ID,
+  E2E_PROJECT_EDITING_ID,
+  E2E_PROJECT_SHOT_ID,
+} from './e2e-projects-helper';
 
 export const E2E_PORTAL_MSG_UNREAD_1_ID = '01920000-0000-7000-8000-000000000951';
 export const E2E_PORTAL_MSG_UNREAD_2_ID = '01920000-0000-7000-8000-000000000952';
@@ -8,6 +13,21 @@ export const E2E_TIMELINE_PORTAL_ACCESS_ID = '01920000-0000-7000-8000-0000000009
 export const E2E_TIMELINE_PORTAL_REVOKED_ID = '01920000-0000-7000-8000-000000000962';
 export const E2E_TIMELINE_PORTAL_MSG_RECV_ID = '01920000-0000-7000-8000-000000000963';
 export const E2E_TIMELINE_PORTAL_MSG_SENT_ID = '01920000-0000-7000-8000-000000000964';
+
+export const E2E_SHOT_PORTAL_LINK_ID = '01920000-0000-7000-8000-000000000971';
+export const E2E_SHOT_PORTAL_TOKEN = 'e2e-shot-portal-token-0971';
+export const E2E_SHOT_SHOOT_ID = '01920000-0000-7000-8000-000000000972';
+export const E2E_VALID_MAGIC_LINK_ID = '01920000-0000-7000-8000-000000000973';
+export const E2E_VALID_MAGIC_LINK_TOKEN = 'e2e-valid-magic-link-0973';
+export const E2E_EXPIRED_MAGIC_LINK_ID = '01920000-0000-7000-8000-000000000974';
+export const E2E_EXPIRED_MAGIC_LINK_TOKEN = 'e2e-expired-magic-link-0974';
+
+export const E2E_EXPIRED_PORTAL_LINK_ID = '01920000-0000-7000-8000-000000000975';
+export const E2E_EXPIRED_PORTAL_TOKEN = 'e2e-expired-portal-token-0975';
+
+function sha256Hex(raw: string): string {
+  return createHash('sha256').update(raw).digest('hex');
+}
 
 /**
  * Seeds unread client-authored `portal_messages` (including plain-text `<script>` payload)
@@ -119,6 +139,110 @@ export async function seedAllE2ePortalData(pglite: PGlite): Promise<void> {
         evt.subjectType,
         evt.subjectId,
         evt.data,
+        now,
+      ],
+    );
+  }
+
+  // Seed active & expired portal links + magic links + shoot for TASK-0113 E2E tests
+  const shotProjRes = await pglite.query<{ client_id: string }>(
+    `SELECT client_id FROM projects WHERE id = $1 LIMIT 1`,
+    [E2E_PROJECT_SHOT_ID],
+  );
+  const shotClientId = shotProjRes.rows[0]?.client_id;
+  if (!shotClientId) {
+    throw new Error('Could not resolve client_id for E2E_PROJECT_SHOT_ID');
+  }
+  const shotContactRes = await pglite.query<{ id: string }>(
+    `SELECT id FROM client_contacts WHERE client_id = $1 ORDER BY is_primary DESC, created_at ASC LIMIT 1`,
+    [shotClientId],
+  );
+  const shotContactId = shotContactRes.rows[0]?.id;
+  if (!shotContactId) {
+    throw new Error('Could not resolve primary contact_id for E2E_PROJECT_SHOT_ID');
+  }
+
+  await pglite.query(
+    `INSERT INTO portal_links (
+      id, project_id, client_id, is_enabled, magic_link_enabled, token_hash, token_encrypted,
+      expires_at, revoked_at, created_at, updated_at
+    ) VALUES (
+      $1, $2, $3, true, true, $4, NULL,
+      '2099-01-01T00:00:00Z', NULL, $5, $5
+    ) ON CONFLICT (id) DO NOTHING`,
+    [
+      E2E_SHOT_PORTAL_LINK_ID,
+      E2E_PROJECT_SHOT_ID,
+      shotClientId,
+      sha256Hex(E2E_SHOT_PORTAL_TOKEN),
+      now,
+    ],
+  );
+
+  await pglite.query(
+    `INSERT INTO shoots (
+      id, project_id, title, starts_at, ends_at, timezone, created_at, updated_at
+    ) VALUES (
+      $1, $2, 'Golden Hour Engagement Session', '2027-05-15T14:00:00Z', '2027-05-15T16:30:00Z', 'Europe/Berlin', $3, $3
+    ) ON CONFLICT (id) DO NOTHING`,
+    [E2E_SHOT_SHOOT_ID, E2E_PROJECT_SHOT_ID, now],
+  );
+
+  await pglite.query(
+    `INSERT INTO portal_magic_link_tokens (
+      id, portal_link_id, client_id, contact_id, token_hash, token_encrypted,
+      expires_at, consumed_at, request_ip_anonymized, created_at
+    ) VALUES (
+      $1, $2, $3, $4, $5, NULL,
+      '2099-01-01T00:00:00Z', NULL, '192.0.2.0', $6
+    ) ON CONFLICT (id) DO NOTHING`,
+    [
+      E2E_VALID_MAGIC_LINK_ID,
+      E2E_SHOT_PORTAL_LINK_ID,
+      shotClientId,
+      shotContactId,
+      sha256Hex(E2E_VALID_MAGIC_LINK_TOKEN),
+      now,
+    ],
+  );
+
+  await pglite.query(
+    `INSERT INTO portal_magic_link_tokens (
+      id, portal_link_id, client_id, contact_id, token_hash, token_encrypted,
+      expires_at, consumed_at, request_ip_anonymized, created_at
+    ) VALUES (
+      $1, $2, $3, $4, $5, NULL,
+      '2020-01-01T00:00:00Z', NULL, '192.0.2.0', $6
+    ) ON CONFLICT (id) DO NOTHING`,
+    [
+      E2E_EXPIRED_MAGIC_LINK_ID,
+      E2E_SHOT_PORTAL_LINK_ID,
+      shotClientId,
+      shotContactId,
+      sha256Hex(E2E_EXPIRED_MAGIC_LINK_TOKEN),
+      now,
+    ],
+  );
+
+  const editingProjRes = await pglite.query<{ client_id: string }>(
+    `SELECT client_id FROM projects WHERE id = $1 LIMIT 1`,
+    [E2E_PROJECT_EDITING_ID],
+  );
+  const editingClientId = editingProjRes.rows[0]?.client_id;
+  if (editingClientId) {
+    await pglite.query(
+      `INSERT INTO portal_links (
+        id, project_id, client_id, is_enabled, magic_link_enabled, token_hash, token_encrypted,
+        expires_at, revoked_at, created_at, updated_at
+      ) VALUES (
+        $1, $2, $3, true, true, $4, NULL,
+        '2020-01-01T00:00:00Z', NULL, $5, $5
+      ) ON CONFLICT (id) DO NOTHING`,
+      [
+        E2E_EXPIRED_PORTAL_LINK_ID,
+        E2E_PROJECT_EDITING_ID,
+        editingClientId,
+        sha256Hex(E2E_EXPIRED_PORTAL_TOKEN),
         now,
       ],
     );

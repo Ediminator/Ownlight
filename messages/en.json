@@ -4592,5 +4592,143 @@
         "keepButton": "Keep Run"
       }
     }
+  },
+  "portal": {
+    "meta": {
+      "title": "Client Portal",
+      "accessTitle": "Request Portal Access",
+      "accessConfirmTitle": "Confirm Portal Sign-In"
+    },
+    "header": {
+      "logoAlt": "{studioName} logo",
+      "localeSwitcherLabel": "Switch language",
+      "localeEn": "EN",
+      "localeDe": "DE",
+      "signOut": "Sign out",
+      "signingOut": "Signing out...",
+      "sessionBadge": "Signed-in session",
+      "stageLabel": "Stage: {stageName}"
+    },
+    "tabs": {
+      "navLabel": "Portal sections",
+      "overview": "Overview",
+      "messages": "Messages",
+      "proposals": "Proposals",
+      "contracts": "Contracts",
+      "questionnaires": "Questionnaires",
+      "gallery": "Galleries",
+      "invoices": "Invoices"
+    },
+    "overview": {
+      "welcomeTitle": "Welcome",
+      "defaultWelcome": "Welcome to your project portal for {projectTitle}. Here you can review your schedule, project updates, and exchange messages with {studioName}.",
+      "currentStageLabel": "Current Stage",
+      "nextStepsTitle": "Next Steps",
+      "allCaughtUpTitle": "Everything is on track",
+      "allCaughtUpDescription": "You have no pending actions right now. Use the Messages tab anytime if you have questions.",
+      "cues": {
+        "pendingProposal": "Proposal awaiting review: {title}",
+        "pendingContract": "Contract awaiting signature: {title}",
+        "pendingQuestionnaire": "Questionnaire to complete: {title}",
+        "unreadMessages": "{count, plural, =1 {1 unread message from studio} other {# unread messages from studio}}",
+        "openMessages": "Open Messages"
+      },
+      "keyDatesTitle": "Key Dates & Schedule",
+      "shootsHeading": "Scheduled Shoots",
+      "appointmentsHeading": "Appointments",
+      "noKeyDates": "No shoots or appointments have been scheduled yet.",
+      "timezoneBadge": "Timezone: {timeZone}",
+      "locationLabel": "Location",
+      "meetingLinkLabel": "Meeting Link",
+      "locationTypes": {
+        "video": "Video call",
+        "phone": "Phone call",
+        "in_person": "In person",
+        "other": "Scheduled location"
+      },
+      "extensionsTitle": "Additional Resources",
+      "extensionItemsCount": "{count, plural, =1 {1 item available} other {# items available}}",
+      "extensionAvailable": "Available",
+      "openExtension": "Open"
+    },
+    "extensions": {
+      "galleryDescription": "Your gallery section is ready with published deliverables.",
+      "invoicesDescription": "View finalized invoices and payment details for this project."
+    },
+    "messages": {
+      "title": "Messages",
+      "description": "Direct plain-text conversation between you and {studioName}.",
+      "empty": "No messages yet. Send a message below to start a conversation with the studio.",
+      "roleStudio": "{studioName}",
+      "roleClient": "You",
+      "unreadBadge": "New",
+      "composerLabel": "Send a message",
+      "composerPlaceholder": "Write a plain-text message to the studio...",
+      "counter": "{count} / {max}",
+      "send": "Send Message",
+      "sending": "Sending...",
+      "sentStatus": "Your message has been sent.",
+      "validationEmpty": "Please enter a message before sending.",
+      "validationTooLong": "Message must not exceed {max} characters."
+    },
+    "access": {
+      "title": "Access Your Client Portal",
+      "description": "Enter the email address associated with your project to receive a single-use sign-in link.",
+      "emailLabel": "Email address",
+      "emailPlaceholder": "you@example.com",
+      "submit": "Send Sign-In Link",
+      "submitting": "Sending link...",
+      "confirmationTitle": "Check your inbox",
+      "confirmationMessage": "If an active portal matches that email address, we sent a sign-in link. The link expires in 15 minutes and can be used once.",
+      "requestAnother": "Use a different email address",
+      "validation": {
+        "emailRequired": "Please enter your email address.",
+        "emailInvalid": "Please enter a valid email address."
+      }
+    },
+    "accessConfirm": {
+      "title": "Continue to Your Client Portal",
+      "description": "Click the button below to finish signing in to your private portal session with {studioName}.",
+      "continueButton": "Continue to Portal",
+      "continuing": "Signing in...",
+      "securityNote": "This verification step protects your single-use link from automatic email preview scanners.",
+      "invalidTitle": "Sign-In Link Unavailable",
+      "invalidMessage": "This sign-in link is invalid or has expired. Request a new link to access your portal.",
+      "consumedMessage": "This sign-in link has already been used. Request a fresh sign-in link below.",
+      "expiredMessage": "This sign-in link has expired after 15 minutes. Request a new link below.",
+      "revokedMessage": "This portal link is no longer active. Please request a new link or contact {studioName}.",
+      "requestNewLink": "Request a new sign-in link"
+    },
+    "unavailable": {
+      "title": "Portal Link Unavailable",
+      "expiredTitle": "Portal Link Expired",
+      "message": "This portal link is no longer valid or has been revoked. Please contact {studioName} or request a new sign-in link.",
+      "expiredMessage": "This portal link has expired. Please contact {studioName} or request a new sign-in link below.",
+      "requestAccessLink": "Request a sign-in link via email"
+    },
+    "rateLimit": {
+      "title": "Too Many Requests",
+      "message": "You have made too many requests in a short period. Please wait a moment and try again."
+    },
+    "serviceUnavailable": {
+      "title": "Temporarily Unavailable",
+      "message": "The client portal is temporarily unavailable. Please try again in a few moments."
+    },
+    "errors": {
+      "RATE_LIMITED": "Too many requests. Please wait a moment and try again.",
+      "SERVICE_UNAVAILABLE": "Service is temporarily unavailable. Please try again shortly.",
+      "VALIDATION_FAILED": "Please check your input and try again.",
+      "BOT_DETECTED": "Your message could not be sent. Please reload the page and try again.",
+      "PORTAL_EXPIRED": "Your portal access has expired. Please request a new sign-in link.",
+      "PORTAL_UNAUTHORIZED": "Your portal session is invalid or has been revoked.",
+      "TOKEN_CONSUMED": "This sign-in link has already been used. Please request a new one.",
+      "EXPIRED": "This sign-in link has expired. Please request a new one.",
+      "REVOKED": "This portal link has been revoked or disabled.",
+      "INVALID_OR_EXPIRED": "This sign-in link is invalid or has expired.",
+      "GENERIC": "Something went wrong. Please try again."
+    },
+    "footer": {
+      "poweredBy": "{studioName} · Private Client Portal"
+    }
   }
 }

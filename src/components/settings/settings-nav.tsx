@@ -11,6 +11,7 @@ import {
   Package,
   FileText,
   Mail,
+  Globe,
 } from 'lucide-react';
 import { Link, usePathname } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
@@ -29,6 +30,7 @@ export function SettingsNav({ className }: SettingsNavProps) {
   const tContract = useTranslations('settings.contracts');
   const tQuest = useTranslations('settings.questionnaires');
   const tEmails = useTranslations('settings.emails');
+  const tPortal = useTranslations('settings.portal');
   const pathname = usePathname();
 
   const links = [
@@ -43,6 +45,12 @@ export function SettingsNav({ className }: SettingsNavProps) {
       label: tEmails('title'),
       shortLabel: tEmails('navLabel'),
       icon: Mail,
+    },
+    {
+      href: '/settings/portal',
+      label: tPortal('title'),
+      shortLabel: tPortal('navLabel'),
+      icon: Globe,
     },
     {
       href: '/settings/calendar/availability',

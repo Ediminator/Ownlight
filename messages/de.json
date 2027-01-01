@@ -1672,6 +1672,102 @@
           "INTERNAL_ERROR": "Die E-Mail-Vorlagen-Aktion konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut."
         }
       }
+    },
+    "portal": {
+      "title": "Kundenportal",
+      "navLabel": "Portal",
+      "description": "Passen Sie Ihr Studio-Logo, eine WCAG-konforme Akzentfarbe, zweisprachige Begrüßungstexte und Standard-Zugangsregeln für das Kundenportal an.",
+      "manage": "Kundenportal verwalten",
+      "breadcrumbs": {
+        "ariaLabel": "Navigationspfad",
+        "settings": "Studio-Einstellungen",
+        "portal": "Kundenportal"
+      },
+      "branding": {
+        "title": "Portal-Branding des Studios",
+        "description": "Gestalten Sie den Portal-Header, Akzentfarben für Schaltflächen sowie Begrüßungstexte auf Englisch und Deutsch.",
+        "savedSuccess": "Portal-Branding-Einstellungen erfolgreich gespeichert.",
+        "saveButton": "Branding speichern",
+        "savingButton": "Speichert...",
+        "logo": {
+          "sectionTitle": "Studio-Logo (nur Rastergrafik)",
+          "help": "Laden Sie ein PNG-, JPEG- oder WebP-Logo hoch (max. 2 MiB). EXIF-/GPS-Metadaten werden automatisch entfernt; SVG-Uploads sind aus Sicherheitsgründen blockiert.",
+          "uploadButton": "Logo hochladen",
+          "uploadingButton": "Lädt hoch...",
+          "removeButton": "Logo entfernen",
+          "removingButton": "Wird entfernt...",
+          "previewAlt": "Portal-Logo-Vorschau von {studioName}",
+          "noLogoPlaceholder": "Noch kein Studio-Logo hochgeladen. Im Portal-Header wird Ihr Studioname angezeigt.",
+          "uploadedMeta": "{mimeType} · {size}",
+          "uploadedSuccess": "Portal-Logo erfolgreich hochgeladen und bereinigt.",
+          "removedSuccess": "Portal-Logo erfolgreich entfernt."
+        },
+        "accent": {
+          "sectionTitle": "Akzentfarbe & WCAG-2.2-AA-Kontrast",
+          "hexLabel": "Marken-Akzentfarbe (#RRGGBB)",
+          "hexPlaceholder": "#1D4ED8",
+          "hexHelp": "Leer lassen, um das Standard-Studio-Theme zu nutzen. Eigene Farben müssen mindestens 4,5:1 Kontrast zu weißem oder dunklem Text erreichen.",
+          "pickerAriaLabel": "Marken-Akzentfarbe auswählen",
+          "clearButton": "Standard nutzen",
+          "contrastBadgeLabel": "Kontrastprüfung",
+          "contrastPass": "WCAG AA {ratio}:1",
+          "contrastFail": "Kontrast zu gering {ratio}:1 (< 4,5:1)",
+          "contrastInvalid": "Ungültiger #RRGGBB-Hexwert",
+          "contrastUnset": "Standard-Studio-Theme"
+        },
+        "preview": {
+          "sectionTitle": "Live-Vorschau (Hell- & Dunkelmodus)",
+          "lightTitle": "Vorschau Hellmodus",
+          "darkTitle": "Vorschau Dunkelmodus",
+          "defaultStudioName": "Fotostudio",
+          "welcomeFallback": "Willkommen in Ihrem Projektportal — hier finden Sie Angebot, Vertrag und Shooting-Termine.",
+          "ctaLabel": "Projektportal öffnen"
+        },
+        "welcome": {
+          "sectionTitle": "Zweisprachige Begrüßungstexte",
+          "enLabel": "Begrüßungstext (Englisch)",
+          "enPlaceholder": "Welcome! Here you can review your proposal, sign your contract, and message the studio.",
+          "deLabel": "Begrüßungstext (Deutsch)",
+          "dePlaceholder": "Willkommen! Hier können Sie Ihr Angebot prüfen, den Vertrag unterzeichnen und uns schreiben.",
+          "counter": "{count} / {max}"
+        },
+        "validation": {
+          "logoUnsupportedType": "Nicht unterstütztes Logo-Dateiformat. Es sind nur PNG-, JPEG- und WebP-Bilder erlaubt (SVG ist blockiert).",
+          "logoTooLarge": "Die Logo-Datei überschreitet die maximale Größe von 2 MiB.",
+          "logoEmpty": "Die ausgewählte Logo-Datei ist leer.",
+          "invalidHex": "Geben Sie eine gültige 6-stellige Hex-Farbe ein (z. B. #1D4ED8) oder lassen Sie das Feld leer.",
+          "lowContrast": "Der Farbkontrast beträgt {ratio}:1 und liegt unter dem erforderlichen WCAG-AA-Wert von 4,5:1.",
+          "welcomeEnTooLong": "Der englische Begrüßungstext darf maximal 500 Zeichen lang sein.",
+          "welcomeDeTooLong": "Der deutsche Begrüßungstext darf maximal 500 Zeichen lang sein."
+        }
+      },
+      "accessDefaults": {
+        "title": "Standardwerte für Portal-Zugänge",
+        "description": "Legen Sie Standardregeln für Authentifizierung und Link-Ablauf fest, die beim Aktivieren neuer Projektportale gelten.",
+        "magicLinkLabel": "E-Mail-Magic-Link-Anmeldung standardmäßig aktivieren",
+        "magicLinkHelp": "Ermöglicht Kund:innen die Anmeldung über einen einmaligen 15-Minuten-E-Mail-Link zusätzlich zu (oder anstelle von) langlebigen Portal-URLs.",
+        "expiryDaysLabel": "Standard-Gültigkeit für Portal-Links (Tage)",
+        "expiryDaysPlaceholder": "Kein Ablauf (optional, 1–365)",
+        "expiryDaysHelp": "Geben Sie 1 bis 365 Tage ein oder lassen Sie das Feld leer, damit neue Portal-Links bis zum Widerruf aktiv bleiben.",
+        "saveButton": "Standardwerte speichern",
+        "savingButton": "Speichert...",
+        "savedSuccess": "Standardwerte für Portal-Zugänge erfolgreich gespeichert.",
+        "validation": {
+          "expiryDaysInvalid": "Die Standard-Gültigkeit muss eine ganze Zahl zwischen 1 und 365 sein oder leer bleiben."
+        }
+      },
+      "errors": {
+        "UNSUPPORTED_FILE_TYPE": "Nicht unterstütztes Logo-Dateiformat. Es sind nur PNG-, JPEG- und WebP-Rasterbilder erlaubt (SVG ist unzulässig).",
+        "MALFORMED_UPLOAD": "Die hochgeladene Bilddatei konnte nicht verarbeitet werden oder ist beschädigt.",
+        "FILE_TOO_LARGE": "Das hochgeladene Logo überschreitet die maximale Dateigröße von 2 MiB.",
+        "INSUFFICIENT_CONTRAST": "Die gewählte Akzentfarbe erfüllt nicht das erforderliche WCAG-2.2-AA-Kontrastverhältnis von 4,5:1.",
+        "INVALID_HEX_COLOR": "Die Marken-Akzentfarbe muss im Format #RRGGBB angegeben werden.",
+        "WELCOME_COPY_TOO_LONG": "Der Begrüßungstext darf maximal 500 Zeichen lang sein.",
+        "VALIDATION_FAILED": "Bitte prüfen Sie die markierten Portal-Einstellungen und versuchen Sie es erneut.",
+        "UNAUTHENTICATED": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
+        "FORBIDDEN": "Nur Studio-Inhaber:innen dürfen Kundenportal-Einstellungen verwalten.",
+        "INTERNAL_ERROR": "Die Portal-Einstellungen konnten nicht aktualisiert werden. Bitte versuchen Sie es erneut."
+      }
     }
   },
   "clients": {

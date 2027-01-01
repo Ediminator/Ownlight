@@ -1945,6 +1945,7 @@
         "paper_form": "Schriftlich (Papier)",
         "email": "E-Mail",
         "phone": "Telefonisch",
+        "unsubscribe_link": "Abmelde-Link",
         "other": "Sonstiges"
       },
       "dialog": {

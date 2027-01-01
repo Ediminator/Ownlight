@@ -31,6 +31,8 @@ import {
   CalendarX,
   Zap,
   AlertTriangle,
+  Link2Off,
+  MessageSquare,
 } from 'lucide-react';
 import type { ResolvedTimelineItem } from '@/server/timeline/repo';
 import { formatDateTime } from '@/lib/formatters';
@@ -448,6 +450,30 @@ export function ClientTimeline({
                           aria-hidden="true"
                         />
                       )}
+                      {event.type === 'portal.access_sent' && (
+                        <Send
+                          className="h-4 w-4 text-blue-600 dark:text-blue-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {event.type === 'portal.link_revoked' && (
+                        <Link2Off
+                          className="h-4 w-4 text-amber-600 dark:text-amber-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {event.type === 'portal.message_received' && (
+                        <MessageSquare
+                          className="h-4 w-4 text-blue-600 dark:text-blue-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {event.type === 'portal.message_sent' && (
+                        <MessageSquare
+                          className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                          aria-hidden="true"
+                        />
+                      )}
                       {isNote && <FileText className="h-4 w-4 text-blue-600 dark:text-blue-400" />}
                     </span>
 
@@ -468,6 +494,18 @@ export function ClientTimeline({
                         )}
                         {event.type === 'automation.failed' && (
                           <span>{t('events.automation_failed')}</span>
+                        )}
+                        {event.type === 'portal.access_sent' && (
+                          <span>{t('events.portal_access_sent')}</span>
+                        )}
+                        {event.type === 'portal.link_revoked' && (
+                          <span>{t('events.portal_link_revoked')}</span>
+                        )}
+                        {event.type === 'portal.message_received' && (
+                          <span>{t('events.portal_message_received')}</span>
+                        )}
+                        {event.type === 'portal.message_sent' && (
+                          <span>{t('events.portal_message_sent')}</span>
                         )}
                         {event.type === 'proposal.sent' && <span>{t('events.proposal_sent')}</span>}
                         {event.type === 'proposal.accepted' && (

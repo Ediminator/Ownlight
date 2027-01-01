@@ -10,7 +10,7 @@ import {
   type QuestionnaireLocale,
   type QuestionnaireStatus,
 } from '@/server/db/schema/questionnaires';
-import { portalLinks } from '@/server/db/schema/portal';
+import { portalLinks, portalMessages } from '@/server/db/schema/portal';
 import { emailOutbox } from '@/server/db/schema/email-outbox';
 import { automationRuns } from '@/server/db/schema/automations';
 import {
@@ -20,6 +20,7 @@ import {
   cancelProjectScheduledRuns,
 } from '@/server/automations/engine';
 import { decryptContractOutboxToken, hashContractToken } from '@/server/contracts/token';
+import { PORTAL_TOKEN_PURPOSE, decryptPortalToken } from '@/server/portal/token';
 import { createQuestionnaireErasureStorageDeleter } from '@/server/questionnaires/storage';
 import { getClientById } from '@/server/clients/repo';
 import {
@@ -1504,6 +1505,36 @@ export interface ProjectDetailQuestionnaire {
   updatedAt: Date;
 }
 
+export type PortalLinkStatus = 'active' | 'expired' | 'revoked' | 'disabled' | 'not_created';
+
+export interface ProjectDetailPortalLink {
+  id: string;
+  projectId: string;
+  clientId: string;
+  isEnabled: boolean;
+  magicLinkEnabled: boolean;
+  status: Exclude<PortalLinkStatus, 'not_created'>;
+  expiresAt: Date | null;
+  revokedAt: Date | null;
+  lastAccessedAt: Date | null;
+  lastInvitedAt: Date | null;
+  portalUrl: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ProjectDetailPortalMessage {
+  id: string;
+  projectId: string;
+  clientId: string;
+  authorRole: 'owner' | 'client';
+  contactId: string | null;
+  body: string;
+  readByOwnerAt: Date | null;
+  readByClientAt: Date | null;
+  createdAt: Date;
+}
+
 export interface ProjectDetailData {
   project: Project;
   client: {
@@ -1529,6 +1560,9 @@ export interface ProjectDetailData {
   proposals?: ProjectDetailProposal[];
   contracts?: ProjectDetailContract[];
   questionnaires?: ProjectDetailQuestionnaire[];
+  portalLink?: ProjectDetailPortalLink | null;
+  portalMessages?: ProjectDetailPortalMessage[];
+  unreadPortalMessagesCount?: number;
 }
 
 export async function getProjectDetail(
@@ -1547,6 +1581,8 @@ export async function getProjectDetail(
     proposalRows,
     contractRows,
     questionnaireRows,
+    portalLinkRows,
+    portalMessageRows,
   ] = await Promise.all([
     getPipelineStages(tx),
     getClientById(project.clientId, tx),
@@ -1608,6 +1644,39 @@ export async function getProjectDetail(
       .from(questionnaires)
       .where(eq(questionnaires.projectId, projectId))
       .orderBy(desc(questionnaires.createdAt)),
+    tx
+      .select({
+        id: portalLinks.id,
+        projectId: portalLinks.projectId,
+        clientId: portalLinks.clientId,
+        isEnabled: portalLinks.isEnabled,
+        magicLinkEnabled: portalLinks.magicLinkEnabled,
+        tokenEncrypted: portalLinks.tokenEncrypted,
+        expiresAt: portalLinks.expiresAt,
+        revokedAt: portalLinks.revokedAt,
+        lastAccessedAt: portalLinks.lastAccessedAt,
+        lastInvitedAt: portalLinks.lastInvitedAt,
+        createdAt: portalLinks.createdAt,
+        updatedAt: portalLinks.updatedAt,
+      })
+      .from(portalLinks)
+      .where(eq(portalLinks.projectId, projectId))
+      .limit(1),
+    tx
+      .select({
+        id: portalMessages.id,
+        projectId: portalMessages.projectId,
+        clientId: portalMessages.clientId,
+        authorRole: portalMessages.authorRole,
+        contactId: portalMessages.contactId,
+        body: portalMessages.body,
+        readByOwnerAt: portalMessages.readByOwnerAt,
+        readByClientAt: portalMessages.readByClientAt,
+        createdAt: portalMessages.createdAt,
+      })
+      .from(portalMessages)
+      .where(eq(portalMessages.projectId, projectId))
+      .orderBy(asc(portalMessages.createdAt), asc(portalMessages.id)),
   ]);
 
   if (!clientData) return null;
@@ -1812,6 +1881,57 @@ export async function getProjectDetail(
     });
   }
 
+  let resolvedPortalLink: ProjectDetailPortalLink | null = null;
+  const portalRow = portalLinkRows[0];
+  if (portalRow) {
+    const now = new Date();
+    let linkStatus: ProjectDetailPortalLink['status'] = 'active';
+    if (portalRow.revokedAt !== null) {
+      linkStatus = 'revoked';
+    } else if (!portalRow.isEnabled) {
+      linkStatus = 'disabled';
+    } else if (portalRow.expiresAt !== null && portalRow.expiresAt.getTime() <= now.getTime()) {
+      linkStatus = 'expired';
+    }
+
+    let portalUrl: string | null = null;
+    if (linkStatus === 'active' && portalRow.tokenEncrypted) {
+      try {
+        const plainToken = await decryptPortalToken(portalRow.tokenEncrypted, PORTAL_TOKEN_PURPOSE);
+        portalUrl = `/portal/${plainToken}`;
+      } catch (err) {
+        logger.warn(
+          {
+            portalLinkId: portalRow.id,
+            errorClass: err instanceof Error ? err.name : 'UnknownError',
+          },
+          'Failed to decrypt active portal token in getProjectDetail',
+        );
+        portalUrl = null;
+      }
+    }
+
+    resolvedPortalLink = {
+      id: portalRow.id,
+      projectId: portalRow.projectId,
+      clientId: portalRow.clientId,
+      isEnabled: portalRow.isEnabled,
+      magicLinkEnabled: portalRow.magicLinkEnabled,
+      status: linkStatus,
+      expiresAt: portalRow.expiresAt,
+      revokedAt: portalRow.revokedAt,
+      lastAccessedAt: portalRow.lastAccessedAt,
+      lastInvitedAt: portalRow.lastInvitedAt,
+      portalUrl,
+      createdAt: portalRow.createdAt,
+      updatedAt: portalRow.updatedAt,
+    };
+  }
+
+  const unreadPortalMessagesCount = portalMessageRows.filter(
+    (m) => m.authorRole === 'client' && m.readByOwnerAt === null,
+  ).length;
+
   return {
     project,
     client: {
@@ -1831,6 +1951,9 @@ export async function getProjectDetail(
     proposals: enhancedProposals,
     contracts: enhancedContracts,
     questionnaires: enhancedQuestionnaires,
+    portalLink: resolvedPortalLink,
+    portalMessages: portalMessageRows,
+    unreadPortalMessagesCount,
   };
 }
 

@@ -374,11 +374,12 @@ describe('TASK-0113: Portal Shell, Overview, Messages, and Magic-Link UI Tests',
     );
     expect(confirmedHtml).toContain('data-testid="portal-magic-link-confirmation"');
 
+    const sampleMagicRef = 'sample-ref';
     currentLocale = 'de';
     const confirmCardHtml = renderToStaticMarkup(
       <PortalMagicLinkConfirmCard
         locale="de"
-        token="magic-token-123"
+        token={sampleMagicRef}
         status="valid"
         branding={baseWorkspace.branding}
         initialServerError="Link expired"
@@ -391,7 +392,7 @@ describe('TASK-0113: Portal Shell, Overview, Messages, and Magic-Link UI Tests',
       const invalidCardHtml = renderToStaticMarkup(
         <PortalMagicLinkConfirmCard
           locale="en"
-          token="magic-token-123"
+          token={sampleMagicRef}
           status={badStatus}
           branding={baseWorkspace.branding}
         />,

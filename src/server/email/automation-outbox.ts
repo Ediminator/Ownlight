@@ -1,12 +1,12 @@
 import 'server-only';
-import { eq, and, asc, desc } from 'drizzle-orm';
+import { eq, and, asc, desc, isNull, or, sql } from 'drizzle-orm';
 import type { Transporter } from 'nodemailer';
 import type { DbClient } from '@/server/db/client';
 import { audit } from '@/server/audit';
 import { logger } from '@/server/log';
 import { recordTimelineEvent } from '@/server/timeline/service';
 import { getStudioSettings } from '@/server/settings/repo';
-import { sendEmail, validateRecipientAddress } from '@/server/auth/email';
+import { sendEmail, validateHeaderValue, validateRecipientAddress } from '@/server/auth/email';
 import {
   calculateNextAttemptDate,
   isTerminalRetry,
@@ -28,13 +28,17 @@ import {
 } from '@/server/db/schema/automations';
 import { clients, clientContacts } from '@/server/db/schema/clients';
 import { projects, pipelineStages, shoots } from '@/server/db/schema/projects';
+import { portalLinks } from '@/server/db/schema/portal';
 import { user } from '@/server/db/schema/auth';
 import {
-  MARKETING_OPTOUT_FOOTER,
+  buildMarketingOptOutFooter,
   buildProjectMergeData,
   isRedactedEmail,
   resolveLatestMarketingConsent,
 } from '@/server/automations/engine';
+import { PORTAL_TOKEN_PURPOSE, decryptPortalToken } from '@/server/portal/token';
+import { resolvePortalBaseUrl } from '@/server/portal/email-templates';
+import { getOrCreateUnsubscribeToken } from '@/server/portal/unsubscribe';
 import { renderEmailTemplate, type RenderEmailTemplateResult } from '@/lib/email/template-renderer';
 import type { ContractMergeData } from '@/lib/contracts/merge-tokens';
 
@@ -59,28 +63,57 @@ export interface RenderAutomationEmailContentParams {
   locale: 'en' | 'de';
   studioName: string;
   includeHtmlPart: boolean;
+  unsubscribeUrl?: string | null;
 }
 
 /**
- * Returns RFC 3834 headers for automated CRM emails.
+ * Returns RFC 3834 headers for automated CRM emails, optionally attaching
+ * RFC 8058 `List-Unsubscribe` and `List-Unsubscribe-Post` headers for marketing sends.
  */
-export function getAutomationEmailHeaders(): Record<string, string> {
-  return {
+export function getAutomationEmailHeaders(options?: {
+  oneClickUnsubscribeUrl?: string | null;
+}): Record<string, string> {
+  const headers: Record<string, string> = {
     'Auto-Submitted': 'auto-generated',
     Precedence: 'bulk',
     'X-Auto-Response-Suppress': 'All',
   };
+
+  const rawUrl = options?.oneClickUnsubscribeUrl?.trim();
+  if (rawUrl) {
+    if (/[\r\n\x00<>]/.test(rawUrl)) {
+      throw new Error('Invalid email List-Unsubscribe URL: contains prohibited characters');
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      throw new Error('Invalid email List-Unsubscribe URL format');
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('Invalid email List-Unsubscribe URL protocol');
+    }
+    headers['List-Unsubscribe'] = validateHeaderValue(`<${rawUrl}>`, 'List-Unsubscribe');
+    headers['List-Unsubscribe-Post'] = validateHeaderValue(
+      'List-Unsubscribe=One-Click',
+      'List-Unsubscribe-Post',
+    );
+  }
+
+  return headers;
 }
 
 /**
  * Renders dual-mode automation email content (unescaped Subject/Text + optional tracking-free HTML),
- * appending the localized EN/DE reply-to opt-out footer on marketing templates (A4).
+ * appending the localized EN/DE opt-out footer (and `/u/[token]` URL when provided) on marketing templates (A4 / D6(a)).
  */
 export function renderAutomationEmailContent(
   params: RenderAutomationEmailContentParams,
 ): RenderEmailTemplateResult {
   const optOutFooter =
-    params.category === 'marketing' ? MARKETING_OPTOUT_FOOTER[params.locale] : undefined;
+    params.category === 'marketing'
+      ? buildMarketingOptOutFooter(params.locale, params.unsubscribeUrl)
+      : undefined;
 
   const rendered = renderEmailTemplate({
     subjectTemplate: params.subjectTemplate,
@@ -383,12 +416,56 @@ export async function processAutomationEmailOutboxItem(
     }
   }
 
-  // 7. Build fresh merge data & render dual-mode content
+  // 7. Build fresh merge data & resolve active {{portal.url}} + marketing unsubscribe token
+  const baseUrl = resolvePortalBaseUrl(process.env.NEXT_PUBLIC_APP_URL);
   const mergeData = await buildProjectMergeData(db, projectRow.id, locale, now, {
     shootId: run.shootId,
     triggerType: run.triggerType,
     triggerEntityId: run.triggerEntityId,
   });
+
+  const nowIso = now.toISOString();
+  const [activePortalLink] = await db
+    .select({ tokenEncrypted: portalLinks.tokenEncrypted })
+    .from(portalLinks)
+    .where(
+      and(
+        eq(portalLinks.projectId, projectRow.id),
+        eq(portalLinks.isEnabled, true),
+        isNull(portalLinks.revokedAt),
+        or(isNull(portalLinks.expiresAt), sql`${portalLinks.expiresAt} > ${nowIso}::timestamptz`),
+      ),
+    )
+    .limit(1);
+
+  if (activePortalLink?.tokenEncrypted) {
+    try {
+      const rawPortalToken = await decryptPortalToken(
+        activePortalLink.tokenEncrypted,
+        PORTAL_TOKEN_PURPOSE,
+      );
+      mergeData.portal = {
+        url: `${baseUrl}/${locale}/portal/${encodeURIComponent(rawPortalToken)}`,
+      };
+    } catch (err) {
+      logger.warn(
+        {
+          projectId: projectRow.id,
+          errorClass: err instanceof Error ? err.name : 'UnknownError',
+        },
+        'Failed to decrypt portal token for automation {{portal.url}} merge',
+      );
+    }
+  }
+
+  let unsubscribePageUrl: string | undefined;
+  let oneClickUnsubscribeUrl: string | undefined;
+  if (template.category === 'marketing' && recipientRole !== 'owner' && activeContactId) {
+    const unsubToken = await getOrCreateUnsubscribeToken(db, activeContactId, projectRow.clientId);
+    const encodedUnsub = encodeURIComponent(unsubToken.rawToken);
+    unsubscribePageUrl = `${baseUrl}/${locale}/u/${encodedUnsub}`;
+    oneClickUnsubscribeUrl = `${baseUrl}/api/public/unsubscribe/${encodedUnsub}`;
+  }
 
   const rendered = renderAutomationEmailContent({
     subjectTemplate: locale === 'de' ? template.subjectDe : template.subjectEn,
@@ -398,16 +475,17 @@ export async function processAutomationEmailOutboxItem(
     locale,
     studioName,
     includeHtmlPart: template.includeHtmlPart,
+    unsubscribeUrl: unsubscribePageUrl,
   });
 
-  // 8. Send via SMTP with RFC 3834 headers
+  // 8. Send via SMTP with RFC 3834 (+ RFC 8058 List-Unsubscribe) headers
   try {
     const sendResult = await sendEmail({
       to: { address: recipientEmail },
       subject: rendered.subject,
       text: rendered.text,
       ...(rendered.html !== undefined ? { html: rendered.html } : {}),
-      headers: getAutomationEmailHeaders(),
+      headers: getAutomationEmailHeaders({ oneClickUnsubscribeUrl }),
       transporter: options.transporter,
       dbClient: db,
     });

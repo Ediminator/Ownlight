@@ -72,6 +72,25 @@ export const MARKETING_OPTOUT_FOOTER = {
   de: 'Wenn Sie keine weiteren Studio-Informationen erhalten möchten, antworten Sie einfach auf diese E-Mail.',
 } as const;
 
+/**
+ * Formats the localized EN/DE marketing opt-out footer, preserving the reply-to
+ * sentence while appending the self-service `/u/[token]` link when provided (ADR-0022 §7).
+ */
+export function buildMarketingOptOutFooter(
+  locale: 'en' | 'de',
+  unsubscribeUrl?: string | null,
+): string {
+  const baseFooter = locale === 'de' ? MARKETING_OPTOUT_FOOTER.de : MARKETING_OPTOUT_FOOTER.en;
+  const trimmedUrl = unsubscribeUrl?.trim();
+  if (!trimmedUrl) {
+    return baseFooter;
+  }
+  if (locale === 'de') {
+    return `${baseFooter} Oder nutzen Sie diesen Abmeldelink: ${trimmedUrl}`;
+  }
+  return `${baseFooter} Or unsubscribe directly here: ${trimmedUrl}`;
+}
+
 export type DomainAutomationTriggerEvent =
   | {
       type: 'stage_changed';

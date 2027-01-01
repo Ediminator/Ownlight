@@ -2974,6 +2974,55 @@
         "linkText": "Eingereichte Antworten im Studio-Arbeitsbereich ansehen: {url}",
         "footer": "Dies ist eine automatisierte Benachrichtigung."
       }
+    },
+    "portal": {
+      "invite": {
+        "subject": "Ihr Kundenportal ist bereit: {projectTitle} — {studioName}",
+        "greeting": "Hallo {clientName},",
+        "intro": "{studioName} hat Ihr persönliches Kundenportal für Ihr Projekt freigeschaltet.",
+        "portalLabel": "Kundenportal",
+        "projectLabel": "Projekt: {projectTitle}",
+        "buttonText": "Kundenportal öffnen",
+        "linkText": "Öffnen Sie folgenden Link, um auf Ihr Kundenportal zuzugreifen: {url}",
+        "contactInfo": "Bei Fragen antworten Sie einfach oder wenden Sie sich an {studioName}.",
+        "footer": "Dies ist eine automatisierte Benachrichtigung."
+      },
+      "magicLink": {
+        "subject": "Ihr Anmeldelink für das Kundenportal von {studioName}",
+        "greeting": "Hallo {clientName},",
+        "intro": "Sie haben einen einmaligen Anmeldelink für Ihr Kundenportal bei {studioName} angefordert.",
+        "portalLabel": "Einmal-Anmeldung",
+        "projectLabel": "Projekt: {projectTitle}",
+        "expiryNotice": "Dieser Anmeldelink ist 15 Minuten gültig und kann nur einmal verwendet werden.",
+        "buttonText": "Im Kundenportal anmelden",
+        "linkText": "Öffnen Sie folgenden Link zur Anmeldung: {url}",
+        "ignoreNotice": "Falls Sie diesen Link nicht angefordert haben, können Sie diese E-Mail ignorieren.",
+        "footer": "Dies ist eine automatisierte Benachrichtigung."
+      },
+      "messageClient": {
+        "subject": "Neue Nachricht von {studioName} — {projectTitle}",
+        "greeting": "Hallo {clientName},",
+        "intro": "{studioName} hat Ihnen eine neue Nachricht in Ihrem Kundenportal gesendet.",
+        "portalLabel": "Portal-Nachricht",
+        "projectLabel": "Projekt: {projectTitle}",
+        "privacyNotice": "Aus Datenschutzgründen wird der Nachrichteninhalt nur direkt in Ihrem Portal angezeigt.",
+        "buttonText": "Nachricht im Portal lesen",
+        "linkText": "Öffnen Sie Ihr Kundenportal, um zu lesen und zu antworten: {url}",
+        "contactInfo": "Bitte öffnen Sie Ihren Portallink, um {studioName} direkt zu antworten.",
+        "footer": "Dies ist eine automatisierte Benachrichtigung."
+      },
+      "messageOwner": {
+        "subject": "Neue Nachricht im Kundenportal: {projectTitle}",
+        "greeting": "Hallo {studioName},",
+        "intro": "{clientName} hat eine neue Nachricht im Kundenportal für „{projectTitle}“ gesendet.",
+        "portalLabel": "Kundenportal-Nachricht",
+        "projectLabel": "Projekt: {projectTitle}",
+        "clientLabel": "Kunde: {clientName}",
+        "privacyNotice": "Der Nachrichtentext wird aus Datenschutzgründen nicht per E-Mail mitgesendet. Öffnen Sie den Projekt-Arbeitsbereich zum Lesen und Antworten.",
+        "buttonText": "Projekt-Arbeitsbereich öffnen",
+        "linkText": "Im Studio-Arbeitsbereich lesen und antworten: {url}",
+        "footer": "Dies ist eine automatisierte Benachrichtigung."
+      }
     }
   },
   "calendar": {

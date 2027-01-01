@@ -1945,6 +1945,7 @@
         "paper_form": "Paper form",
         "email": "Email",
         "phone": "Phone",
+        "unsubscribe_link": "Unsubscribe link",
         "other": "Other"
       },
       "dialog": {

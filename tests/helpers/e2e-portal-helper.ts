@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { type PGlite } from '@electric-sql/pglite';
 import {
+  E2E_PROJECT_BOOKED_ID,
   E2E_PROJECT_DELIVERED_ID,
   E2E_PROJECT_EDITING_ID,
   E2E_PROJECT_SHOT_ID,
@@ -33,6 +34,17 @@ export const E2E_UNSUBSCRIBE_DE_TOKEN_ID = '01920000-0000-7000-8000-000000000983
 export const E2E_UNSUBSCRIBE_DE_TOKEN = 'e2e-unsubscribe-de-token-0983';
 export const E2E_UNSUBSCRIBE_EN_CONSENT_ID = '01920000-0000-7000-8000-000000000984';
 export const E2E_UNSUBSCRIBE_DE_CONSENT_ID = '01920000-0000-7000-8000-000000000985';
+
+export const E2E_JOURNEY_MAGIC_LINK_EN_ID = '01920000-0000-7000-8000-000000000991';
+export const E2E_JOURNEY_MAGIC_LINK_EN_TOKEN = 'e2e-journey-magic-link-en-0991';
+export const E2E_JOURNEY_MAGIC_LINK_DE_ID = '01920000-0000-7000-8000-000000000992';
+export const E2E_JOURNEY_MAGIC_LINK_DE_TOKEN = 'e2e-journey-magic-link-de-0992';
+export const E2E_JOURNEY_UNSUB_EN_TOKEN_ID = '01920000-0000-7000-8000-000000000993';
+export const E2E_JOURNEY_UNSUB_EN_TOKEN = 'e2e-journey-unsub-en-token-0993';
+export const E2E_JOURNEY_UNSUB_DE_TOKEN_ID = '01920000-0000-7000-8000-000000000994';
+export const E2E_JOURNEY_UNSUB_DE_TOKEN = 'e2e-journey-unsub-de-token-0994';
+export const E2E_JOURNEY_UNSUB_EN_CONSENT_ID = '01920000-0000-7000-8000-000000000995';
+export const E2E_JOURNEY_UNSUB_DE_CONSENT_ID = '01920000-0000-7000-8000-000000000996';
 
 function sha256Hex(raw: string): string {
   return createHash('sha256').update(raw).digest('hex');
@@ -322,5 +334,95 @@ export async function seedAllE2ePortalData(pglite: PGlite): Promise<void> {
         now,
       ],
     );
+  }
+
+  // Seed isolated EN & DE magic-link tokens and unsubscribe tokens for TASK-0115 Epic E9 Journey
+  for (const magic of [
+    { id: E2E_JOURNEY_MAGIC_LINK_EN_ID, token: E2E_JOURNEY_MAGIC_LINK_EN_TOKEN },
+    { id: E2E_JOURNEY_MAGIC_LINK_DE_ID, token: E2E_JOURNEY_MAGIC_LINK_DE_TOKEN },
+  ]) {
+    await pglite.query(
+      `INSERT INTO portal_magic_link_tokens (
+        id, portal_link_id, client_id, contact_id, token_hash, token_encrypted,
+        expires_at, consumed_at, request_ip_anonymized, created_at
+      ) VALUES (
+        $1, $2, $3, $4, $5, NULL,
+        '2099-01-01T00:00:00Z', NULL, '192.0.2.0', $6
+      ) ON CONFLICT (id) DO NOTHING`,
+      [magic.id, E2E_SHOT_PORTAL_LINK_ID, shotClientId, shotContactId, sha256Hex(magic.token), now],
+    );
+  }
+
+  const bookedProjRes = await pglite.query<{ client_id: string }>(
+    `SELECT client_id FROM projects WHERE id = $1 LIMIT 1`,
+    [E2E_PROJECT_BOOKED_ID],
+  );
+  const bookedClientId = bookedProjRes.rows[0]?.client_id;
+  if (bookedClientId) {
+    const bookedContactRes = await pglite.query<{ id: string }>(
+      `SELECT id FROM client_contacts WHERE client_id = $1 ORDER BY is_primary DESC, created_at ASC LIMIT 1`,
+      [bookedClientId],
+    );
+    const bookedContactId = bookedContactRes.rows[0]?.id;
+    if (bookedContactId) {
+      await pglite.query(
+        `INSERT INTO unsubscribe_tokens (
+          id, contact_id, client_id, token_hash, token_encrypted, created_at
+        ) VALUES (
+          $1, $2, $3, $4, NULL, $5
+        ) ON CONFLICT (contact_id) DO NOTHING`,
+        [
+          E2E_JOURNEY_UNSUB_EN_TOKEN_ID,
+          bookedContactId,
+          bookedClientId,
+          sha256Hex(E2E_JOURNEY_UNSUB_EN_TOKEN),
+          now,
+        ],
+      );
+      await pglite.query(
+        `INSERT INTO consent_records (
+          id, contact_id, purpose, status, effective_on, method, recorded_by_actor_type, created_at
+        ) VALUES (
+          $1, $2, 'marketing', 'granted', '2026-01-01', 'email', 'owner', $3
+        ) ON CONFLICT (id) DO NOTHING`,
+        [E2E_JOURNEY_UNSUB_EN_CONSENT_ID, bookedContactId, now],
+      );
+    }
+  }
+
+  const extraClientRes = await pglite.query<{ id: string }>(
+    `SELECT id FROM clients ORDER BY created_at ASC OFFSET 20 LIMIT 1`,
+  );
+  const extraClientId = extraClientRes.rows[0]?.id;
+  if (extraClientId) {
+    const extraContactRes = await pglite.query<{ id: string }>(
+      `SELECT id FROM client_contacts WHERE client_id = $1 ORDER BY is_primary DESC, created_at ASC LIMIT 1`,
+      [extraClientId],
+    );
+    const extraContactId = extraContactRes.rows[0]?.id;
+    if (extraContactId) {
+      await pglite.query(
+        `INSERT INTO unsubscribe_tokens (
+          id, contact_id, client_id, token_hash, token_encrypted, created_at
+        ) VALUES (
+          $1, $2, $3, $4, NULL, $5
+        ) ON CONFLICT (contact_id) DO NOTHING`,
+        [
+          E2E_JOURNEY_UNSUB_DE_TOKEN_ID,
+          extraContactId,
+          extraClientId,
+          sha256Hex(E2E_JOURNEY_UNSUB_DE_TOKEN),
+          now,
+        ],
+      );
+      await pglite.query(
+        `INSERT INTO consent_records (
+          id, contact_id, purpose, status, effective_on, method, recorded_by_actor_type, created_at
+        ) VALUES (
+          $1, $2, 'marketing', 'granted', '2026-01-01', 'email', 'owner', $3
+        ) ON CONFLICT (id) DO NOTHING`,
+        [E2E_JOURNEY_UNSUB_DE_CONSENT_ID, extraContactId, now],
+      );
+    }
   }
 }

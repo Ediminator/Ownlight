@@ -38,6 +38,24 @@ export const PUBLIC_AUTH_ACTIONS = [
   'saveQuestionnaireDraftAction',
   // Compensating control: Public client questionnaire final submission; cryptographically random 256-bit revocable token verification (SHA-256 via service-auth), fail-closed 30 req/min IP rate limiting, serializable transaction isolation, strict required-field schema_snapshot validation, and immutable completed lock.
   'submitQuestionnaireAction',
+  // Compensating control: Public portal magic-link request; strict Zod email validation, honeypot check, fail-closed rate limiting (5/15m IP + 3/15m SHA-256(email)), and timing-safe identical confirmation response preventing email enumeration.
+  'requestPortalMagicLinkAction',
+  // Compensating control: Prefetch-safe POST exchange of single-use 256-bit 15-minute magic-link token inside serializable transaction; clears token_encrypted, creates portal_sessions row, and sets HttpOnly SameSite=Lax session cookie.
+  'exchangePortalMagicLinkAction',
+  // Compensating control: Revokes active portal_sessions DB row if present and clears portal session cookie; safe no-op if unauthenticated.
+  'signOutPortalSessionAction',
+  // Compensating control: Public client portal messaging; authenticates via 256-bit revocable portal token or HttpOnly session cookie, checks honeypot, enforces fail-closed rate limiting (10/10m IP + 10/10m portal_link_id), strips control chars, and caps plain text at 4,000 chars.
+  'sendClientPortalMessageAction',
+  // Compensating control: Marks owner messages as read by client; authenticates via 256-bit revocable portal token or HttpOnly session cookie scoped strictly to session.projectId and session.clientId.
+  'markPortalMessagesReadByClientAction',
+  // Compensating control: Portal inline proposal acceptance; authenticates via verified portalSession (token or HttpOnly session cookie), enforces entity.projectId === session.projectId && entity.clientId === session.clientId IDOR guard, fail-closed 30/min IP rate limit, and serializable transaction isolation.
+  'acceptProposalFromPortalAction',
+  // Compensating control: Portal inline contract SES signing; authenticates via verified portalSession (token or HttpOnly session cookie), enforces entity.projectId === session.projectId && entity.clientId === session.clientId IDOR guard, fail-closed 30/min IP rate limit, and strict PNG/text XSS validation.
+  'signContractFromPortalAction',
+  // Compensating control: Portal inline questionnaire draft autosave; authenticates via verified portalSession (token or HttpOnly session cookie), enforces entity.projectId === session.projectId && entity.clientId === session.clientId IDOR guard, fail-closed 30/min IP rate limit, and optimistic draft_revision concurrency guard.
+  'saveQuestionnaireDraftFromPortalAction',
+  // Compensating control: Portal inline questionnaire final submission; authenticates via verified portalSession (token or HttpOnly session cookie), enforces entity.projectId === session.projectId && entity.clientId === session.clientId IDOR guard, fail-closed 30/min IP rate limit, and serializable transaction isolation.
+  'submitQuestionnaireFromPortalAction',
 ] as const;
 
 export type PublicAuthAction = (typeof PUBLIC_AUTH_ACTIONS)[number];

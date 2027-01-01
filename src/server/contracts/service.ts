@@ -1,6 +1,6 @@
 import 'server-only';
 import { eq, desc, asc, and, isNotNull } from 'drizzle-orm';
-import { type DbClient } from '@/server/db/client';
+import { db as defaultDb, type DbClient } from '@/server/db/client';
 import { contracts, type Contract } from '@/server/db/schema/contracts';
 import { clients, clientContacts, clientAddresses } from '@/server/db/schema/clients';
 import { projects, pipelineStages, shoots, shootLocations } from '@/server/db/schema/projects';
@@ -19,7 +19,8 @@ import {
 } from './merge-engine';
 import { anonymizeIpSubnet, truncateUserAgent } from './ses-engine';
 import { generateSignedContractPdf, type ContractPricingSummaryInput } from './pdf-generator';
-import { saveContractPdf } from './storage';
+import { saveContractPdf, readContractPdf } from './storage';
+import type { ContractServiceAuthInput } from './service-auth';
 import { consumeContractRateLimit } from '@/server/auth/rate-limiter';
 import {
   generateContractToken,
@@ -1002,30 +1003,28 @@ export async function voidContractByAction(
   return await voidContract(existing.id, validated.reason, { auth, client }, client);
 }
 
-/**
- * Executes a client Simple Electronic Signature (SES) ceremony via a public revocable token (TASK-0070 / AC-3, AC-4, AC-5, AC-6).
- * Enforces fail-closed IP rate limiting (30 req/min), token hash verification, status/expiration checks,
- * IP subnet anonymization (/24 or /48), and either immediate pre-signed PDF sealing or explicit countersignature queueing.
- */
-export async function signContractByToken(
-  rawInput: unknown,
+interface ExecuteContractSigningPayload {
+  signerName: string;
+  signerEmail: string;
+  signatureType: Contract['clientSignatureType'] & string;
+  signatureData: string;
+}
+
+type ContractSigningMode =
+  | { kind: 'token'; rawToken: string; tokenHash: string }
+  | { kind: 'portalSession'; projectId: string; clientId: string; contractId: string };
+
+const CONTRACT_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function executeContractSigning(
+  mode: ContractSigningMode,
+  data: ExecuteContractSigningPayload,
   context: {
     clientIp: string;
     userAgent?: string | null;
   },
   explicitClient: DbClient,
 ): Promise<SignContractServiceOutcome> {
-  const parsed = signContractSchema.safeParse(rawInput);
-  if (!parsed.success) {
-    return {
-      success: false,
-      code: 'VALIDATION_FAILED',
-      error: parsed.error.issues[0]?.message ?? 'Validation failed',
-      fields: parsed.error.issues.map((i) => i.path.join('.')),
-    };
-  }
-  const data = parsed.data;
-
   // Fail-closed atomic rate limit (30 requests/min per IP subnet)
   try {
     const rateCheck = await consumeContractRateLimit(context.clientIp, explicitClient);
@@ -1051,7 +1050,6 @@ export async function signContractByToken(
     };
   }
 
-  const tokenHash = hashContractToken(data.token);
   const now = new Date();
   const anonymizedIp = anonymizeIpSubnet(context.clientIp);
   const truncatedUa = truncateUserAgent(context.userAgent, 255);
@@ -1060,26 +1058,56 @@ export async function signContractByToken(
 
   return await explicitClient.transaction(
     async (tx) => {
-      const [existing] = await tx
-        .select()
-        .from(contracts)
-        .where(eq(contracts.tokenHash, tokenHash))
-        .limit(1);
+      let existing: Contract | undefined;
 
-      if (!existing) {
-        return {
-          success: false,
-          code: 'NOT_FOUND',
-          error: 'Contract not found',
-        };
-      }
+      if (mode.kind === 'token') {
+        const [row] = await tx
+          .select()
+          .from(contracts)
+          .where(eq(contracts.tokenHash, mode.tokenHash))
+          .limit(1);
 
-      if (existing.tokenRevokedAt !== null) {
-        return {
-          success: false,
-          code: 'REVOKED',
-          error: 'Contract signing link has been revoked',
-        };
+        if (!row) {
+          return {
+            success: false,
+            code: 'NOT_FOUND',
+            error: 'Contract not found',
+          };
+        }
+
+        if (row.tokenRevokedAt !== null) {
+          return {
+            success: false,
+            code: 'REVOKED',
+            error: 'Contract signing link has been revoked',
+          };
+        }
+
+        existing = row;
+      } else {
+        const [row] = await tx
+          .select()
+          .from(contracts)
+          .where(eq(contracts.id, mode.contractId))
+          .limit(1);
+
+        if (!row) {
+          return {
+            success: false,
+            code: 'NOT_FOUND',
+            error: 'Contract not found',
+          };
+        }
+
+        if (row.projectId !== mode.projectId || row.clientId !== mode.clientId) {
+          return {
+            success: false,
+            code: 'FORBIDDEN',
+            error: 'FORBIDDEN',
+          };
+        }
+
+        existing = row;
       }
 
       if (existing.status === 'signed' || existing.status === 'signed_by_client') {
@@ -1117,13 +1145,23 @@ export async function signContractByToken(
         const studioSignatureData = studioSignerName;
         const pricingSummary = await buildPricingSummaryForProject(existing.projectId, studio, tx);
 
-        const tokenAuth = {
-          tokenSession: {
-            contractId: existing.id,
-            tokenHash,
-            client: tx,
-          },
-        };
+        const scopedAuth: ContractServiceAuthInput =
+          mode.kind === 'token'
+            ? {
+                tokenSession: {
+                  contractId: existing.id,
+                  tokenHash: mode.tokenHash,
+                  client: tx,
+                },
+              }
+            : {
+                portalSession: {
+                  projectId: mode.projectId,
+                  clientId: mode.clientId,
+                  contractId: existing.id,
+                  client: tx,
+                },
+              };
 
         const pdfBuffer = await generateSignedContractPdf(
           {
@@ -1164,14 +1202,14 @@ export async function signContractByToken(
             currency: studio.currency,
           },
           {
-            auth: tokenAuth,
+            auth: scopedAuth,
             client: tx,
             generatedAt: now,
           },
         );
 
         const savedPdf = await saveContractPdf(existing.contractNumber, pdfBuffer, {
-          auth: tokenAuth,
+          auth: scopedAuth,
           client: tx,
           now,
         });
@@ -1241,7 +1279,7 @@ export async function signContractByToken(
         await audit(
           {
             actorType: 'client',
-            actorId: 'anonymous_client',
+            actorId: mode.kind === 'portalSession' ? 'portal_client' : 'anonymous_client',
             action: 'contract.signed_by_client',
             targetType: 'contract',
             targetId: updated.id,
@@ -1275,7 +1313,8 @@ export async function signContractByToken(
           tx,
         );
 
-        const encryptedToken = await encryptContractOutboxToken(data.token);
+        const encryptedToken =
+          mode.kind === 'token' ? await encryptContractOutboxToken(mode.rawToken) : null;
         await enqueueContractSignedEmails(updated.id, tx, { encryptedToken });
 
         await handleDomainTriggerEvent(tx, {
@@ -1339,7 +1378,7 @@ export async function signContractByToken(
       await audit(
         {
           actorType: 'client',
-          actorId: 'anonymous_client',
+          actorId: mode.kind === 'portalSession' ? 'portal_client' : 'anonymous_client',
           action: 'contract.signed_by_client',
           targetType: 'contract',
           targetId: updated.id,
@@ -1376,4 +1415,166 @@ export async function signContractByToken(
     },
     { isolationLevel: 'serializable' },
   );
+}
+
+/**
+ * Executes a client Simple Electronic Signature (SES) ceremony via a public revocable token (TASK-0070 / AC-3, AC-4, AC-5, AC-6).
+ * Enforces fail-closed IP rate limiting (30 req/min), token hash verification, status/expiration checks,
+ * IP subnet anonymization (/24 or /48), and either immediate pre-signed PDF sealing or explicit countersignature queueing.
+ */
+export async function signContractByToken(
+  rawInput: unknown,
+  context: {
+    clientIp: string;
+    userAgent?: string | null;
+  },
+  explicitClient: DbClient,
+): Promise<SignContractServiceOutcome> {
+  const parsed = signContractSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: parsed.error.issues[0]?.message ?? 'Validation failed',
+      fields: parsed.error.issues.map((i) => i.path.join('.')),
+    };
+  }
+  const data = parsed.data;
+  const tokenHash = hashContractToken(data.token);
+
+  return await executeContractSigning(
+    { kind: 'token', rawToken: data.token, tokenHash },
+    {
+      signerName: data.signerName,
+      signerEmail: data.signerEmail,
+      signatureType: data.signatureType,
+      signatureData: data.signatureData,
+    },
+    context,
+    explicitClient,
+  );
+}
+
+/**
+ * Executes a client SES contract signing ceremony inside a verified project-scoped portal session
+ * (TASK-0109 / ADR-0022 §3 / AC-4). Strictly enforces `contract.projectId === portalSession.projectId && contract.clientId === portalSession.clientId`.
+ */
+export async function signContractByPortalSession(
+  portalSession: { projectId: string; clientId: string },
+  input: {
+    contractId: string;
+    signerName: string;
+    signerEmail: string;
+    signatureType: Contract['clientSignatureType'] & string;
+    signatureData: string;
+  },
+  context: {
+    clientIp: string;
+    userAgent?: string | null;
+  },
+  explicitClient: DbClient = defaultDb,
+): Promise<SignContractServiceOutcome> {
+  if (
+    !CONTRACT_UUID_REGEX.test(portalSession.projectId) ||
+    !CONTRACT_UUID_REGEX.test(portalSession.clientId)
+  ) {
+    return {
+      success: false,
+      code: 'FORBIDDEN',
+      error: 'FORBIDDEN',
+    };
+  }
+  if (!CONTRACT_UUID_REGEX.test(input.contractId)) {
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: 'Contract ID must be a valid UUID',
+      fields: ['contractId'],
+    };
+  }
+
+  return await executeContractSigning(
+    {
+      kind: 'portalSession',
+      projectId: portalSession.projectId,
+      clientId: portalSession.clientId,
+      contractId: input.contractId,
+    },
+    {
+      signerName: input.signerName,
+      signerEmail: input.signerEmail,
+      signatureType: input.signatureType,
+      signatureData: input.signatureData,
+    },
+    context,
+    explicitClient,
+  );
+}
+
+/**
+ * Reads a sealed contract PDF strictly scoped to a verified portal session (ADR-0022 §3).
+ */
+export async function readContractPdfByPortalSession(
+  portalSession: { projectId: string; clientId: string },
+  contractId: string,
+  explicitClient: DbClient = defaultDb,
+): Promise<{ contractNumber: string; buffer: Buffer }> {
+  if (
+    !CONTRACT_UUID_REGEX.test(portalSession.projectId) ||
+    !CONTRACT_UUID_REGEX.test(portalSession.clientId) ||
+    !CONTRACT_UUID_REGEX.test(contractId)
+  ) {
+    throw new ContractForbiddenError('Invalid portal session or contract ID');
+  }
+
+  const [contract] = await explicitClient
+    .select({
+      id: contracts.id,
+      projectId: contracts.projectId,
+      clientId: contracts.clientId,
+      contractNumber: contracts.contractNumber,
+      status: contracts.status,
+      pdfStorageKey: contracts.pdfStorageKey,
+      pdfSha256: contracts.pdfSha256,
+    })
+    .from(contracts)
+    .where(eq(contracts.id, contractId))
+    .limit(1);
+
+  if (!contract) {
+    throw new ContractNotFoundError(`Contract not found: ${contractId}`);
+  }
+
+  if (
+    contract.projectId !== portalSession.projectId ||
+    contract.clientId !== portalSession.clientId
+  ) {
+    throw new ContractForbiddenError('Portal session does not own this contract');
+  }
+
+  if (contract.status !== 'signed' || !contract.pdfStorageKey || !contract.pdfSha256) {
+    throw new ContractStateTransitionError('Signed contract PDF is not available');
+  }
+
+  const buffer = await readContractPdf(
+    contract.pdfStorageKey,
+    contract.pdfSha256,
+    {
+      auth: {
+        portalSession: {
+          projectId: portalSession.projectId,
+          clientId: portalSession.clientId,
+          contractId: contract.id,
+          client: explicitClient,
+        },
+      },
+      client: explicitClient,
+    },
+    explicitClient,
+  );
+
+  return {
+    contractNumber: contract.contractNumber,
+    buffer,
+  };
 }

@@ -673,6 +673,7 @@ export async function getContractSigningLinkAction(
  */
 export async function signContractAction(
   rawInput: unknown,
+  client: DbClient = defaultDb,
 ): Promise<ContractActionResult<SignContractResult>> {
   let clientIp = 'unknown';
   let userAgent: string | null = null;
@@ -685,7 +686,7 @@ export async function signContractAction(
   }
 
   try {
-    const outcome = await signContractByToken(rawInput, { clientIp, userAgent }, defaultDb);
+    const outcome = await signContractByToken(rawInput, { clientIp, userAgent }, client);
     if (!outcome.success) {
       return outcome;
     }

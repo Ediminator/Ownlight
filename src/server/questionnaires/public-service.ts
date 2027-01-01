@@ -230,28 +230,123 @@ export async function resolvePublicTokenSession(
   }
 }
 
-/**
- * Public cookieless draft autosave service (TASK-0081 / AC-1, AC-6).
- * Enforces 30 req/min general IP rate limit, token verification via `service-auth`,
- * prototype-pollution-safe partial validation, optimistic `draft_revision` concurrency guard,
- * and `'sent'` -> `'in_progress'` transition with `started_at` capture.
- */
-export async function saveQuestionnaireDraftByToken(
-  rawInput: unknown,
-  context: { clientIp: string },
-  explicitClient: DbClient = defaultDb,
-): Promise<PublicQuestionnaireActionResult<SaveQuestionnaireDraftResult>> {
-  const parsed = saveQuestionnaireDraftSchema.safeParse(rawInput);
-  if (!parsed.success) {
+type PortalResolutionResult =
+  | {
+      ok: true;
+      questionnaire: AuthorizedPublicQuestionnaire;
+    }
+  | {
+      ok: false;
+      statusCode: number;
+      code: string;
+      error: string;
+    };
+
+export async function resolvePortalQuestionnaireSession(
+  portalSession: { projectId: string; clientId: string },
+  questionnaireId: string,
+  mode: 'read' | 'mutate',
+  dbClient: DbClient,
+  now: Date = new Date(),
+): Promise<PortalResolutionResult> {
+  try {
+    const authResult = await resolveQuestionnaireServiceAuth(
+      {
+        portalSession: {
+          projectId: portalSession.projectId,
+          clientId: portalSession.clientId,
+          questionnaireId,
+          client: dbClient,
+        },
+      },
+      dbClient,
+    );
+
+    const q = (
+      authResult as {
+        kind: 'portalSession';
+        projectId: string;
+        clientId: string;
+        questionnaire?: AuthorizedPublicQuestionnaire;
+      }
+    ).questionnaire;
+
+    if (!q) {
+      return {
+        ok: false,
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        error: 'Questionnaire not found',
+      };
+    }
+
+    if (mode === 'mutate') {
+      if (q.status === 'completed') {
+        return {
+          ok: false,
+          statusCode: 409,
+          code: 'ALREADY_COMPLETED',
+          error: 'Questionnaire has already been submitted',
+        };
+      }
+      if (q.status === 'expired' || (q.validUntil && q.validUntil.getTime() <= now.getTime())) {
+        return {
+          ok: false,
+          statusCode: 403,
+          code: 'EXPIRED',
+          error: 'Questionnaire access link has expired',
+        };
+      }
+      if (q.status !== 'sent' && q.status !== 'in_progress') {
+        return {
+          ok: false,
+          statusCode: 403,
+          code: 'INVALID_STATUS',
+          error: `Questionnaire is not open for edits in '${q.status}' status`,
+        };
+      }
+    }
+
+    return { ok: true, questionnaire: q };
+  } catch (err) {
+    if (!(err instanceof QuestionnaireForbiddenError)) {
+      throw err;
+    }
+
+    const [row] = await dbClient
+      .select({ id: questionnaires.id })
+      .from(questionnaires)
+      .where(eq(questionnaires.id, questionnaireId))
+      .limit(1);
+
+    if (!row) {
+      return {
+        ok: false,
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        error: 'Questionnaire not found',
+      };
+    }
+
     return {
-      success: false,
-      code: 'VALIDATION_FAILED',
-      error: parsed.error.issues[0]?.message ?? 'Validation failed',
-      fields: parsed.error.issues.map((i) => i.path.join('.')),
+      ok: false,
+      statusCode: 403,
+      code: 'FORBIDDEN',
+      error: 'FORBIDDEN',
     };
   }
-  const data = parsed.data;
+}
 
+async function executeSaveQuestionnaireDraft(
+  resolveTarget: (
+    tx: DbClient,
+    now: Date,
+  ) => Promise<TokenResolutionResult | PortalResolutionResult>,
+  data: { expectedRevision: number; answers: unknown },
+  actorType: 'token' | 'client',
+  context: { clientIp: string },
+  explicitClient: DbClient,
+): Promise<PublicQuestionnaireActionResult<SaveQuestionnaireDraftResult>> {
   const rateCheck = await checkPublicRateLimit(context.clientIp, 'general', explicitClient);
   if (!rateCheck.allowed) {
     return {
@@ -264,7 +359,7 @@ export async function saveQuestionnaireDraftByToken(
   const now = new Date();
 
   return await explicitClient.transaction(async (tx) => {
-    const resolved = await resolvePublicTokenSession(data.token, 'mutate', tx, now);
+    const resolved = await resolveTarget(tx, now);
     if (!resolved.ok) {
       return {
         success: false,
@@ -368,7 +463,7 @@ export async function saveQuestionnaireDraftByToken(
 
     await audit(
       {
-        actorType: 'token',
+        actorType,
         actorId: null,
         action: 'questionnaire.autosaved',
         targetType: 'questionnaire',
@@ -407,18 +502,17 @@ export async function saveQuestionnaireDraftByToken(
 }
 
 /**
- * Public cookieless final submission service (TASK-0081 / AC-2, AC-6).
- * Executes inside a `serializable` transaction: enforces rate limit, validates all required fields,
- * freezes `submitted_answers`, locks status to `'completed'`, records anonymized IP (`/24`/`/48`) and
- * truncated User-Agent, updates project/client activity, completes matching `"Questionnaire"` tasks,
- * fires timeline & audit events, and queues zero-PII client & owner outbox emails.
+ * Public cookieless draft autosave service (TASK-0081 / AC-1, AC-6).
+ * Enforces 30 req/min general IP rate limit, token verification via `service-auth`,
+ * prototype-pollution-safe partial validation, optimistic `draft_revision` concurrency guard,
+ * and `'sent'` -> `'in_progress'` transition with `started_at` capture.
  */
-export async function submitQuestionnaireByToken(
+export async function saveQuestionnaireDraftByToken(
   rawInput: unknown,
-  context: { clientIp: string; userAgent?: string | null },
+  context: { clientIp: string },
   explicitClient: DbClient = defaultDb,
-): Promise<PublicQuestionnaireActionResult<SubmitQuestionnaireResult>> {
-  const parsed = submitQuestionnaireSchema.safeParse(rawInput);
+): Promise<PublicQuestionnaireActionResult<SaveQuestionnaireDraftResult>> {
+  const parsed = saveQuestionnaireDraftSchema.safeParse(rawInput);
   if (!parsed.success) {
     return {
       success: false,
@@ -429,6 +523,49 @@ export async function submitQuestionnaireByToken(
   }
   const data = parsed.data;
 
+  return await executeSaveQuestionnaireDraft(
+    (tx, now) => resolvePublicTokenSession(data.token, 'mutate', tx, now),
+    { expectedRevision: data.expectedRevision, answers: data.answers },
+    'token',
+    context,
+    explicitClient,
+  );
+}
+
+/**
+ * Portal-session draft autosave service (TASK-0109 / ADR-0022 §3 / AC-4).
+ * Strictly enforces `(projectId, clientId)` ownership via `resolveQuestionnaireServiceAuth`.
+ */
+export async function saveQuestionnaireDraftByPortalSession(
+  portalSession: { projectId: string; clientId: string },
+  input: {
+    questionnaireId: string;
+    expectedRevision: number;
+    answers: unknown;
+  },
+  context: { clientIp: string },
+  explicitClient: DbClient = defaultDb,
+): Promise<PublicQuestionnaireActionResult<SaveQuestionnaireDraftResult>> {
+  return await executeSaveQuestionnaireDraft(
+    (tx, now) =>
+      resolvePortalQuestionnaireSession(portalSession, input.questionnaireId, 'mutate', tx, now),
+    { expectedRevision: input.expectedRevision, answers: input.answers },
+    'client',
+    context,
+    explicitClient,
+  );
+}
+
+async function executeSubmitQuestionnaire(
+  resolveTarget: (
+    tx: DbClient,
+    now: Date,
+  ) => Promise<TokenResolutionResult | PortalResolutionResult>,
+  data: { expectedRevision: number; answers: unknown },
+  actorType: 'token' | 'client',
+  context: { clientIp: string; userAgent?: string | null },
+  explicitClient: DbClient,
+): Promise<PublicQuestionnaireActionResult<SubmitQuestionnaireResult>> {
   const rateCheck = await checkPublicRateLimit(context.clientIp, 'general', explicitClient);
   if (!rateCheck.allowed) {
     return {
@@ -444,7 +581,7 @@ export async function submitQuestionnaireByToken(
 
   return await explicitClient.transaction(
     async (tx) => {
-      const resolved = await resolvePublicTokenSession(data.token, 'mutate', tx, now);
+      const resolved = await resolveTarget(tx, now);
       if (!resolved.ok) {
         return {
           success: false,
@@ -599,7 +736,7 @@ export async function submitQuestionnaireByToken(
         clientId: q.clientId,
         type: 'questionnaire.submitted',
         occurredAt: now,
-        actorType: 'token',
+        actorType,
         actorId: null,
         subjectType: 'questionnaire',
         subjectId: q.id,
@@ -610,7 +747,7 @@ export async function submitQuestionnaireByToken(
 
       await audit(
         {
-          actorType: 'token',
+          actorType,
           actorId: null,
           action: 'questionnaire.submitted',
           targetType: 'questionnaire',
@@ -658,6 +795,62 @@ export async function submitQuestionnaireByToken(
       };
     },
     { isolationLevel: 'serializable' },
+  );
+}
+
+/**
+ * Public cookieless final submission service (TASK-0081 / AC-2, AC-6).
+ * Executes inside a `serializable` transaction: enforces rate limit, validates all required fields,
+ * freezes `submitted_answers`, locks status to `'completed'`, records anonymized IP (`/24`/`/48`) and
+ * truncated User-Agent, updates project/client activity, completes matching `"Questionnaire"` tasks,
+ * fires timeline & audit events, and queues zero-PII client & owner outbox emails.
+ */
+export async function submitQuestionnaireByToken(
+  rawInput: unknown,
+  context: { clientIp: string; userAgent?: string | null },
+  explicitClient: DbClient = defaultDb,
+): Promise<PublicQuestionnaireActionResult<SubmitQuestionnaireResult>> {
+  const parsed = submitQuestionnaireSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: parsed.error.issues[0]?.message ?? 'Validation failed',
+      fields: parsed.error.issues.map((i) => i.path.join('.')),
+    };
+  }
+  const data = parsed.data;
+
+  return await executeSubmitQuestionnaire(
+    (tx, now) => resolvePublicTokenSession(data.token, 'mutate', tx, now),
+    { expectedRevision: data.expectedRevision, answers: data.answers },
+    'token',
+    context,
+    explicitClient,
+  );
+}
+
+/**
+ * Portal-session final submission service (TASK-0109 / ADR-0022 §3 / AC-4).
+ * Strictly enforces `(projectId, clientId)` ownership via `resolveQuestionnaireServiceAuth`.
+ */
+export async function submitQuestionnaireByPortalSession(
+  portalSession: { projectId: string; clientId: string },
+  input: {
+    questionnaireId: string;
+    expectedRevision: number;
+    answers: unknown;
+  },
+  context: { clientIp: string; userAgent?: string | null },
+  explicitClient: DbClient = defaultDb,
+): Promise<PublicQuestionnaireActionResult<SubmitQuestionnaireResult>> {
+  return await executeSubmitQuestionnaire(
+    (tx, now) =>
+      resolvePortalQuestionnaireSession(portalSession, input.questionnaireId, 'mutate', tx, now),
+    { expectedRevision: input.expectedRevision, answers: input.answers },
+    'client',
+    context,
+    explicitClient,
   );
 }
 

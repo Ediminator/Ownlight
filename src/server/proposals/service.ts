@@ -1,7 +1,7 @@
 import 'server-only';
 import { randomBytes, createHash } from 'node:crypto';
-import { eq, desc, asc } from 'drizzle-orm';
-import { type DbClient } from '@/server/db/client';
+import { eq, desc, asc, and } from 'drizzle-orm';
+import { db as defaultDb, type DbClient } from '@/server/db/client';
 import { generateUuidV7 } from '@/lib/id';
 import {
   proposals,
@@ -9,21 +9,33 @@ import {
   type Proposal,
   type ProposalLineItem,
 } from '@/server/db/schema/proposals';
-import { projects } from '@/server/db/schema/projects';
+import { projects, pipelineStages } from '@/server/db/schema/projects';
 import { clientContacts } from '@/server/db/schema/clients';
 import { resolveRepoAuth, type RepoAuthInput } from '@/server/auth/repo-auth';
+import { requireOwnerSession } from '@/server/auth/guards';
+import { consumeProposalRateLimit, anonymizeIp } from '@/server/auth/rate-limiter';
 import { audit } from '@/server/audit';
 import { recordTimelineEvent } from '@/server/timeline/service';
+import { logger } from '@/server/log';
 import { calculateProposalTotals } from './calculator';
-import { enqueueProposalEmail } from '@/server/email/templates/proposal';
-import { ProposalImmutableError, assertProposalEditable } from './snapshot';
+import {
+  enqueueProposalEmail,
+  enqueueProposalAcceptedEmails,
+} from '@/server/email/templates/proposal';
+import {
+  ProposalImmutableError,
+  assertProposalEditable,
+  createAcceptedOptionsSnapshot,
+} from './snapshot';
 import {
   saveDraftProposalSchema,
   sendProposalSchema,
   revokeProposalTokenSchema,
+  acceptProposalSchema,
   type SaveDraftProposalInput,
   type SendProposalInput,
   type RevokeProposalTokenInput,
+  type AcceptProposalInput,
 } from './schema';
 import {
   createProposal,
@@ -420,4 +432,522 @@ export async function revokeProposalToken(
     proposalId: existing.id,
     revokedAt: now,
   };
+}
+
+export interface ProposalPortalSessionScope {
+  projectId: string;
+  clientId: string;
+  proposalId?: string;
+}
+
+export interface ProposalPortalSessionAuth {
+  portalSession: ProposalPortalSessionScope & { client?: DbClient };
+}
+
+export type ProposalServiceAuthInput = RepoAuthInput | ProposalPortalSessionAuth;
+
+export interface AcceptProposalResultData {
+  proposalId: string;
+  projectId: string;
+  status: string;
+  totalMinor: number;
+  currency: string;
+}
+
+export type ProposalAcceptanceOutcome =
+  | { success: true; data: AcceptProposalResultData }
+  | { success: false; code: string; error: string; fields?: string[] };
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Verifies that a portalSession owns the requested project (and optional proposalId)
+ * strictly scoped to `(projectId, clientId)` (ADR-0022 §3 / TASK-0109 AC-4).
+ */
+export async function resolveProposalPortalServiceAuth(
+  portalSession: ProposalPortalSessionScope,
+  explicitClient: DbClient = defaultDb,
+): Promise<{ projectId: string; clientId: string; proposal?: Proposal }> {
+  if (!UUID_REGEX.test(portalSession.projectId) || !UUID_REGEX.test(portalSession.clientId)) {
+    throw new ProposalForbiddenError('Invalid project or client scope in portal session');
+  }
+  if (portalSession.proposalId !== undefined && !UUID_REGEX.test(portalSession.proposalId)) {
+    throw new ProposalForbiddenError('Invalid proposal ID in portal session');
+  }
+
+  const [projectRow] = await explicitClient
+    .select({ id: projects.id })
+    .from(projects)
+    .where(
+      and(eq(projects.id, portalSession.projectId), eq(projects.clientId, portalSession.clientId)),
+    )
+    .limit(1);
+
+  if (!projectRow) {
+    throw new ProposalForbiddenError('Portal session does not own the requested project');
+  }
+
+  if (portalSession.proposalId !== undefined) {
+    const [proposalRow] = await explicitClient
+      .select()
+      .from(proposals)
+      .where(
+        and(
+          eq(proposals.id, portalSession.proposalId),
+          eq(proposals.projectId, portalSession.projectId),
+          eq(proposals.clientId, portalSession.clientId),
+        ),
+      )
+      .limit(1);
+
+    if (!proposalRow || proposalRow.status === 'draft' || proposalRow.status === 'superseded') {
+      throw new ProposalForbiddenError('Proposal is not accessible via portal session');
+    }
+
+    return {
+      projectId: portalSession.projectId,
+      clientId: portalSession.clientId,
+      proposal: proposalRow,
+    };
+  }
+
+  return {
+    projectId: portalSession.projectId,
+    clientId: portalSession.clientId,
+  };
+}
+
+interface ProposalAcceptancePayload {
+  acceptedByName: string;
+  acceptedByEmail: string;
+  selectedOptions?: { id: string; quantity?: number }[];
+  selectedOptionIds?: string[] | { id: string; quantity?: number }[];
+}
+
+type ProposalAcceptanceMode =
+  | { kind: 'token'; token: string }
+  | { kind: 'portalSession'; projectId: string; clientId: string; proposalId: string };
+
+async function executeProposalAcceptance(
+  mode: ProposalAcceptanceMode,
+  data: ProposalAcceptancePayload,
+  context: { clientIp: string; userAgent?: string | null },
+  explicitClient: DbClient,
+): Promise<ProposalAcceptanceOutcome> {
+  try {
+    const rateCheck = await consumeProposalRateLimit(context.clientIp, explicitClient);
+    if (!rateCheck.allowed) {
+      return {
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Too Many Requests',
+      };
+    }
+  } catch (rateErr) {
+    logger.warn({ error: String(rateErr) }, 'Proposal rate limit check failed; failing closed');
+    return {
+      success: false,
+      code: 'SERVICE_UNAVAILABLE',
+      error: 'Service temporarily unavailable',
+    };
+  }
+
+  const now = new Date();
+  const truncatedUa = context.userAgent ? context.userAgent.slice(0, 255) : null;
+
+  try {
+    return await explicitClient.transaction(
+      async (tx) => {
+        let proposal: Proposal | undefined;
+
+        if (mode.kind === 'token') {
+          const tokenHash = createHash('sha256').update(mode.token).digest('hex');
+          const [row] = await tx
+            .select()
+            .from(proposals)
+            .where(eq(proposals.tokenHash, tokenHash))
+            .limit(1);
+
+          if (!row) {
+            return {
+              success: false,
+              code: 'NOT_FOUND',
+              error: 'Proposal not found',
+            };
+          }
+
+          if (row.tokenRevokedAt !== null) {
+            return {
+              success: false,
+              code: 'REVOKED',
+              error: 'Proposal link has been revoked',
+            };
+          }
+
+          if (row.status === 'accepted') {
+            return {
+              success: false,
+              code: 'ALREADY_ACCEPTED',
+              error: 'Proposal has already been accepted',
+            };
+          }
+
+          if (row.validUntil && row.validUntil < now) {
+            return {
+              success: false,
+              code: 'EXPIRED',
+              error: 'Proposal has expired',
+            };
+          }
+
+          if (row.status !== 'sent') {
+            let isOwner = false;
+            try {
+              const ownerAuth = await requireOwnerSession({ client: tx });
+              isOwner = ownerAuth.user.role === 'owner';
+            } catch {
+              isOwner = false;
+            }
+
+            if (row.status !== 'draft' || !isOwner) {
+              return {
+                success: false,
+                code: 'INVALID_STATUS',
+                error: `Proposal cannot be accepted in '${row.status}' status`,
+              };
+            }
+          }
+
+          proposal = row;
+        } else {
+          const [row] = await tx
+            .select()
+            .from(proposals)
+            .where(eq(proposals.id, mode.proposalId))
+            .limit(1);
+
+          if (!row) {
+            return {
+              success: false,
+              code: 'NOT_FOUND',
+              error: 'Proposal not found',
+            };
+          }
+
+          if (row.projectId !== mode.projectId || row.clientId !== mode.clientId) {
+            return {
+              success: false,
+              code: 'FORBIDDEN',
+              error: 'FORBIDDEN',
+            };
+          }
+
+          if (row.status === 'accepted') {
+            return {
+              success: false,
+              code: 'ALREADY_ACCEPTED',
+              error: 'Proposal has already been accepted',
+            };
+          }
+
+          if (row.validUntil && row.validUntil < now) {
+            return {
+              success: false,
+              code: 'EXPIRED',
+              error: 'Proposal has expired',
+            };
+          }
+
+          if (row.status !== 'sent') {
+            return {
+              success: false,
+              code: 'INVALID_STATUS',
+              error: `Proposal cannot be accepted in '${row.status}' status`,
+            };
+          }
+
+          proposal = row;
+        }
+
+        const lineItems = await tx
+          .select()
+          .from(proposalLineItems)
+          .where(eq(proposalLineItems.proposalId, proposal.id))
+          .orderBy(asc(proposalLineItems.position), asc(proposalLineItems.createdAt));
+
+        const selectedQtyMap = new Map<string, number>();
+
+        if (data.selectedOptions && data.selectedOptions.length > 0) {
+          for (const opt of data.selectedOptions) {
+            selectedQtyMap.set(opt.id, opt.quantity ?? 1);
+          }
+        }
+
+        if (data.selectedOptionIds && data.selectedOptionIds.length > 0) {
+          for (const opt of data.selectedOptionIds) {
+            if (typeof opt === 'string') {
+              if (!selectedQtyMap.has(opt)) {
+                selectedQtyMap.set(opt, 1);
+              }
+            } else if (typeof opt === 'object' && 'id' in opt) {
+              selectedQtyMap.set(opt.id, opt.quantity ?? 1);
+            }
+          }
+        }
+
+        const updatedItems: ProposalLineItem[] = [];
+        for (const item of lineItems) {
+          let isSelected = item.isSelected;
+          let quantity = item.quantity;
+
+          if (item.itemType === 'base_package') {
+            isSelected = true;
+            quantity = Math.max(1, item.quantity);
+          } else if (item.isOptional) {
+            if (selectedQtyMap.has(item.id)) {
+              isSelected = true;
+              const requestedQty = selectedQtyMap.get(item.id) ?? 1;
+              quantity = Math.max(item.minQuantity, Math.min(item.maxQuantity, requestedQty));
+            } else {
+              isSelected = false;
+            }
+          } else {
+            isSelected = true;
+          }
+
+          updatedItems.push({
+            ...item,
+            isSelected,
+            quantity,
+            updatedAt: now,
+          });
+
+          await tx
+            .update(proposalLineItems)
+            .set({
+              isSelected,
+              quantity,
+              updatedAt: now,
+            })
+            .where(eq(proposalLineItems.id, item.id));
+        }
+
+        const calcResult = calculateProposalTotals(
+          updatedItems.map((item) => ({
+            unitPriceMinor: item.unitPriceMinor,
+            quantity: item.quantity,
+            taxRateBasisPoints: item.taxRateBasisPoints,
+            isSelected: item.isSelected,
+          })),
+          {
+            pricesIncludeTax: proposal.pricesIncludeTax,
+            isKleinunternehmer: proposal.isKleinunternehmer,
+          },
+        );
+
+        const snapshot = createAcceptedOptionsSnapshot(proposal, updatedItems, {
+          acceptedByName: data.acceptedByName,
+          acceptedByEmail: data.acceptedByEmail,
+        });
+
+        const anonymizedIp = anonymizeIp(context.clientIp);
+
+        const [acceptedProposal] = (await tx
+          .update(proposals)
+          .set({
+            status: 'accepted',
+            acceptedAt: now,
+            acceptedByName: data.acceptedByName,
+            acceptedByEmail: data.acceptedByEmail,
+            acceptanceIpAnonymized: anonymizedIp,
+            acceptanceUserAgent: truncatedUa,
+            acceptedOptionsSnapshot: snapshot,
+            subtotalMinor: calcResult.subtotalMinor,
+            taxMinor: calcResult.taxMinor,
+            totalMinor: calcResult.totalMinor,
+            updatedAt: now,
+          })
+          .where(eq(proposals.id, proposal.id))
+          .returning()) as [Proposal];
+
+        const [project] = await tx
+          .select({
+            id: projects.id,
+            stageId: projects.stageId,
+            stageCategory: pipelineStages.category,
+          })
+          .from(projects)
+          .innerJoin(pipelineStages, eq(projects.stageId, pipelineStages.id))
+          .where(eq(projects.id, proposal.projectId))
+          .limit(1);
+
+        let targetStageId = project?.stageId;
+        if (project?.stageCategory === 'inquiry') {
+          const [bookedStage] = await tx
+            .select({ id: pipelineStages.id })
+            .from(pipelineStages)
+            .where(eq(pipelineStages.category, 'booked'))
+            .orderBy(asc(pipelineStages.position))
+            .limit(1);
+          if (bookedStage) {
+            targetStageId = bookedStage.id;
+          }
+        }
+
+        await tx
+          .update(projects)
+          .set({
+            priceMinor: acceptedProposal.totalMinor,
+            currency: acceptedProposal.currency,
+            stageId: targetStageId,
+            updatedAt: now,
+          })
+          .where(eq(projects.id, proposal.projectId));
+
+        await recordTimelineEvent(tx, {
+          clientId: acceptedProposal.clientId,
+          type: 'proposal.accepted',
+          actorType: 'client',
+          actorId: null,
+          subjectType: 'proposal',
+          subjectId: acceptedProposal.id,
+          data: {
+            proposal_id: acceptedProposal.id,
+            total_minor: acceptedProposal.totalMinor,
+            currency: acceptedProposal.currency,
+          },
+        });
+
+        await audit(
+          {
+            actorType: 'client',
+            actorId: mode.kind === 'portalSession' ? 'portal_client' : 'anonymous_client',
+            action: 'proposal.accepted',
+            targetType: 'proposal',
+            targetId: acceptedProposal.id,
+            outcome: 'success',
+            metadata: {
+              proposal_id: acceptedProposal.id,
+              project_id: acceptedProposal.projectId,
+              client_id: acceptedProposal.clientId,
+              total_minor: acceptedProposal.totalMinor,
+              currency: acceptedProposal.currency,
+            },
+          },
+          tx,
+        );
+
+        await enqueueProposalAcceptedEmails(acceptedProposal.id, tx);
+
+        return {
+          success: true,
+          data: {
+            proposalId: acceptedProposal.id,
+            projectId: acceptedProposal.projectId,
+            status: acceptedProposal.status,
+            totalMinor: acceptedProposal.totalMinor,
+            currency: acceptedProposal.currency,
+          },
+        };
+      },
+      { isolationLevel: 'serializable' },
+    );
+  } catch (err) {
+    logger.error(
+      {
+        errorClass: err instanceof Error ? err.name : 'UnknownError',
+      },
+      'Unexpected error in executeProposalAcceptance',
+    );
+    return {
+      success: false,
+      code: 'INTERNAL_ERROR',
+      error:
+        mode.kind === 'token' && err instanceof Error
+          ? err.message
+          : 'Internal error processing acceptance',
+    };
+  }
+}
+
+/**
+ * Accepts a proposal via raw public `/p/[token]` URL token (TASK-0062 / ADR-0018 §3.3).
+ */
+export async function acceptProposalByToken(
+  rawInput: unknown,
+  context: { clientIp: string; userAgent?: string | null },
+  explicitClient: DbClient = defaultDb,
+): Promise<ProposalAcceptanceOutcome> {
+  const parsed = acceptProposalSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: parsed.error.issues[0]?.message ?? 'Validation failed',
+      fields: parsed.error.issues.map((i) => i.path.join('.')),
+    };
+  }
+
+  const data: AcceptProposalInput = parsed.data;
+  return await executeProposalAcceptance(
+    { kind: 'token', token: data.token },
+    {
+      acceptedByName: data.acceptedByName,
+      acceptedByEmail: data.acceptedByEmail,
+      selectedOptions: data.selectedOptions,
+      selectedOptionIds: data.selectedOptionIds,
+    },
+    context,
+    explicitClient,
+  );
+}
+
+/**
+ * Accepts a proposal inside a verified project-scoped client portal session (TASK-0109 / ADR-0022 §3).
+ * Strictly enforces `proposal.projectId === portalSession.projectId && proposal.clientId === portalSession.clientId`.
+ */
+export async function acceptProposalByPortalSession(
+  portalSession: { projectId: string; clientId: string },
+  input: {
+    proposalId: string;
+    acceptedByName: string;
+    acceptedByEmail: string;
+    selectedOptions?: { id: string; quantity?: number }[];
+    selectedOptionIds?: string[] | { id: string; quantity?: number }[];
+  },
+  context: { clientIp: string; userAgent?: string | null },
+  explicitClient: DbClient = defaultDb,
+): Promise<ProposalAcceptanceOutcome> {
+  if (!UUID_REGEX.test(portalSession.projectId) || !UUID_REGEX.test(portalSession.clientId)) {
+    return {
+      success: false,
+      code: 'FORBIDDEN',
+      error: 'FORBIDDEN',
+    };
+  }
+  if (!UUID_REGEX.test(input.proposalId)) {
+    return {
+      success: false,
+      code: 'VALIDATION_FAILED',
+      error: 'Proposal ID must be a valid UUID',
+      fields: ['proposalId'],
+    };
+  }
+
+  return await executeProposalAcceptance(
+    {
+      kind: 'portalSession',
+      projectId: portalSession.projectId,
+      clientId: portalSession.clientId,
+      proposalId: input.proposalId,
+    },
+    {
+      acceptedByName: input.acceptedByName,
+      acceptedByEmail: input.acceptedByEmail,
+      selectedOptions: input.selectedOptions,
+      selectedOptionIds: input.selectedOptionIds,
+    },
+    context,
+    explicitClient,
+  );
 }

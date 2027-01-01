@@ -1251,13 +1251,13 @@ export async function generateSignedContractPdf(
   options: GenerateContractPdfOptions = {},
 ): Promise<Buffer> {
   const authResult = await resolveContractServiceAuth(options.auth, options.client);
-  if (authResult.kind === 'token') {
+  if (authResult.kind === 'token' || authResult.kind === 'portalSession') {
     if (
-      contractData.contractNumber !== authResult.contract.contractNumber ||
+      contractData.contractNumber !== authResult.contract?.contractNumber ||
       (contractData.id !== undefined && contractData.id !== authResult.contract.id)
     ) {
       throw new ContractForbiddenError(
-        'Signing token does not authorize PDF generation for this contract',
+        'Session does not authorize PDF generation for this contract',
       );
     }
   }

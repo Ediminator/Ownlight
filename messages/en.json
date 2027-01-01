@@ -1672,6 +1672,102 @@
           "INTERNAL_ERROR": "Could not complete the email template operation. Please try again."
         }
       }
+    },
+    "portal": {
+      "title": "Client Portal",
+      "navLabel": "Portal",
+      "description": "Customize your studio portal logo, WCAG-compliant accent color, bilingual welcome greeting, and default client access rules.",
+      "manage": "Manage Client Portal",
+      "breadcrumbs": {
+        "ariaLabel": "Breadcrumb",
+        "settings": "Studio Settings",
+        "portal": "Client Portal"
+      },
+      "branding": {
+        "title": "Studio Portal Branding",
+        "description": "Customize how clients experience your portal header, button accents, and welcome greeting in English and German.",
+        "savedSuccess": "Portal branding settings saved successfully.",
+        "saveButton": "Save branding",
+        "savingButton": "Saving...",
+        "logo": {
+          "sectionTitle": "Studio Logo (Raster Only)",
+          "help": "Upload a PNG, JPEG, or WebP logo (max 2 MiB). EXIF/GPS metadata is stripped automatically; SVG uploads are blocked for security.",
+          "uploadButton": "Upload logo",
+          "uploadingButton": "Uploading...",
+          "removeButton": "Remove logo",
+          "removingButton": "Removing...",
+          "previewAlt": "{studioName} portal logo preview",
+          "noLogoPlaceholder": "No studio logo uploaded yet. Your studio name will appear in the portal header.",
+          "uploadedMeta": "{mimeType} · {size}",
+          "uploadedSuccess": "Portal logo uploaded and sanitized successfully.",
+          "removedSuccess": "Portal logo removed successfully."
+        },
+        "accent": {
+          "sectionTitle": "Accent Color & WCAG 2.2 AA Contrast",
+          "hexLabel": "Brand Accent Color (#RRGGBB)",
+          "hexPlaceholder": "#1D4ED8",
+          "hexHelp": "Leave blank to use the default studio theme. Custom colors must achieve at least 4.5:1 contrast against white or dark text.",
+          "pickerAriaLabel": "Pick brand accent color",
+          "clearButton": "Use default",
+          "contrastBadgeLabel": "Contrast check",
+          "contrastPass": "WCAG AA {ratio}:1",
+          "contrastFail": "Low contrast {ratio}:1 (< 4.5:1)",
+          "contrastInvalid": "Invalid #RRGGBB hex",
+          "contrastUnset": "Studio default theme"
+        },
+        "preview": {
+          "sectionTitle": "Live Light & Dark Header Preview",
+          "lightTitle": "Light Mode Preview",
+          "darkTitle": "Dark Mode Preview",
+          "defaultStudioName": "Photo Studio",
+          "welcomeFallback": "Welcome to your project portal — view your proposal, contract, and shoot schedule here.",
+          "ctaLabel": "Open Project Hub"
+        },
+        "welcome": {
+          "sectionTitle": "Bilingual Welcome Copy",
+          "enLabel": "Welcome Message (English)",
+          "enPlaceholder": "Welcome! Here you can review your proposal, sign your contract, and message the studio.",
+          "deLabel": "Welcome Message (German)",
+          "dePlaceholder": "Willkommen! Hier können Sie Ihr Angebot prüfen, den Vertrag unterzeichnen und uns schreiben.",
+          "counter": "{count} / {max}"
+        },
+        "validation": {
+          "logoUnsupportedType": "Unsupported logo file type. Only PNG, JPEG, and WebP images are allowed (SVG is blocked).",
+          "logoTooLarge": "Logo file exceeds the 2 MiB maximum size limit.",
+          "logoEmpty": "Selected logo file is empty.",
+          "invalidHex": "Enter a valid 6-digit hex color (e.g. #1D4ED8) or leave blank.",
+          "lowContrast": "Accent color contrast is {ratio}:1, which is below the required 4.5:1 WCAG AA threshold.",
+          "welcomeEnTooLong": "English welcome message must not exceed 500 characters.",
+          "welcomeDeTooLong": "German welcome message must not exceed 500 characters."
+        }
+      },
+      "accessDefaults": {
+        "title": "Portal Access Defaults",
+        "description": "Set default authentication and link expiration policies applied when enabling new project portals.",
+        "magicLinkLabel": "Enable email magic-link login by default",
+        "magicLinkHelp": "Allows clients to sign in via a single-use 15-minute email link in addition to (or instead of) long-lived portal URLs.",
+        "expiryDaysLabel": "Default Portal Link Expiry (days)",
+        "expiryDaysPlaceholder": "No expiry (optional, 1–365)",
+        "expiryDaysHelp": "Enter 1 to 365 days, or leave blank so new portal links stay active until manually revoked.",
+        "saveButton": "Save access defaults",
+        "savingButton": "Saving...",
+        "savedSuccess": "Portal access defaults saved successfully.",
+        "validation": {
+          "expiryDaysInvalid": "Default expiry days must be a whole number between 1 and 365, or left blank."
+        }
+      },
+      "errors": {
+        "UNSUPPORTED_FILE_TYPE": "Unsupported logo file type. Only PNG, JPEG, and WebP raster images are permitted (SVG is disallowed).",
+        "MALFORMED_UPLOAD": "The uploaded image file could not be parsed or appears corrupted.",
+        "FILE_TOO_LARGE": "The uploaded logo exceeds the 2 MiB maximum file size.",
+        "INSUFFICIENT_CONTRAST": "The chosen accent color does not meet the 4.5:1 WCAG 2.2 AA contrast ratio requirement.",
+        "INVALID_HEX_COLOR": "Brand accent color must be formatted as #RRGGBB.",
+        "WELCOME_COPY_TOO_LONG": "Welcome copy must not exceed 500 characters.",
+        "VALIDATION_FAILED": "Please review the highlighted portal settings and try again.",
+        "UNAUTHENTICATED": "Your session expired. Please sign in again.",
+        "FORBIDDEN": "Only studio owners can manage client portal settings.",
+        "INTERNAL_ERROR": "Could not update portal settings. Please try again."
+      }
     }
   },
   "clients": {

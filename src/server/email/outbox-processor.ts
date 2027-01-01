@@ -23,6 +23,7 @@ import {
   sanitizeOutboxError,
 } from './outbox';
 import { processAutomationEmailOutboxItem } from './automation-outbox';
+import { processPortalEmailOutboxItem } from './portal-outbox';
 
 export { sanitizeOutboxError };
 import { renderAutoReplyEmail } from './templates';
@@ -119,6 +120,27 @@ export async function processEmailOutboxBatch(
       // Branch 0: Delegated workflow automation emails (TASK-0100 / AC-1, AC-2)
       if (item.kind === 'automation_email') {
         const res = await processAutomationEmailOutboxItem(dbClient, item, {
+          transporter: options.transporter,
+          backoffOptions: options.backoffOptions,
+        });
+        if (res.outcome === 'sent') {
+          sentCount += 1;
+        } else if (res.outcome === 'suppressed') {
+          suppressedCount += 1;
+        } else {
+          failedCount += 1;
+        }
+        continue;
+      }
+
+      // Branch 0b: Delegated client portal emails (TASK-0110 / AC-1)
+      if (
+        item.kind === 'portal_invite' ||
+        item.kind === 'portal_magic_link' ||
+        item.kind === 'portal_message_client' ||
+        item.kind === 'portal_message_owner'
+      ) {
+        const res = await processPortalEmailOutboxItem(dbClient, item, {
           transporter: options.transporter,
           backoffOptions: options.backoffOptions,
         });

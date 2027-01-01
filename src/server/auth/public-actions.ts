@@ -56,6 +56,8 @@ export const PUBLIC_AUTH_ACTIONS = [
   'saveQuestionnaireDraftFromPortalAction',
   // Compensating control: Portal inline questionnaire final submission; authenticates via verified portalSession (token or HttpOnly session cookie), enforces entity.projectId === session.projectId && entity.clientId === session.clientId IDOR guard, fail-closed 30/min IP rate limit, and serializable transaction isolation.
   'submitQuestionnaireFromPortalAction',
+  // Compensating control: Self-service marketing opt-out confirmation; verifies 256-bit random unsubscribe token (SHA-256 hash), enforces pre-DB-lookup fail-closed rate limiting (20/min per anonymized IP), and performs idempotent withdrawal.
+  'confirmUnsubscribeAction',
 ] as const;
 
 export type PublicAuthAction = (typeof PUBLIC_AUTH_ACTIONS)[number];

@@ -2974,6 +2974,55 @@
         "linkText": "Review the submitted responses in your studio workspace: {url}",
         "footer": "This is an automated transactional notification."
       }
+    },
+    "portal": {
+      "invite": {
+        "subject": "Your Client Portal Is Ready: {projectTitle} — {studioName}",
+        "greeting": "Hello {clientName},",
+        "intro": "{studioName} has opened your personal client portal for your upcoming project.",
+        "portalLabel": "Client Portal",
+        "projectLabel": "Project: {projectTitle}",
+        "buttonText": "Open Client Portal",
+        "linkText": "Open this link to access your client portal: {url}",
+        "contactInfo": "If you have any questions, please reply or contact {studioName}.",
+        "footer": "This is an automated transactional notification."
+      },
+      "magicLink": {
+        "subject": "Your Sign-In Link for {studioName} Client Portal",
+        "greeting": "Hello {clientName},",
+        "intro": "You requested a one-time sign-in link for your {studioName} client portal.",
+        "portalLabel": "One-Time Sign-In",
+        "projectLabel": "Project: {projectTitle}",
+        "expiryNotice": "This sign-in link is valid for 15 minutes and can only be used once.",
+        "buttonText": "Sign In to Client Portal",
+        "linkText": "Open this link to verify and sign in: {url}",
+        "ignoreNotice": "If you did not request this sign-in link, you can safely ignore this email.",
+        "footer": "This is an automated transactional notification."
+      },
+      "messageClient": {
+        "subject": "New Message from {studioName} — {projectTitle}",
+        "greeting": "Hello {clientName},",
+        "intro": "{studioName} sent you a new message in your client portal.",
+        "portalLabel": "Portal Message",
+        "projectLabel": "Project: {projectTitle}",
+        "privacyNotice": "For your privacy, message contents are only visible inside your encrypted portal.",
+        "buttonText": "Read Message in Portal",
+        "linkText": "Open your client portal to read and reply: {url}",
+        "contactInfo": "Please open your portal link to reply directly to {studioName}.",
+        "footer": "This is an automated transactional notification."
+      },
+      "messageOwner": {
+        "subject": "New Client Portal Message: {projectTitle}",
+        "greeting": "Hello {studioName},",
+        "intro": "{clientName} sent a new message in the client portal for \"{projectTitle}\".",
+        "portalLabel": "Client Portal Message",
+        "projectLabel": "Project: {projectTitle}",
+        "clientLabel": "Client: {clientName}",
+        "privacyNotice": "Message text is omitted from email notifications for privacy. Open the project workspace to read and reply.",
+        "buttonText": "Open Project Workspace",
+        "linkText": "Read and reply in your studio workspace: {url}",
+        "footer": "This is an automated transactional notification."
+      }
     }
   },
   "calendar": {

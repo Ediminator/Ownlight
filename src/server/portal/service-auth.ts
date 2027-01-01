@@ -37,6 +37,16 @@ export class PortalExpiredError extends Error {
   }
 }
 
+export class PortalForbiddenError extends Error {
+  public readonly code = 'FORBIDDEN';
+  public readonly statusCode = 403;
+
+  constructor(message = 'Portal session does not have access to this resource') {
+    super(message);
+    this.name = 'PortalForbiddenError';
+  }
+}
+
 export interface PortalSessionContext {
   portalLinkId: string;
   projectId: string;

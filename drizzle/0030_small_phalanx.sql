@@ -1,0 +1,5 @@
+ALTER TABLE "email_outbox" DROP CONSTRAINT "email_outbox_kind_check";--> statement-breakpoint
+ALTER TABLE "email_outbox" ADD COLUMN "portal_link_id" uuid;--> statement-breakpoint
+ALTER TABLE "email_outbox" ADD CONSTRAINT "email_outbox_portal_link_id_portal_links_id_fk" FOREIGN KEY ("portal_link_id") REFERENCES "public"."portal_links"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "email_outbox_portal_link_id_idx" ON "email_outbox" USING btree ("portal_link_id");--> statement-breakpoint
+ALTER TABLE "email_outbox" ADD CONSTRAINT "email_outbox_kind_check" CHECK (kind IN ('lead_auto_reply', 'appointment_confirmation', 'appointment_cancellation', 'proposal_sent', 'proposal_accepted_client', 'proposal_accepted_owner', 'contract_sent', 'contract_reminder', 'contract_signed_client', 'contract_signed_owner', 'questionnaire_sent', 'questionnaire_reminder', 'questionnaire_submitted_client', 'questionnaire_submitted_owner', 'automation_email', 'portal_invite', 'portal_magic_link', 'portal_message_client', 'portal_message_owner'));

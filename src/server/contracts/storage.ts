@@ -98,9 +98,12 @@ export async function saveContractPdf(
     options.client ?? explicitClient,
   );
 
-  if (authResult.kind === 'token' && authResult.contract.contractNumber !== contractNumber) {
+  if (
+    (authResult.kind === 'token' || authResult.kind === 'portalSession') &&
+    authResult.contract?.contractNumber !== contractNumber
+  ) {
     throw new ContractForbiddenError(
-      'Signing token does not authorize saving PDF for a different contract',
+      'Session does not authorize saving PDF for a different contract',
     );
   }
 
@@ -153,18 +156,16 @@ export async function readContractPdf(
     );
   }
 
-  if (authResult.kind === 'token') {
-    const boundKey = authResult.contract.pdfStorageKey;
-    const boundSha = authResult.contract.pdfSha256;
+  if (authResult.kind === 'token' || authResult.kind === 'portalSession') {
+    const boundKey = authResult.contract?.pdfStorageKey;
+    const boundSha = authResult.contract?.pdfSha256;
     if (
       !boundKey ||
       !boundSha ||
       boundKey !== safeKey ||
       boundSha.toLowerCase() !== expectedSha256.toLowerCase()
     ) {
-      throw new ContractForbiddenError(
-        'Signing token does not authorize reading this contract PDF',
-      );
+      throw new ContractForbiddenError('Session does not authorize reading this contract PDF');
     }
   }
 
@@ -202,10 +203,10 @@ export async function deleteContractPdf(
     options.auth !== undefined &&
     options.auth !== null &&
     typeof options.auth === 'object' &&
-    'tokenSession' in options.auth
+    ('tokenSession' in options.auth || 'portalSession' in options.auth)
   ) {
     throw new ContractForbiddenError(
-      'Signing token sessions are not permitted to delete contract PDFs',
+      'Client token and portal sessions are not permitted to delete contract PDFs',
     );
   }
 

@@ -211,6 +211,13 @@
       "when": 1798753198546,
       "tag": "0029_bouncy_ben_grimm",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798764360506,
+      "tag": "0030_small_phalanx",
+      "breakpoints": true
     }
   ]
 }

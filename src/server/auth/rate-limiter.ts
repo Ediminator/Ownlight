@@ -715,6 +715,7 @@ export const PORTAL_VIEW_WINDOW_MS = 60 * 1000; // 1 minute
 
 export const PORTAL_MAGIC_LINK_IP_MAX_ATTEMPTS = 5;
 export const PORTAL_MAGIC_LINK_EMAIL_MAX_ATTEMPTS = 3;
+export const PORTAL_MAGIC_LINK_EXCHANGE_IP_MAX_ATTEMPTS = 20;
 export const PORTAL_MAGIC_LINK_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 
 export const PORTAL_MESSAGE_IP_MAX_ATTEMPTS = 10;
@@ -805,12 +806,31 @@ export async function consumePortalMagicLinkRateLimit(
 }
 
 /**
- * Consumes one portal message submission atomically across anonymized IP (10/10m)
- * and `portal_link_id` (10/10m).
- * Fail-closed: throws `RateLimitUnavailableError` on database error.
+ * Consumes one portal magic-link token exchange attempt atomically per anonymized IP (20/15m).
+ * Fail-closed: throws `RateLimitUnavailableError` on database error (I1-S01).
  */
-export async function consumePortalMessageRateLimit(
-  portalLinkId: string,
+export async function consumePortalMagicLinkExchangeRateLimit(
+  ip: string,
+  client: DbClient = defaultDb,
+): Promise<RateLimitCheckResult> {
+  const key = `portal_magic_exchange_ip:${anonymizeIp(ip)}`;
+  const res = await consumeRateLimit(
+    key,
+    PORTAL_MAGIC_LINK_EXCHANGE_IP_MAX_ATTEMPTS,
+    PORTAL_MAGIC_LINK_WINDOW_MS,
+    client,
+  );
+  if (!res.allowed) {
+    return { ...res, reason: 'ip', code: 'RATE_LIMITED' };
+  }
+  return res;
+}
+
+/**
+ * Consumes one portal message IP attempt atomically per anonymized IP (10/10m).
+ * Used before unauthenticated token/session DB lookups (I1-S02).
+ */
+export async function consumePortalMessageIpRateLimit(
   ip: string,
   client: DbClient = defaultDb,
 ): Promise<RateLimitCheckResult> {
@@ -824,7 +844,16 @@ export async function consumePortalMessageRateLimit(
   if (!ipCheck.allowed) {
     return { ...ipCheck, reason: 'ip', code: 'RATE_LIMITED' };
   }
+  return ipCheck;
+}
 
+/**
+ * Consumes one portal message link attempt atomically per `portal_link_id` (10/10m).
+ */
+export async function consumePortalMessageLinkRateLimit(
+  portalLinkId: string,
+  client: DbClient = defaultDb,
+): Promise<RateLimitCheckResult> {
   const linkKey = `portal_message_link:${portalLinkId}`;
   const linkCheck = await consumeRateLimit(
     linkKey,
@@ -834,6 +863,28 @@ export async function consumePortalMessageRateLimit(
   );
   if (!linkCheck.allowed) {
     return { ...linkCheck, reason: 'link', code: 'RATE_LIMITED' };
+  }
+  return linkCheck;
+}
+
+/**
+ * Consumes one portal message submission atomically across anonymized IP (10/10m)
+ * and `portal_link_id` (10/10m).
+ * Fail-closed: throws `RateLimitUnavailableError` on database error.
+ */
+export async function consumePortalMessageRateLimit(
+  portalLinkId: string,
+  ip: string,
+  client: DbClient = defaultDb,
+): Promise<RateLimitCheckResult> {
+  const ipCheck = await consumePortalMessageIpRateLimit(ip, client);
+  if (!ipCheck.allowed) {
+    return ipCheck;
+  }
+
+  const linkCheck = await consumePortalMessageLinkRateLimit(portalLinkId, client);
+  if (!linkCheck.allowed) {
+    return linkCheck;
   }
 
   return {

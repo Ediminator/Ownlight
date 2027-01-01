@@ -1642,21 +1642,21 @@ describe('TASK-0109 Integration: Portal Domain Services, Public Actions & E5/E6/
 
     const brokenExchange = await exchangePortalMagicLinkAction('some-token', brokenDb);
     expect(brokenExchange.success).toBe(false);
-    if (!brokenExchange.success) expect(brokenExchange.code).toBe('INTERNAL_ERROR');
+    if (!brokenExchange.success) expect(brokenExchange.code).toBe('SERVICE_UNAVAILABLE');
 
     const brokenMsg = await sendClientPortalMessageAction(
       { portalToken: 'some-token', body: 'hi' },
       brokenDb,
     );
     expect(brokenMsg.success).toBe(false);
-    if (!brokenMsg.success) expect(brokenMsg.code).toBe('INTERNAL_ERROR');
+    if (!brokenMsg.success) expect(brokenMsg.code).toBe('SERVICE_UNAVAILABLE');
 
     const brokenRead = await markPortalMessagesReadByClientAction(
       { portalToken: 'some-token' },
       brokenDb,
     );
     expect(brokenRead.success).toBe(false);
-    if (!brokenRead.success) expect(brokenRead.code).toBe('INTERNAL_ERROR');
+    if (!brokenRead.success) expect(brokenRead.code).toBe('SERVICE_UNAVAILABLE');
 
     const brokenAccept = await acceptProposalFromPortalAction(
       {
@@ -1669,7 +1669,7 @@ describe('TASK-0109 Integration: Portal Domain Services, Public Actions & E5/E6/
       brokenDb,
     );
     expect(brokenAccept.success).toBe(false);
-    if (!brokenAccept.success) expect(brokenAccept.code).toBe('INTERNAL_ERROR');
+    if (!brokenAccept.success) expect(brokenAccept.code).toBe('SERVICE_UNAVAILABLE');
 
     // 5. Client with zero contacts can still send portal message (contactId: null)
     const noContactClientId = generateUuidV7();
@@ -1765,5 +1765,219 @@ describe('TASK-0109 Integration: Portal Domain Services, Public Actions & E5/E6/
     );
     const noContactWorkspace = await getPortalWorkspaceData(noContactSession, 'en', dbClient);
     expect(noContactWorkspace.unreadOwnerMessagesCount).toBe(1);
+
+    // 8. Public action validation & non-success adapter paths
+    const invalidAccept = await acceptProposalFromPortalAction({}, dbClient);
+    expect(invalidAccept.success).toBe(false);
+    if (!invalidAccept.success) expect(invalidAccept.code).toBe('VALIDATION_FAILED');
+
+    const invalidReadInput = await markPortalMessagesReadByClientAction(
+      { portalToken: 12345 },
+      dbClient,
+    );
+    expect(invalidReadInput.success).toBe(false);
+    if (!invalidReadInput.success) expect(invalidReadInput.code).toBe('VALIDATION_FAILED');
+
+    mockHeadersMap.set('x-forwarded-for', '198.51.100.210');
+    const missingSign = await signContractFromPortalAction(
+      {
+        portalToken: linkNoContact.data.rawToken,
+        contractId: MISSING_UUID,
+        signerName: 'Contactless',
+        signerEmail: 'clara@example.com',
+        signatureType: 'typed',
+        signatureData: 'Contactless',
+        agreementConfirmed: true,
+      },
+      dbClient,
+    );
+    expect(missingSign.success).toBe(false);
+
+    const missingDraft = await saveQuestionnaireDraftFromPortalAction(
+      {
+        portalToken: linkNoContact.data.rawToken,
+        questionnaireId: MISSING_UUID,
+        expectedRevision: 0,
+        answers: {},
+      },
+      dbClient,
+    );
+    expect(missingDraft.success).toBe(false);
+
+    const missingSubmit = await submitQuestionnaireFromPortalAction(
+      {
+        portalToken: linkNoContact.data.rawToken,
+        questionnaireId: MISSING_UUID,
+        expectedRevision: 0,
+        answers: {},
+      },
+      dbClient,
+    );
+    expect(missingSubmit.success).toBe(false);
+
+    const updateSpy = vi.spyOn(dbClient, 'update').mockImplementationOnce(() => {
+      throw new Error('simulated read-mark update outage');
+    });
+    const internalReadErr = await markPortalMessagesReadByClientAction(
+      { portalToken: linkNoContact.data.rawToken },
+      dbClient,
+    );
+    updateSpy.mockRestore();
+    expect(internalReadErr.success).toBe(false);
+    if (!internalReadErr.success) expect(internalReadErr.code).toBe('INTERNAL_ERROR');
+  });
+
+  it('I1-S01, I1-S02, I1-S03, I1-S04: throttles repeated invalid token guesses fail-closed before DB lookups, clears secrets on disablement, and rejects magic-link exchange when disabled', async () => {
+    signInAsOwner();
+    const linkA = await getOrCreatePortalLinkAction(projectAId, dbClient);
+    if (!linkA.success) throw new Error('Expected portal link A');
+    signOutOwner();
+
+    // I1-S01: exchangePortalMagicLinkAction enforces fail-closed per-IP rate limiting (20/15m) before DB lookup
+    mockHeadersMap.set('x-forwarded-for', '198.51.100.160');
+    for (let i = 0; i < 20; i += 1) {
+      const attempt = await exchangePortalMagicLinkAction(
+        `invalid-magic-guess-${String(i)}`,
+        dbClient,
+      );
+      expect(attempt.success).toBe(false);
+      if (!attempt.success) expect(attempt.code).toBe('INVALID_OR_EXPIRED');
+    }
+    const throttledExchange = await exchangePortalMagicLinkAction(
+      'invalid-magic-guess-21',
+      dbClient,
+    );
+    expect(throttledExchange.success).toBe(false);
+    if (!throttledExchange.success) expect(throttledExchange.code).toBe('RATE_LIMITED');
+
+    // I1-S02 (a): sendClientPortalMessageAction throttles repeated invalid portalToken guesses (10/10m IP) before DB lookup
+    mockHeadersMap.set('x-forwarded-for', '198.51.100.170');
+    for (let i = 0; i < 10; i += 1) {
+      const attempt = await sendClientPortalMessageAction(
+        { portalToken: `invalid-portal-guess-${String(i)}`, body: 'probe' },
+        dbClient,
+      );
+      expect(attempt.success).toBe(false);
+      if (!attempt.success) expect(attempt.code).toBe('PORTAL_UNAUTHORIZED');
+    }
+    const throttledMsg = await sendClientPortalMessageAction(
+      { portalToken: 'invalid-portal-guess-11', body: 'probe' },
+      dbClient,
+    );
+    expect(throttledMsg.success).toBe(false);
+    if (!throttledMsg.success) expect(throttledMsg.code).toBe('RATE_LIMITED');
+
+    // I1-S02 (b): markPortalMessagesReadByClientAction throttles repeated invalid portalToken guesses (60/1m IP) before DB lookup
+    mockHeadersMap.set('x-forwarded-for', '192.0.2.180');
+    for (let i = 0; i < 60; i += 1) {
+      const attempt = await markPortalMessagesReadByClientAction(
+        { portalToken: `invalid-read-guess-${String(i)}` },
+        dbClient,
+      );
+      expect(attempt.success).toBe(false);
+      if (!attempt.success) expect(attempt.code).toBe('PORTAL_UNAUTHORIZED');
+    }
+    const throttledRead = await markPortalMessagesReadByClientAction(
+      { portalToken: 'invalid-read-guess-61' },
+      dbClient,
+    );
+    expect(throttledRead.success).toBe(false);
+    if (!throttledRead.success) expect(throttledRead.code).toBe('RATE_LIMITED');
+
+    // I1-S02 (c): withPortalSessionAction (E5/E6/E7 adapters) throttles repeated invalid portalToken guesses (60/1m IP) before DB lookup
+    mockHeadersMap.set('x-forwarded-for', '203.0.113.190');
+    for (let i = 0; i < 60; i += 1) {
+      const attempt = await acceptProposalFromPortalAction(
+        {
+          portalToken: `invalid-adapter-guess-${String(i)}`,
+          proposalId: MISSING_UUID,
+          acceptedByName: 'Probe',
+          acceptedByEmail: 'probe@example.com',
+          agreementConfirmed: true,
+        },
+        dbClient,
+      );
+      expect(attempt.success).toBe(false);
+      if (!attempt.success) expect(attempt.code).toBe('PORTAL_UNAUTHORIZED');
+    }
+    const throttledAdapter = await acceptProposalFromPortalAction(
+      {
+        portalToken: 'invalid-adapter-guess-61',
+        proposalId: MISSING_UUID,
+        acceptedByName: 'Probe',
+        acceptedByEmail: 'probe@example.com',
+        agreementConfirmed: true,
+      },
+      dbClient,
+    );
+    expect(throttledAdapter.success).toBe(false);
+    if (!throttledAdapter.success) expect(throttledAdapter.code).toBe('RATE_LIMITED');
+
+    // I1-S04: disabling magicLinkEnabled prevents exchanging a previously minted (< 15m) magic-link token
+    mockHeadersMap.set('x-forwarded-for', '203.0.113.160');
+    const reqMagic = await requestPortalMagicLinkAction(
+      { email: 'clara@example.com', portalLinkId: linkA.data.id },
+      dbClient,
+    );
+    expect(reqMagic.success).toBe(true);
+    const [minted] = await dbClient
+      .select()
+      .from(portalMagicLinkTokens)
+      .where(eq(portalMagicLinkTokens.portalLinkId, linkA.data.id));
+    if (!minted?.tokenEncrypted) throw new Error('Expected minted magic token');
+    const rawMinted = await decryptPortalToken(minted.tokenEncrypted, PORTAL_MAGIC_LINK_PURPOSE);
+
+    signInAsOwner();
+    await updatePortalLinkSettingsAction(projectAId, { magicLinkEnabled: false }, dbClient);
+    signOutOwner();
+
+    const disabledExchange = await exchangePortalMagicLinkAction(rawMinted, dbClient);
+    expect(disabledExchange.success).toBe(false);
+    if (!disabledExchange.success) expect(disabledExchange.code).toBe('REVOKED');
+
+    const [stillUnconsumed] = await dbClient
+      .select()
+      .from(portalMagicLinkTokens)
+      .where(eq(portalMagicLinkTokens.id, minted.id));
+    expect(stillUnconsumed?.consumedAt).toBeNull();
+
+    // I1-S03: updatePortalLinkSettings({ isEnabled: false }) clears tokenEncrypted and revokes active portal_sessions
+    const sessionBeforeDisable = 'session-active-before-disable';
+    await dbClient.insert(portalSessions).values({
+      id: generateUuidV7(),
+      portalLinkId: linkA.data.id,
+      projectId: projectAId,
+      clientId: clientAId,
+      contactId: contactAId,
+      sessionTokenHash: hashPortalToken(sessionBeforeDisable),
+      expiresAt: new Date(Date.now() + 86400_000),
+      maxExpiresAt: new Date(Date.now() + 86400_000 * 10),
+    });
+
+    signInAsOwner();
+    const disabledLinkRes = await updatePortalLinkSettingsAction(
+      projectAId,
+      { isEnabled: false },
+      dbClient,
+    );
+    expect(disabledLinkRes.success).toBe(true);
+    if (disabledLinkRes.success) {
+      expect(disabledLinkRes.data.rawToken).toBeNull();
+    }
+
+    const [dbLinkAfterDisable] = await dbClient
+      .select()
+      .from(portalLinks)
+      .where(eq(portalLinks.id, linkA.data.id));
+    expect(dbLinkAfterDisable?.isEnabled).toBe(false);
+    expect(dbLinkAfterDisable?.tokenEncrypted).toBeNull();
+
+    // Re-enabling isEnabled does NOT reactivate old cookie sessions
+    await updatePortalLinkSettingsAction(projectAId, { isEnabled: true }, dbClient);
+    signOutOwner();
+
+    await expect(
+      resolvePortalSessionByCookie({ rawToken: sessionBeforeDisable }, dbClient),
+    ).rejects.toThrow();
   });
 });

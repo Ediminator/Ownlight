@@ -20,8 +20,11 @@ import {
 } from '@/server/db/schema/portal';
 import {
   anonymizeIp,
+  consumePortalMagicLinkExchangeRateLimit,
   consumePortalMagicLinkRateLimit,
-  consumePortalMessageRateLimit,
+  consumePortalMessageIpRateLimit,
+  consumePortalMessageLinkRateLimit,
+  consumePortalViewRateLimit,
   RateLimitUnavailableError,
 } from '@/server/auth/rate-limiter';
 import {
@@ -579,21 +582,34 @@ export async function updatePortalLinkSettings(
   const nextIsEnabled = parsed.isEnabled ?? existing.isEnabled;
   const nextMagicLinkEnabled = parsed.magicLinkEnabled ?? existing.magicLinkEnabled;
   const nextExpiresAt = parsed.expiresAt !== undefined ? parsed.expiresAt : existing.expiresAt;
+  const nextTokenEncrypted = nextIsEnabled ? existing.tokenEncrypted : null;
 
-  const [updated] = await client
-    .update(portalLinks)
-    .set({
-      isEnabled: nextIsEnabled,
-      magicLinkEnabled: nextMagicLinkEnabled,
-      expiresAt: nextExpiresAt,
-      updatedAt: now,
-    })
-    .where(eq(portalLinks.id, existing.id))
-    .returning();
+  const updated = await client.transaction(async (tx) => {
+    const [row] = await tx
+      .update(portalLinks)
+      .set({
+        isEnabled: nextIsEnabled,
+        magicLinkEnabled: nextMagicLinkEnabled,
+        expiresAt: nextExpiresAt,
+        tokenEncrypted: nextTokenEncrypted,
+        updatedAt: now,
+      })
+      .where(eq(portalLinks.id, existing.id))
+      .returning();
 
-  if (!updated) {
-    throw new PortalNotFoundError(`Portal link not found for project: ${parsed.projectId}`);
-  }
+    if (!row) {
+      throw new PortalNotFoundError(`Portal link not found for project: ${parsed.projectId}`);
+    }
+
+    if (!nextIsEnabled) {
+      await tx
+        .update(portalSessions)
+        .set({ revokedAt: now })
+        .where(and(eq(portalSessions.portalLinkId, row.id), isNull(portalSessions.revokedAt)));
+    }
+
+    return row;
+  });
 
   return await buildOwnerLinkView(updated);
 }
@@ -1090,6 +1106,7 @@ export async function requestPortalMagicLink(
  */
 export async function exchangePortalMagicLink(
   rawTokenOrInput: string | { token: string },
+  context: { clientIp: string } = { clientIp: 'unknown' },
   explicitClient: DbClient = defaultDb,
 ): Promise<
   PublicPortalActionOutcome<{
@@ -1112,6 +1129,33 @@ export async function exchangePortalMagicLink(
     };
   }
 
+  try {
+    const rateCheck = await consumePortalMagicLinkExchangeRateLimit(
+      context.clientIp,
+      explicitClient,
+    );
+    if (!rateCheck.allowed) {
+      return {
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Too many sign-in verification attempts. Please try again later.',
+      };
+    }
+  } catch (err) {
+    if (err instanceof RateLimitUnavailableError) {
+      logger.warn(
+        { errorClass: err.name },
+        'Portal magic-link exchange rate limiter unavailable; failing closed',
+      );
+      return {
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+        error: 'Service temporarily unavailable',
+      };
+    }
+    throw err;
+  }
+
   const tokenHash = hashPortalToken(parsed.data.token);
   const now = new Date();
   const rawSessionToken = generatePortalToken();
@@ -1131,6 +1175,7 @@ export async function exchangePortalMagicLink(
           consumedAt: portalMagicLinkTokens.consumedAt,
           projectId: portalLinks.projectId,
           linkIsEnabled: portalLinks.isEnabled,
+          linkMagicLinkEnabled: portalLinks.magicLinkEnabled,
           linkRevokedAt: portalLinks.revokedAt,
           linkExpiresAt: portalLinks.expiresAt,
           preferredLocale: clients.preferredLocale,
@@ -1160,6 +1205,7 @@ export async function exchangePortalMagicLink(
 
       if (
         !row.linkIsEnabled ||
+        !row.linkMagicLinkEnabled ||
         row.linkRevokedAt !== null ||
         (row.linkExpiresAt !== null && row.linkExpiresAt.getTime() <= now.getTime())
       ) {
@@ -1382,28 +1428,6 @@ export async function sendClientPortalMessage(
   context: { clientIp: string },
   explicitClient: DbClient = defaultDb,
 ): Promise<PublicPortalActionOutcome<PortalMessageView>> {
-  const rawToken =
-    rawInput !== null &&
-    rawInput !== undefined &&
-    typeof rawInput === 'object' &&
-    'portalToken' in rawInput
-      ? (rawInput as { portalToken?: unknown }).portalToken
-      : undefined;
-
-  let session: PortalSessionContext;
-  try {
-    session = await resolvePortalRequestSession(rawToken, explicitClient);
-  } catch (err) {
-    if (err instanceof PortalExpiredError || err instanceof PortalUnauthorizedError) {
-      return {
-        success: false,
-        code: err.code,
-        error: err.message,
-      };
-    }
-    throw err;
-  }
-
   if (hasNonEmptyHoneypot(rawInput)) {
     return {
       success: false,
@@ -1423,12 +1447,51 @@ export async function sendClientPortalMessage(
   }
 
   try {
-    const rateCheck = await consumePortalMessageRateLimit(
+    const ipRateCheck = await consumePortalMessageIpRateLimit(context.clientIp, explicitClient);
+    if (!ipRateCheck.allowed) {
+      return {
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Too many messages sent. Please try again later.',
+      };
+    }
+  } catch (err) {
+    if (err instanceof RateLimitUnavailableError) {
+      logger.warn(
+        { errorClass: err.name },
+        'Portal message IP rate limiter unavailable; failing closed',
+      );
+      return {
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+        error: 'Service temporarily unavailable',
+      };
+    }
+    throw err;
+  }
+
+  const rawToken = parsed.data.portalToken;
+
+  let session: PortalSessionContext;
+  try {
+    session = await resolvePortalRequestSession(rawToken, explicitClient);
+  } catch (err) {
+    if (err instanceof PortalExpiredError || err instanceof PortalUnauthorizedError) {
+      return {
+        success: false,
+        code: err.code,
+        error: err.message,
+      };
+    }
+    throw err;
+  }
+
+  try {
+    const linkRateCheck = await consumePortalMessageLinkRateLimit(
       session.portalLinkId,
-      context.clientIp,
       explicitClient,
     );
-    if (!rateCheck.allowed) {
+    if (!linkRateCheck.allowed) {
       return {
         success: false,
         code: 'RATE_LIMITED',
@@ -1439,7 +1502,7 @@ export async function sendClientPortalMessage(
     if (err instanceof RateLimitUnavailableError) {
       logger.warn(
         { portalLinkId: session.portalLinkId, errorClass: err.name },
-        'Portal message rate limiter unavailable; failing closed',
+        'Portal message link rate limiter unavailable; failing closed',
       );
       return {
         success: false,
@@ -1587,6 +1650,7 @@ export async function sendClientPortalMessage(
  */
 export async function markPortalMessagesReadByClient(
   rawInput: unknown = {},
+  context: { clientIp: string } = { clientIp: 'unknown' },
   explicitClient: DbClient = defaultDb,
 ): Promise<PublicPortalActionOutcome<{ updatedCount: number }>> {
   const parsed = markPortalMessagesReadByClientSchema.safeParse(rawInput ?? {});
@@ -1597,6 +1661,30 @@ export async function markPortalMessagesReadByClient(
       error: parsed.error.issues[0]?.message ?? 'Validation failed',
       fields: parsed.error.issues.map((i) => i.path.join('.')),
     };
+  }
+
+  try {
+    const rateCheck = await consumePortalViewRateLimit(context.clientIp, explicitClient);
+    if (!rateCheck.allowed) {
+      return {
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Too many requests. Please try again later.',
+      };
+    }
+  } catch (err) {
+    if (err instanceof RateLimitUnavailableError) {
+      logger.warn(
+        { errorClass: err.name },
+        'Portal view rate limiter unavailable in markPortalMessagesReadByClient; failing closed',
+      );
+      return {
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+        error: 'Service temporarily unavailable',
+      };
+    }
+    throw err;
   }
 
   let session: PortalSessionContext;

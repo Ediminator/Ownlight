@@ -3,9 +3,11 @@
 import 'server-only';
 import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
+import type { ZodType } from 'zod';
 import { db as defaultDb, type DbClient } from '@/server/db/client';
 import { resolveClientIp } from '@/server/http/client-ip';
 import { logger } from '@/server/log';
+import { consumePortalViewRateLimit, RateLimitUnavailableError } from '@/server/auth/rate-limiter';
 import { acceptProposalByPortalSession } from '@/server/proposals/service';
 import { signContractByPortalSession, type SignContractResult } from '@/server/contracts/service';
 import {
@@ -117,8 +119,10 @@ export async function exchangePortalMagicLinkAction(
     locale: ClientLocale;
   }>
 > {
+  const { clientIp } = await resolveRequestMetadata();
+
   try {
-    const outcome = await exchangePortalMagicLink(rawToken, client);
+    const outcome = await exchangePortalMagicLink(rawToken, { clientIp }, client);
     if (outcome.success) {
       revalidatePortalPaths(outcome.data.projectId);
     }
@@ -207,8 +211,10 @@ export async function markPortalMessagesReadByClientAction(
   rawInput: unknown = {},
   client: DbClient = defaultDb,
 ): Promise<PublicPortalActionOutcome<{ updatedCount: number }>> {
+  const { clientIp } = await resolveRequestMetadata();
+
   try {
-    return await markPortalMessagesReadByClient(rawInput, client);
+    return await markPortalMessagesReadByClient(rawInput, { clientIp }, client);
   } catch (err) {
     logger.error(
       { errorClass: err instanceof Error ? err.name : 'UnknownError' },
@@ -256,13 +262,40 @@ async function withPortalSessionAction<T>(
     meta: { clientIp: string; userAgent: string | null },
   ) => Promise<PublicPortalActionOutcome<T>>,
 ): Promise<PublicPortalActionOutcome<T>> {
+  const meta = await resolveRequestMetadata();
+
+  try {
+    const rateCheck = await consumePortalViewRateLimit(meta.clientIp, client);
+    if (!rateCheck.allowed) {
+      return {
+        success: false,
+        code: 'RATE_LIMITED',
+        error: 'Too Many Requests',
+      };
+    }
+  } catch (err) {
+    if (err instanceof RateLimitUnavailableError) {
+      logger.warn({ errorClass: err.name }, 'Portal view rate limiter unavailable; failing closed');
+      return {
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+        error: 'Service temporarily unavailable',
+      };
+    }
+    logger.error({ errorClass: err instanceof Error ? err.name : 'UnknownError' }, fallbackError);
+    return {
+      success: false,
+      code: 'INTERNAL_ERROR',
+      error: fallbackError,
+    };
+  }
+
   try {
     const authOutcome = await resolveSessionForPortalAction(portalToken, client);
     if (!authOutcome.ok) {
       return authOutcome.result;
     }
 
-    const meta = await resolveRequestMetadata();
     return await fn(authOutcome.session, meta);
   } catch (err) {
     logger.error({ errorClass: err instanceof Error ? err.name : 'UnknownError' }, fallbackError);
@@ -272,6 +305,25 @@ async function withPortalSessionAction<T>(
       error: fallbackError,
     };
   }
+}
+
+function parsePortalActionInput<T>(
+  schema: ZodType<T>,
+  rawInput: unknown,
+): { ok: true; data: T } | { ok: false; result: PublicPortalActionOutcome<never> } {
+  const parsed = schema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      result: {
+        success: false,
+        code: 'VALIDATION_FAILED',
+        error: parsed.error.issues[0]?.message ?? 'Validation failed',
+        fields: parsed.error.issues.map((i) => i.path.join('.')),
+      },
+    };
+  }
+  return { ok: true, data: parsed.data };
 }
 
 /**
@@ -289,14 +341,9 @@ export async function acceptProposalFromPortalAction(
     currency: string;
   }>
 > {
-  const parsed = portalAcceptProposalSchema.safeParse(rawInput);
-  if (!parsed.success) {
-    return {
-      success: false,
-      code: 'VALIDATION_FAILED',
-      error: parsed.error.issues[0]?.message ?? 'Validation failed',
-      fields: parsed.error.issues.map((i) => i.path.join('.')),
-    };
+  const parsed = parsePortalActionInput(portalAcceptProposalSchema, rawInput);
+  if (!parsed.ok) {
+    return parsed.result;
   }
   const data = parsed.data;
 
@@ -345,14 +392,9 @@ export async function signContractFromPortalAction(
   rawInput: unknown,
   client: DbClient = defaultDb,
 ): Promise<PublicPortalActionOutcome<SignContractResult>> {
-  const parsed = portalSignContractSchema.safeParse(rawInput);
-  if (!parsed.success) {
-    return {
-      success: false,
-      code: 'VALIDATION_FAILED',
-      error: parsed.error.issues[0]?.message ?? 'Validation failed',
-      fields: parsed.error.issues.map((i) => i.path.join('.')),
-    };
+  const parsed = parsePortalActionInput(portalSignContractSchema, rawInput);
+  if (!parsed.ok) {
+    return parsed.result;
   }
   const data = parsed.data;
 
@@ -391,14 +433,9 @@ export async function saveQuestionnaireDraftFromPortalAction(
   rawInput: unknown,
   client: DbClient = defaultDb,
 ): Promise<PublicPortalActionOutcome<SaveQuestionnaireDraftResult>> {
-  const parsed = portalSaveQuestionnaireDraftSchema.safeParse(rawInput);
-  if (!parsed.success) {
-    return {
-      success: false,
-      code: 'VALIDATION_FAILED',
-      error: parsed.error.issues[0]?.message ?? 'Validation failed',
-      fields: parsed.error.issues.map((i) => i.path.join('.')),
-    };
+  const parsed = parsePortalActionInput(portalSaveQuestionnaireDraftSchema, rawInput);
+  if (!parsed.ok) {
+    return parsed.result;
   }
   const data = parsed.data;
 
@@ -435,14 +472,9 @@ export async function submitQuestionnaireFromPortalAction(
   rawInput: unknown,
   client: DbClient = defaultDb,
 ): Promise<PublicPortalActionOutcome<SubmitQuestionnaireResult>> {
-  const parsed = portalSubmitQuestionnaireSchema.safeParse(rawInput);
-  if (!parsed.success) {
-    return {
-      success: false,
-      code: 'VALIDATION_FAILED',
-      error: parsed.error.issues[0]?.message ?? 'Validation failed',
-      fields: parsed.error.issues.map((i) => i.path.join('.')),
-    };
+  const parsed = parsePortalActionInput(portalSubmitQuestionnaireSchema, rawInput);
+  if (!parsed.ok) {
+    return parsed.result;
   }
   const data = parsed.data;
 

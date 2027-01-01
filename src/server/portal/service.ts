@@ -1099,6 +1099,76 @@ export async function requestPortalMagicLink(
   return { success: true, data: { requested: true } };
 }
 
+export type PortalMagicLinkInspectionStatus =
+  'valid' | 'invalid' | 'consumed' | 'expired' | 'revoked';
+
+export interface PortalMagicLinkInspectionResult {
+  status: PortalMagicLinkInspectionStatus;
+  expiresAt?: Date;
+}
+
+/**
+ * Strictly read-only inspection of a magic-link token for `GET /portal/access/[token]`.
+ * Never consumes the token (`consumed_at` remains null) and returns zero client/project PII.
+ */
+export async function inspectPortalMagicLink(
+  rawToken: string,
+  explicitClient: DbClient = defaultDb,
+): Promise<PortalMagicLinkInspectionResult> {
+  if (typeof rawToken !== 'string') {
+    return { status: 'invalid' };
+  }
+  const trimmed = rawToken.trim();
+  if (trimmed.length === 0 || trimmed.length > 256) {
+    return { status: 'invalid' };
+  }
+
+  const tokenHash = hashPortalToken(trimmed);
+  const now = new Date();
+
+  const [row] = await explicitClient
+    .select({
+      expiresAt: portalMagicLinkTokens.expiresAt,
+      consumedAt: portalMagicLinkTokens.consumedAt,
+      linkIsEnabled: portalLinks.isEnabled,
+      linkMagicLinkEnabled: portalLinks.magicLinkEnabled,
+      linkRevokedAt: portalLinks.revokedAt,
+      linkExpiresAt: portalLinks.expiresAt,
+    })
+    .from(portalMagicLinkTokens)
+    .innerJoin(portalLinks, eq(portalMagicLinkTokens.portalLinkId, portalLinks.id))
+    .innerJoin(projects, eq(portalLinks.projectId, projects.id))
+    .innerJoin(clients, eq(portalLinks.clientId, clients.id))
+    .where(eq(portalMagicLinkTokens.tokenHash, tokenHash))
+    .limit(1);
+
+  if (!row) {
+    return { status: 'invalid' };
+  }
+
+  if (row.consumedAt !== null) {
+    return { status: 'consumed' };
+  }
+
+  if (
+    !row.linkIsEnabled ||
+    !row.linkMagicLinkEnabled ||
+    row.linkRevokedAt !== null ||
+    (row.linkExpiresAt !== null && row.linkExpiresAt.getTime() <= now.getTime())
+  ) {
+    return { status: 'revoked' };
+  }
+
+  if (row.expiresAt.getTime() <= now.getTime()) {
+    return { status: 'expired' };
+  }
+
+  return {
+    status: 'valid',
+    expiresAt: row.expiresAt,
+  };
+}
+
 /**
  * Prefetch-safe single-use magic-link exchange (`POST` action) (AC-2 / ADR-0022 §2).
  * Atomically marks `consumed_at = now()`, clears `token_encrypted = null`, creates a `portal_sessions`

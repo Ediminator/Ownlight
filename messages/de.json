@@ -4592,5 +4592,143 @@
         "keepButton": "Behalten"
       }
     }
+  },
+  "portal": {
+    "meta": {
+      "title": "Kundenportal",
+      "accessTitle": "Portalzugang anfordern",
+      "accessConfirmTitle": "Portal-Anmeldung bestätigen"
+    },
+    "header": {
+      "logoAlt": "{studioName} Logo",
+      "localeSwitcherLabel": "Sprache wechseln",
+      "localeEn": "EN",
+      "localeDe": "DE",
+      "signOut": "Abmelden",
+      "signingOut": "Wird abgemeldet...",
+      "sessionBadge": "Angemeldete Sitzung",
+      "stageLabel": "Phase: {stageName}"
+    },
+    "tabs": {
+      "navLabel": "Portalbereiche",
+      "overview": "Übersicht",
+      "messages": "Nachrichten",
+      "proposals": "Angebote",
+      "contracts": "Verträge",
+      "questionnaires": "Fragebögen",
+      "gallery": "Galerien",
+      "invoices": "Rechnungen"
+    },
+    "overview": {
+      "welcomeTitle": "Willkommen",
+      "defaultWelcome": "Willkommen in Ihrem Projektportal für {projectTitle}. Hier sehen Sie Ihre Termine, den Projektstand und können direkt Nachrichten mit {studioName} austauschen.",
+      "currentStageLabel": "Aktuelle Phase",
+      "nextStepsTitle": "Nächste Schritte",
+      "allCaughtUpTitle": "Alles auf aktuellem Stand",
+      "allCaughtUpDescription": "Aktuell stehen keine offenen Aufgaben an. Nutzen Sie jederzeit den Bereich „Nachrichten“, falls Sie Fragen haben.",
+      "cues": {
+        "pendingProposal": "Angebot zur Prüfung: {title}",
+        "pendingContract": "Vertrag zur Unterschrift: {title}",
+        "pendingQuestionnaire": "Fragebogen ausfüllen: {title}",
+        "unreadMessages": "{count, plural, =1 {1 ungelesene Nachricht vom Studio} other {# ungelesene Nachrichten vom Studio}}",
+        "openMessages": "Zu den Nachrichten"
+      },
+      "keyDatesTitle": "Wichtige Termine & Zeitplan",
+      "shootsHeading": "Geplante Shootings",
+      "appointmentsHeading": "Termine",
+      "noKeyDates": "Bisher wurden noch keine Shootings oder Termine eingetragen.",
+      "timezoneBadge": "Zeitzone: {timeZone}",
+      "locationLabel": "Ort",
+      "meetingLinkLabel": "Meeting-Link",
+      "locationTypes": {
+        "video": "Videoanruf",
+        "phone": "Telefonat",
+        "in_person": "Vor Ort",
+        "other": "Vereinbarter Ort"
+      },
+      "extensionsTitle": "Weitere Bereiche",
+      "extensionItemsCount": "{count, plural, =1 {1 Eintrag verfügbar} other {# Einträge verfügbar}}",
+      "extensionAvailable": "Verfügbar",
+      "openExtension": "Öffnen"
+    },
+    "extensions": {
+      "galleryDescription": "Ihr Galeriebereich steht mit freigegebenen Dateien bereit.",
+      "invoicesDescription": "Abgeschlossene Rechnungen und Zahlungsdetails zu diesem Projekt ansehen."
+    },
+    "messages": {
+      "title": "Nachrichten",
+      "description": "Direkte Nur-Text-Unterhaltung zwischen Ihnen und {studioName}.",
+      "empty": "Noch keine Nachrichten. Schreiben Sie unten eine Nachricht an das Studio.",
+      "roleStudio": "{studioName}",
+      "roleClient": "Sie",
+      "unreadBadge": "Neu",
+      "composerLabel": "Nachricht senden",
+      "composerPlaceholder": "Schreiben Sie eine reine Textnachricht an das Studio...",
+      "counter": "{count} / {max}",
+      "send": "Nachricht senden",
+      "sending": "Wird gesendet...",
+      "sentStatus": "Ihre Nachricht wurde gesendet.",
+      "validationEmpty": "Bitte geben Sie vor dem Senden eine Nachricht ein.",
+      "validationTooLong": "Die Nachricht darf maximal {max} Zeichen lang sein."
+    },
+    "access": {
+      "title": "Zugang zum Kundenportal",
+      "description": "Geben Sie die zu Ihrem Projekt gehörende E-Mail-Adresse ein, um einen einmaligen Anmeldelink zu erhalten.",
+      "emailLabel": "E-Mail-Adresse",
+      "emailPlaceholder": "sie@beispiel.de",
+      "submit": "Anmeldelink senden",
+      "submitting": "Link wird gesendet...",
+      "confirmationTitle": "Posteingang prüfen",
+      "confirmationMessage": "Falls ein aktives Portal zu dieser E-Mail-Adresse passt, haben wir einen Anmeldelink gesendet. Der Link ist 15 Minuten gültig und einmalig nutzbar.",
+      "requestAnother": "Andere E-Mail-Adresse verwenden",
+      "validation": {
+        "emailRequired": "Bitte geben Sie Ihre E-Mail-Adresse ein.",
+        "emailInvalid": "Bitte geben Sie eine gültige E-Mail-Adresse ein."
+      }
+    },
+    "accessConfirm": {
+      "title": "Weiter zu Ihrem Kundenportal",
+      "description": "Klicken Sie auf die Schaltfläche unten, um Ihre Anmeldung im geschützten Kundenportal von {studioName} abzuschließen.",
+      "continueButton": "Weiter zum Portal",
+      "continuing": "Anmeldung läuft...",
+      "securityNote": "Dieser Bestätigungsschritt schützt Ihren Einmal-Link vor automatischen E-Mail-Sicherheitsscannern.",
+      "invalidTitle": "Anmeldelink nicht verfügbar",
+      "invalidMessage": "Dieser Anmeldelink ist ungültig oder abgelaufen. Fordern Sie unten einen neuen Link an.",
+      "consumedMessage": "Dieser Anmeldelink wurde bereits verwendet. Fordern Sie unten einen neuen Anmeldelink an.",
+      "expiredMessage": "Dieser Anmeldelink ist nach 15 Minuten abgelaufen. Fordern Sie unten einen neuen Link an.",
+      "revokedMessage": "Dieser Portal-Link ist nicht mehr aktiv. Bitte fordern Sie einen neuen Link an oder kontaktieren Sie {studioName}.",
+      "requestNewLink": "Neuen Anmeldelink anfordern"
+    },
+    "unavailable": {
+      "title": "Portal-Link nicht verfügbar",
+      "expiredTitle": "Portal-Link abgelaufen",
+      "message": "Dieser Portal-Link ist nicht mehr gültig oder wurde widerrufen. Bitte kontaktieren Sie {studioName} oder fordern Sie einen neuen Anmeldelink an.",
+      "expiredMessage": "Dieser Portal-Link ist abgelaufen. Bitte kontaktieren Sie {studioName} oder fordern Sie unten einen neuen Anmeldelink an.",
+      "requestAccessLink": "Anmeldelink per E-Mail anfordern"
+    },
+    "rateLimit": {
+      "title": "Zu viele Anfragen",
+      "message": "Sie haben in kurzer Zeit zu viele Anfragen gestellt. Bitte warten Sie einen Moment und versuchen Sie es erneut."
+    },
+    "serviceUnavailable": {
+      "title": "Vorübergehend nicht erreichbar",
+      "message": "Das Kundenportal ist vorübergehend nicht erreichbar. Bitte versuchen Sie es in wenigen Augenblicken erneut."
+    },
+    "errors": {
+      "RATE_LIMITED": "Zu viele Anfragen. Bitte warten Sie einen Moment und versuchen Sie es erneut.",
+      "SERVICE_UNAVAILABLE": "Der Dienst ist vorübergehend nicht erreichbar. Bitte versuchen Sie es gleich erneut.",
+      "VALIDATION_FAILED": "Bitte prüfen Sie Ihre Eingabe und versuchen Sie es erneut.",
+      "BOT_DETECTED": "Ihre Nachricht konnte nicht gesendet werden. Bitte laden Sie die Seite neu und versuchen Sie es erneut.",
+      "PORTAL_EXPIRED": "Ihr Portalzugang ist abgelaufen. Bitte fordern Sie einen neuen Anmeldelink an.",
+      "PORTAL_UNAUTHORIZED": "Ihre Portalsitzung ist ungültig oder wurde widerrufen.",
+      "TOKEN_CONSUMED": "Dieser Anmeldelink wurde bereits verwendet. Bitte fordern Sie einen neuen an.",
+      "EXPIRED": "Dieser Anmeldelink ist abgelaufen. Bitte fordern Sie einen neuen an.",
+      "REVOKED": "Dieser Portal-Link wurde widerrufen oder deaktiviert.",
+      "INVALID_OR_EXPIRED": "Dieser Anmeldelink ist ungültig oder abgelaufen.",
+      "GENERIC": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut."
+    },
+    "footer": {
+      "poweredBy": "{studioName} · Geschütztes Kundenportal"
+    }
   }
 }

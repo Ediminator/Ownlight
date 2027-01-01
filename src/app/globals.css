@@ -60,3 +60,47 @@
       'calt' 1;
   }
 }
+
+.portal-accent-btn {
+  background-color: var(--portal-accent, hsl(var(--primary)));
+  color: var(--portal-accent-fg, hsl(var(--primary-foreground)));
+}
+
+.portal-accent-btn:hover {
+  opacity: 0.92;
+}
+
+.dark .portal-accent-btn {
+  background-color: var(--portal-dark-surface, hsl(var(--primary)));
+  color: var(--portal-dark-surface-fg, hsl(var(--primary-foreground)));
+}
+
+.portal-accent-text {
+  color: var(--portal-light-text, hsl(var(--primary)));
+}
+
+.dark .portal-accent-text {
+  color: var(--portal-dark-accent, hsl(var(--primary)));
+}
+
+.portal-accent-tab-active {
+  background-color: var(--portal-accent, hsl(var(--primary)));
+  color: var(--portal-accent-fg, hsl(var(--primary-foreground)));
+  border-color: var(--portal-accent, hsl(var(--primary)));
+}
+
+.dark .portal-accent-tab-active {
+  background-color: var(--portal-dark-surface, hsl(var(--primary)));
+  color: var(--portal-dark-surface-fg, hsl(var(--primary-foreground)));
+  border-color: var(--portal-dark-accent, hsl(var(--primary)));
+}
+
+.portal-accent-badge {
+  background-color: var(--portal-accent, hsl(var(--primary)));
+  color: var(--portal-accent-fg, hsl(var(--primary-foreground)));
+}
+
+.dark .portal-accent-badge {
+  background-color: var(--portal-dark-surface, hsl(var(--primary)));
+  color: var(--portal-dark-surface-fg, hsl(var(--primary-foreground)));
+}

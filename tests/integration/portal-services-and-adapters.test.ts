@@ -75,6 +75,7 @@ import {
   PORTAL_MAGIC_LINK_PURPOSE,
   decryptPortalToken,
 } from '@/server/portal/token';
+import { inspectPortalMagicLink } from '@/server/portal/service';
 import {
   getOrCreatePortalLinkAction,
   getProjectPortalOverviewAction,
@@ -631,6 +632,20 @@ describe('TASK-0109 Integration: Portal Domain Services, Public Actions & E5/E6/
       PORTAL_MAGIC_LINK_PURPOSE,
     );
 
+    // Read-only inspectPortalMagicLink does NOT consume token on GET (TASK-0113 AC-3)
+    expect((await inspectPortalMagicLink('nonexistent-magic-token', dbClient)).status).toBe(
+      'invalid',
+    );
+    expect((await inspectPortalMagicLink(expiredRawMagic, dbClient)).status).toBe('expired');
+    const preExchangeInspect = await inspectPortalMagicLink(rawMagicToken, dbClient);
+    expect(preExchangeInspect.status).toBe('valid');
+    const [unconsumedAfterInspect] = await dbClient
+      .select()
+      .from(portalMagicLinkTokens)
+      .where(eq(portalMagicLinkTokens.id, mintedRow.id));
+    expect(unconsumedAfterInspect?.consumedAt).toBeNull();
+    expect(unconsumedAfterInspect?.tokenEncrypted).not.toBeNull();
+
     const exchangeRes = await exchangePortalMagicLinkAction(rawMagicToken, dbClient);
     expect(exchangeRes.success).toBe(true);
     if (!exchangeRes.success) throw new Error('Expected exchange success');
@@ -650,6 +665,7 @@ describe('TASK-0109 Integration: Portal Domain Services, Public Actions & E5/E6/
     expect(setCookie?.options.sameSite).toBe('lax');
 
     // Replaying the same magic-link token fails closed
+    expect((await inspectPortalMagicLink(rawMagicToken, dbClient)).status).toBe('consumed');
     const replayRes = await exchangePortalMagicLinkAction(rawMagicToken, dbClient);
     expect(replayRes.success).toBe(false);
     if (!replayRes.success) expect(replayRes.code).toBe('TOKEN_CONSUMED');

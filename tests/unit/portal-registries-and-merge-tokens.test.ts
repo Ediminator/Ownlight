@@ -67,7 +67,7 @@ describe('TASK-0108: Portal Registries, Bilingual Categories & Merge Tokens (AC-
         validateAndSanitizeMetadata(action, 'owner', { body: 'secret chat text' }),
       ).toThrow(AuditMetadataValidationError);
       expect(() =>
-        validateAndSanitizeMetadata(action, 'owner', { token: 'raw-bearer-token' }),
+        validateAndSanitizeMetadata(action, 'owner', { token: 'fake-test-token' }),
       ).toThrow(AuditMetadataValidationError);
       expect(() =>
         validateAndSanitizeMetadata(action, 'owner', { email: 'client@example.org' }),

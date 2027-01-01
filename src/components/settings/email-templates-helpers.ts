@@ -52,7 +52,8 @@ export type EmailTemplateErrorKey =
 export type EmailTemplateFormErrors = Partial<Record<EmailTemplateErrorKey, string>>;
 
 export interface EmailTokenGroup {
-  id: 'client' | 'project' | 'shoot' | 'package' | 'studio' | 'contract' | 'questionnaire';
+  id:
+    'client' | 'project' | 'shoot' | 'package' | 'studio' | 'contract' | 'questionnaire' | 'portal';
   labelKey: string;
   tokens: readonly AllowlistedMergeToken[];
 }
@@ -65,6 +66,7 @@ const TOKEN_GROUP_IDS: readonly EmailTokenGroup['id'][] = [
   'studio',
   'contract',
   'questionnaire',
+  'portal',
 ];
 
 export const EMAIL_TOKEN_GROUPS: readonly EmailTokenGroup[] = TOKEN_GROUP_IDS.map((groupId) => ({
@@ -124,6 +126,9 @@ export const DEFAULT_EMAIL_PREVIEW_DATA: ContractMergeData = {
   questionnaire: {
     title: 'Wedding Day Timeline',
     due_date: '2026-08-01',
+  },
+  portal: {
+    url: 'https://studio.example.org/portal/demo',
   },
 };
 

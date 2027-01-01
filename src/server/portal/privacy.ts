@@ -1,4 +1,3 @@
-import 'server-only';
 import { eq, and, inArray, asc, gte, count } from 'drizzle-orm';
 import type { DbClient } from '@/server/db/client';
 import {

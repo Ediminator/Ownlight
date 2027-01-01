@@ -1659,7 +1659,8 @@
             "package": "Package",
             "studio": "Studio",
             "contract": "Contract",
-            "questionnaire": "Questionnaire"
+            "questionnaire": "Questionnaire",
+            "portal": "Client Portal"
           }
         },
         "errors": {

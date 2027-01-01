@@ -349,7 +349,7 @@ describe('TASK-0062: Public Proposal Components & Helpers', () => {
       totalMinor: 200000,
       pricesIncludeTax: true,
       isKleinunternehmer: false,
-      validUntil: '2026-12-31T23:59:59Z',
+      validUntil: '2099-12-31T23:59:59Z',
       tokenRevokedAt: null,
       acceptedAt: null,
       acceptedByName: null,

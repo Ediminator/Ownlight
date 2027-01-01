@@ -14,7 +14,7 @@ describe('TASK-0019: Client activity provider registry and domain providers', ()
     resetActivityProviders();
   });
 
-  it('resets and returns default activity providers (timeline, notes, consents, projects, proposals, contracts, questionnaires)', () => {
+  it('resets and returns default activity providers (timeline, notes, consents, projects, proposals, contracts, questionnaires, portal)', () => {
     const providers = getActivityProviders();
     expect(providers.map((p) => p.id)).toEqual([
       'timeline',
@@ -24,13 +24,14 @@ describe('TASK-0019: Client activity provider registry and domain providers', ()
       'proposals',
       'contracts',
       'questionnaires',
+      'portal',
     ]);
 
     clearActivityProviders();
     expect(getActivityProviders()).toHaveLength(0);
 
     resetActivityProviders();
-    expect(getActivityProviders()).toHaveLength(7);
+    expect(getActivityProviders()).toHaveLength(8);
   });
 
   it('findActiveClientIds returns empty Set when candidateIds is empty', async () => {

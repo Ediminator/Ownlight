@@ -25,6 +25,15 @@ export const E2E_EXPIRED_MAGIC_LINK_TOKEN = 'e2e-expired-magic-link-0974';
 export const E2E_EXPIRED_PORTAL_LINK_ID = '01920000-0000-7000-8000-000000000975';
 export const E2E_EXPIRED_PORTAL_TOKEN = 'e2e-expired-portal-token-0975';
 
+export const E2E_DOCUMENTS_MAGIC_LINK_ID = '01920000-0000-7000-8000-000000000981';
+export const E2E_DOCUMENTS_MAGIC_LINK_TOKEN = 'e2e-documents-magic-link-0981';
+export const E2E_UNSUBSCRIBE_EN_TOKEN_ID = '01920000-0000-7000-8000-000000000982';
+export const E2E_UNSUBSCRIBE_EN_TOKEN = 'e2e-unsubscribe-en-token-0982';
+export const E2E_UNSUBSCRIBE_DE_TOKEN_ID = '01920000-0000-7000-8000-000000000983';
+export const E2E_UNSUBSCRIBE_DE_TOKEN = 'e2e-unsubscribe-de-token-0983';
+export const E2E_UNSUBSCRIBE_EN_CONSENT_ID = '01920000-0000-7000-8000-000000000984';
+export const E2E_UNSUBSCRIBE_DE_CONSENT_ID = '01920000-0000-7000-8000-000000000985';
+
 function sha256Hex(raw: string): string {
   return createHash('sha256').update(raw).digest('hex');
 }
@@ -223,6 +232,73 @@ export async function seedAllE2ePortalData(pglite: PGlite): Promise<void> {
       now,
     ],
   );
+
+  await pglite.query(
+    `INSERT INTO portal_magic_link_tokens (
+      id, portal_link_id, client_id, contact_id, token_hash, token_encrypted,
+      expires_at, consumed_at, request_ip_anonymized, created_at
+    ) VALUES (
+      $1, $2, $3, $4, $5, NULL,
+      '2099-01-01T00:00:00Z', NULL, '192.0.2.0', $6
+    ) ON CONFLICT (id) DO NOTHING`,
+    [
+      E2E_DOCUMENTS_MAGIC_LINK_ID,
+      E2E_SHOT_PORTAL_LINK_ID,
+      shotClientId,
+      shotContactId,
+      sha256Hex(E2E_DOCUMENTS_MAGIC_LINK_TOKEN),
+      now,
+    ],
+  );
+
+  // Seed cookieless unsubscribe tokens + granted marketing consent for TASK-0114 /u/[token] E2E
+  await pglite.query(
+    `INSERT INTO unsubscribe_tokens (
+      id, contact_id, client_id, token_hash, token_encrypted, created_at
+    ) VALUES (
+      $1, $2, $3, $4, NULL, $5
+    ) ON CONFLICT (contact_id) DO NOTHING`,
+    [
+      E2E_UNSUBSCRIBE_EN_TOKEN_ID,
+      shotContactId,
+      shotClientId,
+      sha256Hex(E2E_UNSUBSCRIBE_EN_TOKEN),
+      now,
+    ],
+  );
+  await pglite.query(
+    `INSERT INTO consent_records (
+      id, contact_id, purpose, status, effective_on, method, recorded_by_actor_type, created_at
+    ) VALUES (
+      $1, $2, 'marketing', 'granted', '2026-01-01', 'email', 'owner', $3
+    ) ON CONFLICT (id) DO NOTHING`,
+    [E2E_UNSUBSCRIBE_EN_CONSENT_ID, shotContactId, now],
+  );
+
+  if (primaryContactId && primaryContactId !== shotContactId) {
+    await pglite.query(
+      `INSERT INTO unsubscribe_tokens (
+        id, contact_id, client_id, token_hash, token_encrypted, created_at
+      ) VALUES (
+        $1, $2, $3, $4, NULL, $5
+      ) ON CONFLICT (contact_id) DO NOTHING`,
+      [
+        E2E_UNSUBSCRIBE_DE_TOKEN_ID,
+        primaryContactId,
+        clientId,
+        sha256Hex(E2E_UNSUBSCRIBE_DE_TOKEN),
+        now,
+      ],
+    );
+    await pglite.query(
+      `INSERT INTO consent_records (
+        id, contact_id, purpose, status, effective_on, method, recorded_by_actor_type, created_at
+      ) VALUES (
+        $1, $2, 'marketing', 'granted', '2026-01-01', 'email', 'owner', $3
+      ) ON CONFLICT (id) DO NOTHING`,
+      [E2E_UNSUBSCRIBE_DE_CONSENT_ID, primaryContactId, now],
+    );
+  }
 
   const editingProjRes = await pglite.query<{ client_id: string }>(
     `SELECT client_id FROM projects WHERE id = $1 LIMIT 1`,

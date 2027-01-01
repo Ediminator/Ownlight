@@ -11,6 +11,8 @@ import { signOutPortalSessionAction } from '@/server/portal/public-actions';
 import type { PublicPortalActionOutcome } from '@/server/portal/service';
 import { PortalMessagesView } from './portal-messages-view';
 import { PortalOverviewSection } from './portal-overview-section';
+import { PortalDocumentsTabs } from './portal-documents-tabs';
+import type { PortalDocumentsDto } from './portal-documents-helpers';
 import {
   buildPortalLocaleHref,
   buildPortalLogoUrl,
@@ -27,6 +29,7 @@ export interface PortalShellProps {
   portalToken?: string;
   initialTab?: PortalTabId;
   enableDocumentTabs?: boolean;
+  documents?: PortalDocumentsDto;
   renderDocumentTab?: (tabId: 'proposals' | 'contracts' | 'questionnaires') => React.ReactNode;
   renderExtensionTab?: (tabId: 'gallery' | 'invoices') => React.ReactNode;
   signOutActionOverride?: () => Promise<PublicPortalActionOutcome<{ signedOut: true }>>;
@@ -37,6 +40,7 @@ export function PortalShell({
   portalToken,
   initialTab = 'overview',
   enableDocumentTabs = false,
+  documents,
   renderDocumentTab,
   renderExtensionTab,
   signOutActionOverride = signOutPortalSessionAction,
@@ -222,7 +226,7 @@ export function PortalShell({
                 onClick={controller.getTabClickHandler(tab.id)}
                 onKeyDown={controller.getTabKeyDownHandler(index)}
                 className={cn(
-                  'inline-flex items-center gap-2 rounded-md border px-3.5 py-2 text-sm font-medium min-h-[44px] sm:min-h-[38px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  'inline-flex items-center gap-2 rounded-md border px-3.5 py-2 text-sm font-medium min-h-[44px] sm:min-h-[38px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   isSelected
                     ? 'portal-accent-tab-active'
                     : 'border-border bg-background text-foreground hover:bg-muted',
@@ -273,7 +277,18 @@ export function PortalShell({
         {(activeTab === 'proposals' ||
           activeTab === 'contracts' ||
           activeTab === 'questionnaires') &&
-          renderDocumentTab?.(activeTab)}
+          (renderDocumentTab ? (
+            renderDocumentTab(activeTab)
+          ) : (
+            <PortalDocumentsTabs
+              tab={activeTab}
+              documents={documents}
+              accessMode={workspace.accessMode}
+              portalToken={portalToken}
+              locale={activeLocale}
+              studioName={studioName}
+            />
+          ))}
 
         {(activeTab === 'gallery' || activeTab === 'invoices') &&
           (renderExtensionTab ? (

@@ -4655,6 +4655,16 @@
       "galleryDescription": "Your gallery section is ready with published deliverables.",
       "invoicesDescription": "View finalized invoices and payment details for this project."
     },
+    "documents": {
+      "empty": {
+        "proposalsTitle": "No Proposals Yet",
+        "proposalsDescription": "Your studio has not sent any proposals for this project yet.",
+        "contractsTitle": "No Contracts Yet",
+        "contractsDescription": "Your studio has not sent any contracts for this project yet.",
+        "questionnairesTitle": "No Questionnaires Yet",
+        "questionnairesDescription": "Your studio has not assigned any questionnaires for this project yet."
+      }
+    },
     "messages": {
       "title": "Messages",
       "description": "Direct plain-text conversation between you and {studioName}.",
@@ -4729,6 +4739,33 @@
     },
     "footer": {
       "poweredBy": "{studioName} · Private Client Portal"
+    }
+  },
+  "unsubscribe": {
+    "meta": {
+      "title": "Unsubscribe from Marketing Emails"
+    },
+    "confirm": {
+      "title": "Unsubscribe from Marketing Emails",
+      "description": "Confirm below to stop receiving marketing and promotional emails from {studioName}. Essential transactional emails about your active bookings, contracts, or portals will still be delivered.",
+      "button": "Confirm Unsubscribe",
+      "submitting": "Updating preferences...",
+      "prefetchNote": "Nothing changes until you click the confirmation button above."
+    },
+    "confirmed": {
+      "title": "You Have Been Unsubscribed",
+      "description": "You will no longer receive marketing emails from {studioName}.",
+      "alreadyDescription": "Marketing emails from {studioName} are already turned off for your contact record."
+    },
+    "invalid": {
+      "title": "Unsubscribe Link Unavailable",
+      "description": "This unsubscribe link is invalid or no longer active. Please contact {studioName} if you need help updating your email preferences."
+    },
+    "errors": {
+      "RATE_LIMITED": "Too many requests. Please wait a moment and try again.",
+      "SERVICE_UNAVAILABLE": "Service is temporarily unavailable. Please try again shortly.",
+      "NOT_FOUND": "This unsubscribe link is invalid or no longer active.",
+      "GENERIC": "We could not update your email preferences. Please try again."
     }
   }
 }

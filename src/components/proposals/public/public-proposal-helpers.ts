@@ -349,6 +349,14 @@ export function createAcceptanceModalController(params: ModalControllerParams) {
   };
 }
 
+export type ProposalAcceptActionFn = (payload: {
+  token: string;
+  acceptedByName: string;
+  acceptedByEmail: string;
+  selectedOptions: { id: string; quantity: number }[];
+  agreementConfirmed: boolean;
+}) => Promise<{ success: boolean; error?: string }>;
+
 export interface ViewControllerParams {
   token: string;
   lineItems: PublicLineItem[];
@@ -364,13 +372,7 @@ export interface ViewControllerParams {
     acceptedByName: string;
     acceptedByEmail: string;
   }) => void;
-  acceptAction: (payload: {
-    token: string;
-    acceptedByName: string;
-    acceptedByEmail: string;
-    selectedOptions: { id: string; quantity: number }[];
-    agreementConfirmed: boolean;
-  }) => Promise<{ success: boolean; error?: string }>;
+  acceptAction: ProposalAcceptActionFn;
 }
 
 export function createProposalViewController(params: ViewControllerParams) {

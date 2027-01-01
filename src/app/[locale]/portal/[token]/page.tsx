@@ -25,6 +25,10 @@ import {
   PortalUnavailableView,
 } from '@/components/portal/portal-magic-link-form';
 import { serializePortalWorkspaceData } from '@/components/portal/portal-shell-helpers';
+import {
+  serializePortalDocumentsData,
+  type PortalDocumentsDto,
+} from '@/components/portal/portal-documents-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -168,12 +172,14 @@ export default async function PublicPortalTokenPage({ params }: PortalTokenPageP
   }
 
   let workspaceDto = null;
+  let documentsDto: PortalDocumentsDto | undefined;
   let unavailableReason: 'revoked' | 'expired' | null = null;
 
   try {
     const session = await resolvePortalSessionByToken(trimmedToken);
     const workspace = await getPortalWorkspaceData(session, safeLocale);
     workspaceDto = serializePortalWorkspaceData(workspace);
+    documentsDto = serializePortalDocumentsData(workspace);
   } catch (err) {
     if (err instanceof PortalExpiredError) {
       unavailableReason = 'expired';
@@ -195,5 +201,12 @@ export default async function PublicPortalTokenPage({ params }: PortalTokenPageP
     );
   }
 
-  return <PortalShell workspace={workspaceDto} portalToken={trimmedToken} />;
+  return (
+    <PortalShell
+      workspace={workspaceDto}
+      portalToken={trimmedToken}
+      enableDocumentTabs
+      documents={documentsDto}
+    />
+  );
 }

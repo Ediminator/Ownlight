@@ -3,7 +3,13 @@ import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import { db as defaultDb, type DbClient } from '@/server/db/client';
 import { portalLinks, portalMessages } from '@/server/db/schema/portal';
 import { pipelineStages, projects, shootLocations, shoots } from '@/server/db/schema/projects';
-import { clients, type ClientLocale } from '@/server/db/schema/clients';
+import { clients, clientContacts, type ClientLocale } from '@/server/db/schema/clients';
+import { getStudioSettings } from '@/server/settings/repo';
+import {
+  getAcceptedProposalForProject,
+  type AcceptedProposalSummary,
+} from '@/server/proposals/accepted-summary';
+import type { PublicContractStudioContact } from '@/components/contracts/public-contract-helpers';
 import { appointments, type BookingLocationType } from '@/server/db/schema/calendar';
 import {
   proposalLineItems,
@@ -101,6 +107,7 @@ export interface PortalWorkspaceProposal {
   acceptedAt: Date | null;
   declinedAt: Date | null;
   acceptedByName: string | null;
+  acceptedByEmail?: string | null;
   acceptedOptionsSnapshot: AcceptedOptionsSnapshot | null;
   createdAt: Date;
   updatedAt: Date;
@@ -122,12 +129,15 @@ export interface PortalWorkspaceContract {
   sentAt: Date | null;
   clientSignedAt: Date | null;
   clientSignerName: string | null;
+  clientSignerEmail?: string | null;
   clientSignatureType: ContractSignatureType | null;
   studioSignedAt: Date | null;
   studioSignerName: string | null;
   studioSignerTitle: string | null;
   pdfAvailable: boolean;
+  pdfSha256?: string | null;
   pdfGeneratedAt: Date | null;
+  mergeValuesSnapshot?: Record<string, unknown> | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -201,6 +211,10 @@ export interface PortalWorkspaceData {
   messages: PortalMessageView[];
   unreadOwnerMessagesCount: number;
   extensions: PortalSectionSummary[];
+  studioContact?: PublicContractStudioContact;
+  clientContact?: { name: string; email: string };
+  acceptedProposalSummary?: AcceptedProposalSummary | null;
+  taxSettings?: { isKleinunternehmer: boolean; kleinunternehmerNotice: string | null };
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -290,6 +304,9 @@ export async function getPortalWorkspaceData(
 
   const [
     branding,
+    studioSettingsRow,
+    primaryContactRow,
+    acceptedProposalSummary,
     shootRows,
     appointmentRows,
     proposalRows,
@@ -298,6 +315,19 @@ export async function getPortalWorkspaceData(
     messageRows,
   ] = await Promise.all([
     getPublicPortalBranding(activeLocale, explicitClient),
+    getStudioSettings(explicitClient).catch(() => null),
+    explicitClient
+      .select({
+        givenName: clientContacts.givenName,
+        familyName: clientContacts.familyName,
+        email: clientContacts.email,
+      })
+      .from(clientContacts)
+      .where(eq(clientContacts.clientId, projectRow.clientId))
+      .orderBy(desc(clientContacts.isPrimary), asc(clientContacts.createdAt))
+      .limit(1)
+      .then((rows) => rows[0] ?? null),
+    getAcceptedProposalForProject(projectRow.id, explicitClient).catch(() => null),
     explicitClient
       .select({
         id: shoots.id,
@@ -349,6 +379,7 @@ export async function getPortalWorkspaceData(
         acceptedAt: proposals.acceptedAt,
         declinedAt: proposals.declinedAt,
         acceptedByName: proposals.acceptedByName,
+        acceptedByEmail: proposals.acceptedByEmail,
         acceptedOptionsSnapshot: proposals.acceptedOptionsSnapshot,
         createdAt: proposals.createdAt,
         updatedAt: proposals.updatedAt,
@@ -374,11 +405,13 @@ export async function getPortalWorkspaceData(
         locale: contracts.locale,
         status: contracts.status,
         renderedBody: contracts.renderedBody,
+        mergeValuesSnapshot: contracts.mergeValuesSnapshot,
         canonicalBodySha256: contracts.canonicalBodySha256,
         validUntil: contracts.validUntil,
         sentAt: contracts.sentAt,
         clientSignedAt: contracts.clientSignedAt,
         clientSignerName: contracts.clientSignerName,
+        clientSignerEmail: contracts.clientSignerEmail,
         clientSignatureType: contracts.clientSignatureType,
         studioSignedAt: contracts.studioSignedAt,
         studioSignerName: contracts.studioSignerName,
@@ -577,6 +610,35 @@ export async function getPortalWorkspaceData(
     (m) => m.authorRole === 'owner' && m.readByClientAt === null,
   ).length;
 
+  const formattedStudioAddress = studioSettingsRow
+    ? [
+        studioSettingsRow.studio_address_line1,
+        studioSettingsRow.studio_address_line2,
+        [studioSettingsRow.studio_postal_code, studioSettingsRow.studio_city]
+          .filter(Boolean)
+          .join(' '),
+        studioSettingsRow.studio_country_code,
+      ]
+        .filter((part) => Boolean(part?.trim()))
+        .join(', ')
+    : '';
+
+  const studioContact: PublicContractStudioContact = {
+    studioName: branding.studioName,
+    email: studioSettingsRow?.studio_email ?? null,
+    phone: studioSettingsRow?.studio_phone ?? null,
+    address: formattedStudioAddress || null,
+    countersignatureMode:
+      studioSettingsRow?.contract_countersignature_mode === 'explicit' ? 'explicit' : 'pre_signed',
+    signatoryName: studioSettingsRow?.contract_signatory_name ?? null,
+    signatoryTitle: studioSettingsRow?.contract_signatory_title ?? null,
+  };
+
+  const clientContactName = primaryContactRow
+    ? [primaryContactRow.givenName, primaryContactRow.familyName].filter(Boolean).join(' ').trim()
+    : '';
+  const clientContactEmail = primaryContactRow?.email?.trim() ?? '';
+
   return {
     accessMode: session.accessMode,
     portalLinkId: linkRow.id,
@@ -627,7 +689,9 @@ export async function getPortalWorkspaceData(
       studioSignerName: c.studioSignerName,
       studioSignerTitle: c.studioSignerTitle,
       pdfAvailable: Boolean(c.pdfStorageKey && c.pdfSha256),
+      pdfSha256: c.pdfSha256,
       pdfGeneratedAt: c.pdfGeneratedAt,
+      mergeValuesSnapshot: c.mergeValuesSnapshot,
       createdAt: c.createdAt,
       updatedAt: c.updatedAt,
     })),
@@ -639,5 +703,15 @@ export async function getPortalWorkspaceData(
     messages: messageRows,
     unreadOwnerMessagesCount,
     extensions,
+    studioContact,
+    clientContact: {
+      name: clientContactName,
+      email: clientContactEmail,
+    },
+    acceptedProposalSummary,
+    taxSettings: {
+      isKleinunternehmer: studioSettingsRow?.is_kleinunternehmer ?? false,
+      kleinunternehmerNotice: studioSettingsRow?.kleinunternehmer_notice ?? null,
+    },
   };
 }

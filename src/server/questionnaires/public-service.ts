@@ -891,7 +891,9 @@ export type PublicFileUploadOutcome =
 async function lockAndVerifyEditableQuestionnaire(
   tx: DbClient,
   questionnaireId: string,
-  expectedTokenHash: string,
+  authCheck:
+    | { kind: 'token'; expectedTokenHash: string }
+    | { kind: 'portalSession'; projectId: string; clientId: string },
   now: Date = new Date(),
 ): Promise<
   | { ok: true; questionnaireId: string }
@@ -900,6 +902,8 @@ async function lockAndVerifyEditableQuestionnaire(
   const [lockedQ] = await tx
     .select({
       id: questionnaires.id,
+      projectId: questionnaires.projectId,
+      clientId: questionnaires.clientId,
       status: questionnaires.status,
       tokenRevokedAt: questionnaires.tokenRevokedAt,
       validUntil: questionnaires.validUntil,
@@ -919,12 +923,21 @@ async function lockAndVerifyEditableQuestionnaire(
     };
   }
 
-  if (lockedQ.tokenRevokedAt !== null || lockedQ.tokenHash !== expectedTokenHash) {
+  if (authCheck.kind === 'token') {
+    if (lockedQ.tokenRevokedAt !== null || lockedQ.tokenHash !== authCheck.expectedTokenHash) {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: 'REVOKED',
+        error: 'Questionnaire access link has been revoked',
+      };
+    }
+  } else if (lockedQ.projectId !== authCheck.projectId || lockedQ.clientId !== authCheck.clientId) {
     return {
       ok: false,
       statusCode: 403,
-      code: 'REVOKED',
-      error: 'Questionnaire access link has been revoked',
+      code: 'FORBIDDEN',
+      error: 'Forbidden',
     };
   }
 
@@ -958,54 +971,19 @@ async function lockAndVerifyEditableQuestionnaire(
   return { ok: true, questionnaireId: lockedQ.id };
 }
 
-/**
- * Handles public token-authenticated multipart file upload (TASK-0081 / AC-4, AC-6).
- * Enforces 10/min upload rate limit, active non-completed token check, schema `file_upload`
- * field verification, magic bytes, EXIF/GPS stripping, per-field `maxFileSizeMb` & `maxFiles`,
- * row-level `FOR UPDATE` serialization on `questionnaires`, and 50 MiB total questionnaire storage cap.
- */
-export async function uploadPublicQuestionnaireFile(params: {
-  token: string;
+async function executeUploadQuestionnaireFile(params: {
+  questionnaire: AuthorizedPublicQuestionnaire;
+  lockAuth:
+    | { kind: 'token'; expectedTokenHash: string }
+    | { kind: 'portalSession'; projectId: string; clientId: string };
   fieldId: string;
   filename?: string;
   rawBuffer: Buffer;
-  clientIp: string;
-  client?: DbClient;
+  client: DbClient;
   driver?: StorageDriver;
   storageDir?: string;
-  skipRateLimit?: boolean;
-  preResolved?: {
-    questionnaire: AuthorizedPublicQuestionnaire;
-    tokenHash: string;
-  };
 }): Promise<PublicFileUploadOutcome> {
-  const dbClient = params.client ?? defaultDb;
-
-  if (!params.skipRateLimit) {
-    const rateCheck = await checkPublicRateLimit(params.clientIp, 'upload', dbClient);
-    if (!rateCheck.allowed) {
-      return {
-        ok: false,
-        statusCode: rateCheck.statusCode,
-        code: rateCheck.code,
-        error: rateCheck.error,
-      };
-    }
-  }
-
-  const resolved = params.preResolved
-    ? { ok: true as const, ...params.preResolved }
-    : await resolvePublicTokenSession(params.token, 'mutate', dbClient);
-  if (!resolved.ok) {
-    return {
-      ok: false,
-      statusCode: resolved.statusCode,
-      code: resolved.code,
-      error: resolved.error,
-    };
-  }
-
-  const q = resolved.questionnaire;
+  const q = params.questionnaire;
   const trimmedFieldId = params.fieldId.trim();
   const field = q.schemaSnapshot.fields.find(
     (f): f is Extract<(typeof q.schemaSnapshot.fields)[number], { type: 'file_upload' }> =>
@@ -1040,7 +1018,6 @@ export async function uploadPublicQuestionnaireFile(params: {
     };
   }
 
-  // Validate magic bytes & strip EXIF/GPS before locking DB row and checking aggregate quota
   let sanitized;
   try {
     sanitized = sanitizeAndStripMetadata(params.rawBuffer, maxFieldBytes, field.allowedMimeTypes);
@@ -1065,8 +1042,8 @@ export async function uploadPublicQuestionnaireFile(params: {
   const fileId = generateUuidV7();
   const originalFilename = sanitizeOriginalFilename(params.filename, sanitized.extension);
 
-  const txOutcome = await dbClient.transaction(async (tx): Promise<PublicFileUploadOutcome> => {
-    const lockCheck = await lockAndVerifyEditableQuestionnaire(tx, q.id, resolved.tokenHash);
+  return await params.client.transaction(async (tx): Promise<PublicFileUploadOutcome> => {
+    const lockCheck = await lockAndVerifyEditableQuestionnaire(tx, q.id, params.lockAuth);
     if (!lockCheck.ok) {
       return {
         ok: false,
@@ -1115,6 +1092,24 @@ export async function uploadPublicQuestionnaireFile(params: {
     });
 
     try {
+      const repoAuth =
+        params.lockAuth.kind === 'token'
+          ? {
+              tokenSession: {
+                tokenHash: params.lockAuth.expectedTokenHash,
+                questionnaireId: q.id,
+                client: tx,
+              },
+            }
+          : {
+              portalSession: {
+                projectId: params.lockAuth.projectId,
+                clientId: params.lockAuth.clientId,
+                questionnaireId: q.id,
+                client: tx,
+              },
+            };
+
       const created = await createQuestionnaireFileRecord(
         {
           id: fileId,
@@ -1128,7 +1123,7 @@ export async function uploadPublicQuestionnaireFile(params: {
           storageKey: saved.storageKey,
           exifStripped: saved.exifStripped,
         },
-        { tokenSession: { tokenHash: resolved.tokenHash, questionnaireId: q.id, client: tx } },
+        repoAuth,
         tx,
       );
 
@@ -1154,8 +1149,91 @@ export async function uploadPublicQuestionnaireFile(params: {
       throw err;
     }
   });
+}
 
-  return txOutcome;
+/**
+ * Handles public token-authenticated multipart file upload (TASK-0081 / AC-4, AC-6).
+ */
+export async function uploadPublicQuestionnaireFile(params: {
+  token: string;
+  fieldId: string;
+  filename?: string;
+  rawBuffer: Buffer;
+  clientIp: string;
+  client?: DbClient;
+  driver?: StorageDriver;
+  storageDir?: string;
+  skipRateLimit?: boolean;
+  preResolved?: {
+    questionnaire: AuthorizedPublicQuestionnaire;
+    tokenHash: string;
+  };
+}): Promise<PublicFileUploadOutcome> {
+  const dbClient = params.client ?? defaultDb;
+
+  if (!params.skipRateLimit) {
+    const rateCheck = await checkPublicRateLimit(params.clientIp, 'upload', dbClient);
+    if (!rateCheck.allowed) {
+      return {
+        ok: false,
+        statusCode: rateCheck.statusCode,
+        code: rateCheck.code,
+        error: rateCheck.error,
+      };
+    }
+  }
+
+  const resolved = params.preResolved
+    ? { ok: true as const, ...params.preResolved }
+    : await resolvePublicTokenSession(params.token, 'mutate', dbClient);
+  if (!resolved.ok) {
+    return {
+      ok: false,
+      statusCode: resolved.statusCode,
+      code: resolved.code,
+      error: resolved.error,
+    };
+  }
+
+  return await executeUploadQuestionnaireFile({
+    questionnaire: resolved.questionnaire,
+    lockAuth: { kind: 'token', expectedTokenHash: resolved.tokenHash },
+    fieldId: params.fieldId,
+    filename: params.filename,
+    rawBuffer: params.rawBuffer,
+    client: dbClient,
+    driver: params.driver,
+    storageDir: params.storageDir,
+  });
+}
+
+/**
+ * Handles portal-session-authenticated multipart file upload (TASK-0114 / AC-1, AC-3).
+ */
+export async function uploadPortalQuestionnaireFile(params: {
+  portalSession: { projectId: string; clientId: string };
+  questionnaire: AuthorizedPublicQuestionnaire;
+  fieldId: string;
+  filename?: string;
+  rawBuffer: Buffer;
+  client?: DbClient;
+  driver?: StorageDriver;
+  storageDir?: string;
+}): Promise<PublicFileUploadOutcome> {
+  return await executeUploadQuestionnaireFile({
+    questionnaire: params.questionnaire,
+    lockAuth: {
+      kind: 'portalSession',
+      projectId: params.portalSession.projectId,
+      clientId: params.portalSession.clientId,
+    },
+    fieldId: params.fieldId,
+    filename: params.filename,
+    rawBuffer: params.rawBuffer,
+    client: params.client ?? defaultDb,
+    driver: params.driver,
+    storageDir: params.storageDir,
+  });
 }
 
 export type PublicFileDownloadOutcome =
@@ -1170,6 +1248,38 @@ export type PublicFileDownloadOutcome =
       code: string;
       error: string;
     };
+
+async function readVerifiedQuestionnaireFileRecord(
+  fileRecord: QuestionnaireFile,
+  driver?: StorageDriver,
+  storageDir?: string,
+): Promise<PublicFileDownloadOutcome> {
+  try {
+    const buffer = await readQuestionnaireFile(fileRecord.storageKey, fileRecord.sha256, {
+      driver,
+      storageDir,
+    });
+    return { ok: true, file: fileRecord, buffer };
+  } catch (err) {
+    if (err instanceof TamperedQuestionnaireFileError) {
+      return {
+        ok: false,
+        statusCode: 500,
+        code: 'TAMPERED_QUESTIONNAIRE_FILE',
+        error: 'File integrity verification failed',
+      };
+    }
+    if (err instanceof QuestionnaireFileNotFoundError) {
+      return {
+        ok: false,
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        error: 'File not found in storage',
+      };
+    }
+    throw err;
+  }
+}
 
 /**
  * Downloads a SHA-256-verified uploaded file via public questionnaire token (TASK-0081 / AC-4, AC-6).
@@ -1234,31 +1344,78 @@ export async function downloadPublicQuestionnaireFile(params: {
     };
   }
 
-  try {
-    const buffer = await readQuestionnaireFile(fileRecord.storageKey, fileRecord.sha256, {
-      driver: params.driver,
-      storageDir: params.storageDir,
-    });
-    return { ok: true, file: fileRecord, buffer };
-  } catch (err) {
-    if (err instanceof TamperedQuestionnaireFileError) {
-      return {
-        ok: false,
-        statusCode: 500,
-        code: 'TAMPERED_QUESTIONNAIRE_FILE',
-        error: 'File integrity verification failed',
-      };
-    }
-    if (err instanceof QuestionnaireFileNotFoundError) {
-      return {
-        ok: false,
-        statusCode: 404,
-        code: 'NOT_FOUND',
-        error: 'File not found in storage',
-      };
-    }
-    throw err;
+  return await readVerifiedQuestionnaireFileRecord(fileRecord, params.driver, params.storageDir);
+}
+
+/**
+ * Downloads a SHA-256-verified uploaded file via verified portal session (TASK-0114 / AC-1, AC-3).
+ */
+export async function downloadPortalQuestionnaireFile(params: {
+  portalSession: { projectId: string; clientId: string };
+  questionnaireId: string;
+  fileId: string;
+  client?: DbClient;
+  driver?: StorageDriver;
+  storageDir?: string;
+}): Promise<PublicFileDownloadOutcome> {
+  const dbClient = params.client ?? defaultDb;
+
+  const resolved = await resolvePortalQuestionnaireSession(
+    params.portalSession,
+    params.questionnaireId,
+    'read',
+    dbClient,
+  );
+  if (!resolved.ok) {
+    return {
+      ok: false,
+      statusCode: resolved.statusCode,
+      code: resolved.code,
+      error: resolved.error,
+    };
   }
+
+  let fileRecord: QuestionnaireFile;
+  try {
+    fileRecord = await getQuestionnaireFileById(
+      params.fileId,
+      {
+        portalSession: {
+          projectId: params.portalSession.projectId,
+          clientId: params.portalSession.clientId,
+          questionnaireId: resolved.questionnaire.id,
+          client: dbClient,
+        },
+      },
+      dbClient,
+    );
+  } catch (err) {
+    if (err instanceof QuestionnaireForbiddenError) {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: 'FORBIDDEN',
+        error: 'Forbidden',
+      };
+    }
+    return {
+      ok: false,
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      error: 'File not found',
+    };
+  }
+
+  if (fileRecord.questionnaireId !== resolved.questionnaire.id) {
+    return {
+      ok: false,
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      error: 'File not found',
+    };
+  }
+
+  return await readVerifiedQuestionnaireFileRecord(fileRecord, params.driver, params.storageDir);
 }
 
 export type PublicFileDeleteOutcome =
@@ -1273,40 +1430,17 @@ export type PublicFileDeleteOutcome =
       error: string;
     };
 
-/**
- * Deletes an uploaded questionnaire file via active non-completed token (TASK-0081 / AC-4, AC-6).
- */
-export async function deletePublicQuestionnaireFile(params: {
-  token: string;
+async function executeDeleteQuestionnaireFile(params: {
+  questionnaireId: string;
   fileId: string;
-  clientIp: string;
-  client?: DbClient;
+  lockAuth:
+    | { kind: 'token'; expectedTokenHash: string }
+    | { kind: 'portalSession'; projectId: string; clientId: string };
+  client: DbClient;
   driver?: StorageDriver;
   storageDir?: string;
 }): Promise<PublicFileDeleteOutcome> {
-  const dbClient = params.client ?? defaultDb;
-
-  const rateCheck = await checkPublicRateLimit(params.clientIp, 'general', dbClient);
-  if (!rateCheck.allowed) {
-    return {
-      ok: false,
-      statusCode: rateCheck.statusCode,
-      code: rateCheck.code,
-      error: rateCheck.error,
-    };
-  }
-
-  const resolved = await resolvePublicTokenSession(params.token, 'mutate', dbClient);
-  if (!resolved.ok) {
-    return {
-      ok: false,
-      statusCode: resolved.statusCode,
-      code: resolved.code,
-      error: resolved.error,
-    };
-  }
-
-  const txOutcome = await dbClient.transaction(
+  const txOutcome = await params.client.transaction(
     async (
       tx,
     ): Promise<
@@ -1315,8 +1449,8 @@ export async function deletePublicQuestionnaireFile(params: {
     > => {
       const lockCheck = await lockAndVerifyEditableQuestionnaire(
         tx,
-        resolved.questionnaire.id,
-        resolved.tokenHash,
+        params.questionnaireId,
+        params.lockAuth,
       );
       if (!lockCheck.ok) {
         return {
@@ -1327,18 +1461,36 @@ export async function deletePublicQuestionnaireFile(params: {
         };
       }
 
+      const repoAuth =
+        params.lockAuth.kind === 'token'
+          ? {
+              tokenSession: {
+                tokenHash: params.lockAuth.expectedTokenHash,
+                questionnaireId: lockCheck.questionnaireId,
+                client: tx,
+              },
+            }
+          : {
+              portalSession: {
+                projectId: params.lockAuth.projectId,
+                clientId: params.lockAuth.clientId,
+                questionnaireId: lockCheck.questionnaireId,
+                client: tx,
+              },
+            };
+
       try {
-        const deleted = await deleteQuestionnaireFileRecord(
-          params.fileId,
-          {
-            tokenSession: {
-              tokenHash: resolved.tokenHash,
-              questionnaireId: lockCheck.questionnaireId,
-              client: tx,
-            },
-          },
-          tx,
-        );
+        const existingFile = await getQuestionnaireFileById(params.fileId, repoAuth, tx);
+        if (existingFile.questionnaireId !== lockCheck.questionnaireId) {
+          return {
+            ok: false,
+            statusCode: 404,
+            code: 'NOT_FOUND',
+            error: 'File not found',
+          };
+        }
+
+        const deleted = await deleteQuestionnaireFileRecord(params.fileId, repoAuth, tx);
         return { ok: true, deleted };
       } catch (err) {
         if (err instanceof QuestionnaireForbiddenError) {
@@ -1374,6 +1526,91 @@ export async function deletePublicQuestionnaireFile(params: {
   });
 
   return { ok: true, deletedFileId: txOutcome.deleted.id };
+}
+
+/**
+ * Deletes an uploaded questionnaire file via active non-completed token (TASK-0081 / AC-4, AC-6).
+ */
+export async function deletePublicQuestionnaireFile(params: {
+  token: string;
+  fileId: string;
+  clientIp: string;
+  client?: DbClient;
+  driver?: StorageDriver;
+  storageDir?: string;
+}): Promise<PublicFileDeleteOutcome> {
+  const dbClient = params.client ?? defaultDb;
+
+  const rateCheck = await checkPublicRateLimit(params.clientIp, 'general', dbClient);
+  if (!rateCheck.allowed) {
+    return {
+      ok: false,
+      statusCode: rateCheck.statusCode,
+      code: rateCheck.code,
+      error: rateCheck.error,
+    };
+  }
+
+  const resolved = await resolvePublicTokenSession(params.token, 'mutate', dbClient);
+  if (!resolved.ok) {
+    return {
+      ok: false,
+      statusCode: resolved.statusCode,
+      code: resolved.code,
+      error: resolved.error,
+    };
+  }
+
+  return await executeDeleteQuestionnaireFile({
+    questionnaireId: resolved.questionnaire.id,
+    fileId: params.fileId,
+    lockAuth: { kind: 'token', expectedTokenHash: resolved.tokenHash },
+    client: dbClient,
+    driver: params.driver,
+    storageDir: params.storageDir,
+  });
+}
+
+/**
+ * Deletes an uploaded questionnaire file via verified portal session (TASK-0114 / AC-1, AC-3).
+ */
+export async function deletePortalQuestionnaireFile(params: {
+  portalSession: { projectId: string; clientId: string };
+  questionnaireId: string;
+  fileId: string;
+  client?: DbClient;
+  driver?: StorageDriver;
+  storageDir?: string;
+}): Promise<PublicFileDeleteOutcome> {
+  const dbClient = params.client ?? defaultDb;
+
+  const resolved = await resolvePortalQuestionnaireSession(
+    params.portalSession,
+    params.questionnaireId,
+    'mutate',
+    dbClient,
+  );
+  if (!resolved.ok) {
+    return {
+      ok: false,
+      statusCode: resolved.statusCode,
+      code: resolved.code,
+      error: resolved.error,
+    };
+  }
+
+  return await executeDeleteQuestionnaireFile({
+    questionnaireId: resolved.questionnaire.id,
+    fileId: params.fileId,
+    lockAuth: {
+      kind: 'portalSession',
+      projectId: params.portalSession.projectId,
+      clientId: params.portalSession.clientId,
+    },
+    client: dbClient,
+    driver: params.driver,
+    storageDir: params.storageDir,
+  });
 }
 
 /**

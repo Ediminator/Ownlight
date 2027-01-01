@@ -17,6 +17,7 @@ import {
 import { seedEmailTemplates } from '../../src/server/db/seeds/email-templates';
 import { seedWorkflowAutomations } from '../../src/server/db/seeds/automations';
 import { seedAllE2eAutomationLogsAndTimeline } from './e2e-automations-helper';
+import { seedAllE2ePortalData } from './e2e-portal-helper';
 import type { DbClient } from '../../src/server/db/client';
 
 export const E2E_OWNER_EMAIL = 'owner@example.com';
@@ -80,6 +81,9 @@ export default async function globalSetup() {
 
   // Seed terminal/failed runs, metadata-only email logs, and E3/E4/E8 timeline events (TASK-0104)
   await seedAllE2eAutomationLogsAndTimeline(pglite);
+
+  // Seed unread client portal messages & E9 ClientTimeline events on E2E_PROJECT_DELIVERED_ID (TASK-0112)
+  await seedAllE2ePortalData(pglite);
 
   await pglite.close();
 }

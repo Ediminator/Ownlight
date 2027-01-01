@@ -50,6 +50,8 @@ import { LocationsSection } from './locations-section';
 import { TimelineScheduleSection } from './timeline-schedule-section';
 import { ParticipantsSection } from './participants-section';
 import { StageTasksSection } from './stage-tasks-section';
+import { PortalLinkManagerCard } from './portal-link-manager-card';
+import { PortalMessagesPanel } from './portal-messages-panel';
 
 export interface ProjectDetailViewProps {
   initialData: ProjectDetailData;
@@ -61,6 +63,7 @@ type TabKey =
   | 'proposals'
   | 'contracts'
   | 'questionnaires'
+  | 'portal'
   | 'shoots'
   | 'locations'
   | 'timeline'
@@ -127,6 +130,18 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
   const [prevInitialTimelineItems, setPrevInitialTimelineItems] = React.useState<
     ProjectDetailTimelineItem[]
   >(initialData.timelineItems);
+  const [unreadPortalCount, setUnreadPortalCount] = React.useState<number>(
+    initialData.unreadPortalMessagesCount ?? 0,
+  );
+  const [prevInitialUnreadPortalCount, setPrevInitialUnreadPortalCount] = React.useState<number>(
+    initialData.unreadPortalMessagesCount ?? 0,
+  );
+
+  if (prevInitialUnreadPortalCount !== (initialData.unreadPortalMessagesCount ?? 0)) {
+    const nextUnread = initialData.unreadPortalMessagesCount ?? 0;
+    setPrevInitialUnreadPortalCount(nextUnread);
+    setUnreadPortalCount(nextUnread);
+  }
 
   if (prevInitialTimelineItems !== initialData.timelineItems) {
     setPrevInitialTimelineItems(initialData.timelineItems);
@@ -304,7 +319,7 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
     .map((task) => ({ id: task.id, title: task.title }));
 
   // Tabs metadata
-  const tabList: { key: TabKey; label: string; count?: number }[] = [
+  const tabList: { key: TabKey; label: string; count?: number; isUnreadBadge?: boolean }[] = [
     { key: 'all', label: tDetail('tabs.all') },
     {
       key: 'proposals',
@@ -320,6 +335,12 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
       key: 'questionnaires',
       label: tDetail('tabs.questionnaires'),
       count: initialData.questionnaires?.length ?? 0,
+    },
+    {
+      key: 'portal',
+      label: tDetail('tabs.portal'),
+      count: unreadPortalCount > 0 ? unreadPortalCount : undefined,
+      isUnreadBadge: unreadPortalCount > 0,
     },
     { key: 'shoots', label: tDetail('tabs.shoots'), count: shoots.length },
     { key: 'locations', label: tDetail('tabs.locations'), count: locations.length },
@@ -488,7 +509,7 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
         <div
           role="tablist"
           aria-label="Project sections"
-          className="flex flex-wrap gap-2 -mb-px overflow-x-auto py-1"
+          className="flex flex-wrap gap-2 -mb-px py-1"
         >
           {tabList.map((tab, idx) => {
             const isActive = activeTab === tab.key;
@@ -537,12 +558,20 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
                 <span>{tab.label}</span>
                 {typeof tab.count === 'number' && (
                   <span
+                    data-testid={tab.isUnreadBadge ? 'tab-portal-unread-badge' : undefined}
                     className={cn(
-                      'ml-1 px-1.5 py-0.2 rounded-full text-xs font-bold',
-                      isActive ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground',
+                      'ml-1 px-1.5 py-0.5 rounded-full text-xs font-bold',
+                      tab.isUnreadBadge
+                        ? 'bg-primary text-primary-foreground'
+                        : isActive
+                          ? 'bg-primary/10 text-primary'
+                          : 'bg-muted text-muted-foreground',
                     )}
                   >
                     {tab.count}
+                    {tab.isUnreadBadge && (
+                      <span className="sr-only"> {tDetail('tabs.portalUnreadSuffix')}</span>
+                    )}
                   </span>
                 )}
               </button>
@@ -641,6 +670,24 @@ export function ProjectDetailView({ initialData, locale }: ProjectDetailViewProp
               locale={locale}
               studioTimezone={project.primaryShootTimezone ?? 'Europe/Berlin'}
               onTimelineSynced={handleQuestionnairesTimelineSynced}
+            />
+          </div>
+        )}
+
+        {activeTab === 'portal' && (
+          <div id="panel-portal" role="tabpanel" aria-labelledby="tab-portal" className="space-y-6">
+            <PortalLinkManagerCard
+              projectId={project.id}
+              initialLink={initialData.portalLink ?? null}
+              locale={locale}
+              studioTimezone={project.primaryShootTimezone ?? 'Europe/Berlin'}
+            />
+            <PortalMessagesPanel
+              projectId={project.id}
+              initialMessages={initialData.portalMessages ?? []}
+              locale={locale}
+              studioTimezone={project.primaryShootTimezone ?? 'Europe/Berlin'}
+              onUnreadCountChange={setUnreadPortalCount}
             />
           </div>
         )}

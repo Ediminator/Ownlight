@@ -464,6 +464,41 @@ export const ACTION_METADATA_ALLOWLIST = new Map<string, readonly string[]>([
   ],
   ['portal.logo_updated', ['studio_settings_id', 'mime_type', 'byte_size', 'exif_stripped']],
   ['portal.logo_removed', ['studio_settings_id', 'had_logo']],
+  [
+    'portal.link_created',
+    ['portal_link_id', 'project_id', 'client_id', 'is_enabled', 'magic_link_enabled', 'has_expiry'],
+  ],
+  ['portal.link_rotated', ['portal_link_id', 'project_id', 'client_id']],
+  ['portal.link_revoked', ['portal_link_id', 'project_id', 'client_id', 'revoked_sessions_count']],
+  ['portal.link_invited', ['portal_link_id', 'project_id', 'client_id', 'contact_id', 'locale']],
+  [
+    'portal.magic_link_requested',
+    ['portal_link_id', 'project_id', 'client_id', 'matched_links_count', 'rate_limited'],
+  ],
+  [
+    'portal.session_created',
+    ['portal_session_id', 'portal_link_id', 'project_id', 'client_id', 'contact_id'],
+  ],
+  [
+    'portal.session_revoked',
+    ['portal_session_id', 'portal_link_id', 'project_id', 'client_id', 'revoke_scope'],
+  ],
+  [
+    'portal.message_sent',
+    ['portal_message_id', 'project_id', 'client_id', 'author_role', 'body_length'],
+  ],
+  [
+    'portal.message_received',
+    [
+      'portal_message_id',
+      'project_id',
+      'client_id',
+      'contact_id',
+      'author_role',
+      'access_mode',
+      'body_length',
+    ],
+  ],
 ]);
 
 /**

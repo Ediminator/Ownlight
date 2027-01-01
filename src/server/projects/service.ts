@@ -1,4 +1,4 @@
-import { eq, and, inArray, asc, desc, isNotNull, count } from 'drizzle-orm';
+import { eq, and, or, inArray, asc, desc, isNotNull, count, sql } from 'drizzle-orm';
 import { generateUuidV7 } from '@/lib/id';
 import { db as defaultDb, type DbClient } from '@/server/db/client';
 import { clients } from '@/server/db/schema/clients';
@@ -10,6 +10,7 @@ import {
   type QuestionnaireLocale,
   type QuestionnaireStatus,
 } from '@/server/db/schema/questionnaires';
+import { portalLinks } from '@/server/db/schema/portal';
 import { emailOutbox } from '@/server/db/schema/email-outbox';
 import { automationRuns } from '@/server/db/schema/automations';
 import {
@@ -399,6 +400,21 @@ export async function deleteProject(
     );
     await cancelProjectScheduledRuns(tx, projectId, new Date());
   }
+
+  // Purge queued portal email_outbox rows referencing this project or its portal_links before cascading
+  const projectPortalLinks = await tx
+    .select({ id: portalLinks.id })
+    .from(portalLinks)
+    .where(eq(portalLinks.projectId, projectId));
+  const portalLinkIds = projectPortalLinks.map((pl) => pl.id);
+
+  const portalOutboxConditions = [
+    sql`${emailOutbox.payload}->>'projectId' = ${projectId}`,
+    ...(portalLinkIds.length > 0
+      ? [inArray(sql`${emailOutbox.payload}->>'portalLinkId'`, portalLinkIds)]
+      : []),
+  ];
+  await tx.delete(emailOutbox).where(or(...portalOutboxConditions));
 
   const deleted = await repo.deleteProjectRecord(projectId, tx);
   if (!deleted) {

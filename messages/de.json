@@ -1801,6 +1801,10 @@
         "email_sent": "Automatisierte E-Mail gesendet",
         "automation_executed": "Workflow-Automatisierung ausgeführt",
         "automation_failed": "Workflow-Automatisierung fehlgeschlagen",
+        "portal_access_sent": "Portal-Zugangslink gesendet",
+        "portal_link_revoked": "Portal-Link widerrufen",
+        "portal_message_received": "Portal-Nachricht vom Kunden erhalten",
+        "portal_message_sent": "Portal-Nachricht an den Kunden gesendet",
         "deleted_item": "Gelöschter Eintrag"
       },
       "note": {

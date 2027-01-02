@@ -23,6 +23,7 @@ The worker process (`BackgroundWorker`) runs as a single long-lived Node.js proc
 | `email-outbox-processor`      | 15 seconds (`15_000` ms)   | Dispatches queued transactional and delegated workflow automation emails via studio SMTP with RFC 3834 headers and retry backoff.           |
 | `calendar-sync-worker`        | 15 seconds (`15_000` ms)   | Synchronizes outbound shoots/appointments and inbound external busy blocks across Google Calendar and CalDAV integrations.                  |
 | `workflow-automations-worker` | 1 minute (`60_000` ms)     | Reconciles shoot-date triggers (`days_before_shoot` / `days_after_shoot`) and executes due `automation_runs` with `FOR UPDATE SKIP LOCKED`. |
+| `storage-deletion-worker`     | 15 seconds (`15_000` ms)   | Processes due `storage_deletion_outbox` rows for durable GDPR Art. 17 physical erasure on local filesystem or S3-compatible storage.        |
 
 ## Running the Worker
 

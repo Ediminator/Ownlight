@@ -377,7 +377,66 @@ export const serverSchema = z.object({
   MAILPIT_SMTP_PORT: z.coerce.number().int().default(1025),
   MAILPIT_HTTP_PORT: z.coerce.number().int().default(8025),
 
-  // Object Storage (MinIO)
+  // Object Storage (Local FS / S3-Compatible MinIO)
+  STORAGE_DRIVER: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .enum(['local', 's3'], {
+        message: 'STORAGE_DRIVER must be either "local" or "s3".',
+      })
+      .default('local'),
+  ),
+  STORAGE_LOCAL_DIR: z
+    .string({ invalid_type_error: 'STORAGE_LOCAL_DIR must be a non-empty path.' })
+    .trim()
+    .min(1, { message: 'STORAGE_LOCAL_DIR must be a non-empty path.' })
+    .default('.storage'),
+  GALLERY_MAX_IMAGE_BYTES: z.preprocess(
+    (val) =>
+      val === undefined || val === '' || (typeof val === 'string' && val.trim() === '')
+        ? 104_857_600
+        : val,
+    z.coerce
+      .number({
+        invalid_type_error:
+          'GALLERY_MAX_IMAGE_BYTES must be an integer in the allowed range 1048576-524288000',
+      })
+      .int({
+        message:
+          'GALLERY_MAX_IMAGE_BYTES must be an integer in the allowed range 1048576-524288000',
+      })
+      .min(1_048_576, {
+        message:
+          'GALLERY_MAX_IMAGE_BYTES must be an integer in the allowed range 1048576-524288000',
+      })
+      .max(524_288_000, {
+        message:
+          'GALLERY_MAX_IMAGE_BYTES must be an integer in the allowed range 1048576-524288000',
+      }),
+  ),
+  GALLERY_MAX_VIDEO_BYTES: z.preprocess(
+    (val) =>
+      val === undefined || val === '' || (typeof val === 'string' && val.trim() === '')
+        ? 2_147_483_648
+        : val,
+    z.coerce
+      .number({
+        invalid_type_error:
+          'GALLERY_MAX_VIDEO_BYTES must be an integer in the allowed range 1048576-10737418240',
+      })
+      .int({
+        message:
+          'GALLERY_MAX_VIDEO_BYTES must be an integer in the allowed range 1048576-10737418240',
+      })
+      .min(1_048_576, {
+        message:
+          'GALLERY_MAX_VIDEO_BYTES must be an integer in the allowed range 1048576-10737418240',
+      })
+      .max(10_737_418_240, {
+        message:
+          'GALLERY_MAX_VIDEO_BYTES must be an integer in the allowed range 1048576-10737418240',
+      }),
+  ),
   STORAGE_ENDPOINT: z
     .string()
     .url({ message: 'STORAGE_ENDPOINT must be a valid URL.' })
@@ -530,6 +589,8 @@ const NUMERIC_ENV_DEFAULTS: Record<string, number> = {
   TRUSTED_PROXY_COUNT: 1,
   LEAD_RETENTION_MONTHS: 12,
   EMAIL_LOG_RETENTION_MONTHS: 24,
+  GALLERY_MAX_IMAGE_BYTES: 104_857_600,
+  GALLERY_MAX_VIDEO_BYTES: 2_147_483_648,
 };
 
 /**
@@ -556,10 +617,22 @@ export const env: ServerEnv = new Proxy({} as ServerEnv, {
           isValid = Number.isInteger(raw) && raw >= 1 && raw <= 36;
         } else if (prop === 'SMTP_PORT') {
           isValid = Number.isInteger(raw) && raw >= 1 && raw <= 65535;
+        } else if (prop === 'GALLERY_MAX_IMAGE_BYTES') {
+          isValid = Number.isInteger(raw) && raw >= 1_048_576 && raw <= 524_288_000;
+        } else if (prop === 'GALLERY_MAX_VIDEO_BYTES') {
+          isValid = Number.isInteger(raw) && raw >= 1_048_576 && raw <= 10_737_418_240;
         } else {
           isValid = isValid && raw >= 1;
         }
         return isValid ? raw : defaultNum;
+      }
+      if (prop === 'STORAGE_DRIVER') {
+        const rawDriver = process.env.STORAGE_DRIVER;
+        return rawDriver === 's3' ? 's3' : 'local';
+      }
+      if (prop === 'STORAGE_LOCAL_DIR') {
+        const rawDir = process.env.STORAGE_LOCAL_DIR?.trim();
+        return rawDir && rawDir.length > 0 ? rawDir : '.storage';
       }
       return process.env[prop] ?? '';
     }

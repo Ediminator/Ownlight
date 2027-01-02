@@ -5,6 +5,7 @@ import { processOutboxBatch } from '@/server/integrations/google/sync-worker';
 import { processEmailOutboxBatch } from '@/server/email/outbox-processor';
 import { runCalendarSyncWorker } from './calendar-sync-worker';
 import { runAutomationWorkerTick } from './automation-worker';
+import { runStorageDeletionWorkerTick } from '@/server/galleries/deletion-worker';
 
 export interface JobContext {
   db: DbClient;
@@ -67,6 +68,7 @@ export class JobRegistry {
  * 3. email-outbox-processor: transactional & automation email outbox dispatcher (15 seconds).
  * 4. calendar-sync-worker: Google/CalDAV calendar sync worker (15 seconds).
  * 5. workflow-automations-worker: workflow automation scheduler & executor (60 seconds).
+ * 6. storage-deletion-worker: durable physical storage deletion queue processor (15 seconds).
  */
 export function registerDefaultJobs(registry: JobRegistry): void {
   if (!registry.has('retention-sweep')) {
@@ -135,6 +137,20 @@ export function registerDefaultJobs(registry: JobRegistry): void {
       intervalMs: 60_000,
       run: async (ctx: JobContext) => {
         return runAutomationWorkerTick({
+          dbClient: ctx.db,
+          signal: ctx.signal,
+          logger: ctx.logger,
+        });
+      },
+    });
+  }
+
+  if (!registry.has('storage-deletion-worker')) {
+    registry.register({
+      id: 'storage-deletion-worker',
+      intervalMs: 15_000,
+      run: async (ctx: JobContext) => {
+        return runStorageDeletionWorkerTick({
           dbClient: ctx.db,
           signal: ctx.signal,
           logger: ctx.logger,

@@ -21,4 +21,29 @@ export const EXPORT_COVERAGE_ALLOWLIST: readonly ExportCoverageExemption[] = [
     reason:
       'Commercial proposals and snapshot records. DSAR export provider implementation is scheduled in TASK-0059 as part of Epic E5.',
   },
+  {
+    tableName: 'galleries',
+    reason:
+      'Temporary Epic E10 schema-continuity exemption during TASK-0117–TASK-0120; zero-exemption galleryExportProvider removes this entry in TASK-0121.',
+  },
+  {
+    tableName: 'gallery_assets',
+    reason:
+      'Temporary Epic E10 schema-continuity exemption during TASK-0117–TASK-0120; zero-exemption galleryExportProvider removes this entry in TASK-0121.',
+  },
+  {
+    tableName: 'gallery_selections',
+    reason:
+      'Temporary Epic E10 schema-continuity exemption during TASK-0117–TASK-0120; zero-exemption galleryExportProvider removes this entry in TASK-0121.',
+  },
+  {
+    tableName: 'gallery_comments',
+    reason:
+      'Temporary Epic E10 schema-continuity exemption during TASK-0117–TASK-0120; zero-exemption galleryExportProvider removes this entry in TASK-0121.',
+  },
+  {
+    tableName: 'gallery_access_sessions',
+    reason:
+      'Temporary Epic E10 schema-continuity exemption during TASK-0117–TASK-0120; zero-exemption galleryExportProvider removes this entry in TASK-0121.',
+  },
 ];

@@ -4350,6 +4350,7 @@
       "days_after_shoot": "Tage nach dem Shooting",
       "document_signed": "Vertrag signiert",
       "questionnaire_completed": "Fragebogen ausgefüllt",
+      "gallery_delivery_ready": "Galerie zur Auslieferung bereit",
       "summary": {
         "stageChangedAny": "Beliebige Phase -> {toStage}",
         "stageChangedFromTo": "{fromStage} -> {toStage}",
@@ -4358,7 +4359,8 @@
         "documentSignedAny": "Jeder vollständig signierte Vertrag",
         "documentSignedTemplate": "Vertrag signiert: {template}",
         "questionnaireCompletedAny": "Jeder ausgefüllte Fragebogen",
-        "questionnaireCompletedTemplate": "Fragebogen ausgefüllt: {template}"
+        "questionnaireCompletedTemplate": "Fragebogen ausgefüllt: {template}",
+        "galleryDeliveryReady": "Sobald eine Galerie veröffentlicht wird"
       }
     },
     "actionsSummary": {

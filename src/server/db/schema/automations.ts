@@ -26,6 +26,7 @@ export const AUTOMATION_TRIGGER_TYPES = [
   'days_after_shoot',
   'document_signed',
   'questionnaire_completed',
+  'gallery_delivery_ready',
 ] as const;
 export type AutomationTriggerType = (typeof AUTOMATION_TRIGGER_TYPES)[number];
 
@@ -54,7 +55,8 @@ export type AutomationTriggerConfig =
   | { fromStageId?: string | null; toStageId: string }
   | { offsetDays: number; sendTimeLocal: string; primaryShootOnly?: boolean }
   | { contractTemplateId?: string | null }
-  | { questionnaireTemplateId?: string | null };
+  | { questionnaireTemplateId?: string | null }
+  | Record<string, never>;
 
 export type AutomationActionConfig =
   | {
@@ -146,7 +148,7 @@ export const workflowAutomations = pgTable(
   (table) => [
     check(
       'workflow_automations_trigger_type_check',
-      sql`trigger_type IN ('stage_changed', 'days_before_shoot', 'days_after_shoot', 'document_signed', 'questionnaire_completed')`,
+      sql`trigger_type IN ('stage_changed', 'days_before_shoot', 'days_after_shoot', 'document_signed', 'questionnaire_completed', 'gallery_delivery_ready')`,
     ),
     index('workflow_automations_trigger_type_enabled_idx').on(table.triggerType, table.isEnabled),
   ],

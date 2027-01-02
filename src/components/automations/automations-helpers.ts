@@ -212,6 +212,8 @@ export function createDefaultTriggerConfig(
       return {
         questionnaireTemplateId: null,
       };
+    case 'gallery_delivery_ready':
+      return {};
   }
 }
 
@@ -387,6 +389,9 @@ export function formatTriggerSummary(
       }
       return t('triggers.summary.questionnaireCompletedAny');
     }
+    case 'gallery_delivery_ready': {
+      return t('triggers.summary.galleryDeliveryReady');
+    }
   }
 }
 
@@ -525,7 +530,7 @@ export function initialAutomationRuleFormData(
   } else if (rule.triggerType === 'document_signed') {
     const cfg = rule.triggerConfig as { contractTemplateId?: string | null };
     contractTemplateId = cfg.contractTemplateId ?? '';
-  } else {
+  } else if (rule.triggerType === 'questionnaire_completed') {
     const cfg = rule.triggerConfig as { questionnaireTemplateId?: string | null };
     questionnaireTemplateId = cfg.questionnaireTemplateId ?? '';
   }
@@ -650,6 +655,8 @@ export function buildAutomationTriggerConfigFromForm(
       return {
         questionnaireTemplateId: form.questionnaireTemplateId.trim() || null,
       };
+    case 'gallery_delivery_ready':
+      return {};
   }
 }
 
@@ -1149,7 +1156,10 @@ export function createAutomationRuleModalController(deps: AutomationRuleModalCon
         next.primaryShootOnly = cfg.primaryShootOnly ?? true;
       } else if (triggerType === 'document_signed') {
         next.contractTemplateId = '';
+      } else if (triggerType === 'questionnaire_completed') {
+        next.questionnaireTemplateId = '';
       } else {
+        next.contractTemplateId = '';
         next.questionnaireTemplateId = '';
       }
       return next;

@@ -1,7 +1,9 @@
 # ADR-0009: Object storage engine for local development and self-hosting
 
-- Status: Proposed
+- Status: Proposed _(partially superseded by [ADR-0023](./0023-gallery-video-delivery-and-proofing.md) §1)_
 - Date: 2026-10-09
+
+> **Cross-Reference Note (2027-01-02):** [ADR-0023 §1](./0023-gallery-video-delivery-and-proofing.md#1-storage-driver-v2--same-origin-streaming-d1a) explicitly supersedes the `@aws-sdk/client-s3` implementation clause in §2 below in favour of the zero-dependency AWS SigV4 `fetch` + local FS (`O_NOFOLLOW`) driver in `src/server/storage/driver.ts`.
 
 ## Context
 

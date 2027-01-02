@@ -81,6 +81,8 @@ export const questionnaireCompletedTriggerConfigSchema = z
   })
   .strict();
 
+export const galleryDeliveryReadyTriggerConfigSchema = z.object({}).strict();
+
 /**
  * Discriminated union binding every `triggerType` to its strict `triggerConfig` shape.
  */
@@ -113,6 +115,12 @@ export const automationTriggerSpecSchema = z.discriminatedUnion('triggerType', [
     .object({
       triggerType: z.literal('questionnaire_completed'),
       triggerConfig: questionnaireCompletedTriggerConfigSchema,
+    })
+    .strict(),
+  z
+    .object({
+      triggerType: z.literal('gallery_delivery_ready'),
+      triggerConfig: galleryDeliveryReadyTriggerConfigSchema,
     })
     .strict(),
 ]);
@@ -215,6 +223,13 @@ export const createAutomationSchema = z.discriminatedUnion('triggerType', [
       ...baseAutomationFields,
       triggerType: z.literal('questionnaire_completed'),
       triggerConfig: questionnaireCompletedTriggerConfigSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...baseAutomationFields,
+      triggerType: z.literal('gallery_delivery_ready'),
+      triggerConfig: galleryDeliveryReadyTriggerConfigSchema,
     })
     .strict(),
 ]);

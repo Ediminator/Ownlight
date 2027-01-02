@@ -499,6 +499,16 @@ export const ACTION_METADATA_ALLOWLIST = new Map<string, readonly string[]>([
       'body_length',
     ],
   ],
+  [
+    'gallery.upload_initialized',
+    ['gallery_id', 'upload_id', 'media_type', 'total_bytes', 'total_chunks'],
+  ],
+  ['gallery.upload_completed', ['gallery_id', 'upload_id', 'asset_id', 'media_type', 'byte_size']],
+  ['gallery.upload_aborted', ['gallery_id', 'upload_id']],
+  [
+    'gallery.poster_uploaded',
+    ['gallery_id', 'asset_id', 'mime_type', 'byte_size', 'exif_stripped'],
+  ],
 ]);
 
 /**

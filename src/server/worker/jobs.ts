@@ -6,6 +6,7 @@ import { processEmailOutboxBatch } from '@/server/email/outbox-processor';
 import { runCalendarSyncWorker } from './calendar-sync-worker';
 import { runAutomationWorkerTick } from './automation-worker';
 import { runStorageDeletionWorkerTick } from '@/server/galleries/deletion-worker';
+import { runGalleryDerivativesWorkerTick } from '@/server/galleries/derivatives-worker';
 
 export interface JobContext {
   db: DbClient;
@@ -69,6 +70,7 @@ export class JobRegistry {
  * 4. calendar-sync-worker: Google/CalDAV calendar sync worker (15 seconds).
  * 5. workflow-automations-worker: workflow automation scheduler & executor (60 seconds).
  * 6. storage-deletion-worker: durable physical storage deletion queue processor (15 seconds).
+ * 7. gallery-derivatives-worker: asynchronous image/video derivative & watermark processor (15 seconds).
  */
 export function registerDefaultJobs(registry: JobRegistry): void {
   if (!registry.has('retention-sweep')) {
@@ -151,6 +153,20 @@ export function registerDefaultJobs(registry: JobRegistry): void {
       intervalMs: 15_000,
       run: async (ctx: JobContext) => {
         return runStorageDeletionWorkerTick({
+          dbClient: ctx.db,
+          signal: ctx.signal,
+          logger: ctx.logger,
+        });
+      },
+    });
+  }
+
+  if (!registry.has('gallery-derivatives-worker')) {
+    registry.register({
+      id: 'gallery-derivatives-worker',
+      intervalMs: 15_000,
+      run: async (ctx: JobContext) => {
+        return runGalleryDerivativesWorkerTick({
           dbClient: ctx.db,
           signal: ctx.signal,
           logger: ctx.logger,

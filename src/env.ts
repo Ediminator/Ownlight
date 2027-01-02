@@ -437,6 +437,14 @@ export const serverSchema = z.object({
           'GALLERY_MAX_VIDEO_BYTES must be an integer in the allowed range 1048576-10737418240',
       }),
   ),
+  GALLERY_ENABLE_FFMPEG: z.preprocess(
+    emptyStringToUndefined,
+    z
+      .enum(['true', 'false'], {
+        message: 'GALLERY_ENABLE_FFMPEG must be "true" or "false".',
+      })
+      .default('false'),
+  ),
   STORAGE_ENDPOINT: z
     .string()
     .url({ message: 'STORAGE_ENDPOINT must be a valid URL.' })
@@ -633,6 +641,9 @@ export const env: ServerEnv = new Proxy({} as ServerEnv, {
       if (prop === 'STORAGE_LOCAL_DIR') {
         const rawDir = process.env.STORAGE_LOCAL_DIR?.trim();
         return rawDir && rawDir.length > 0 ? rawDir : '.storage';
+      }
+      if (prop === 'GALLERY_ENABLE_FFMPEG') {
+        return process.env.GALLERY_ENABLE_FFMPEG === 'true' ? 'true' : 'false';
       }
       return process.env[prop] ?? '';
     }

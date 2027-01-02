@@ -445,6 +445,19 @@ export const serverSchema = z.object({
       })
       .default('false'),
   ),
+  GALLERY_STORAGE_QUOTA_BYTES: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce
+      .number({
+        invalid_type_error: 'GALLERY_STORAGE_QUOTA_BYTES must be a positive integer.',
+      })
+      .int({ message: 'GALLERY_STORAGE_QUOTA_BYTES must be a positive integer.' })
+      .positive({ message: 'GALLERY_STORAGE_QUOTA_BYTES must be a positive integer.' })
+      .max(Number.MAX_SAFE_INTEGER, {
+        message: 'GALLERY_STORAGE_QUOTA_BYTES exceeds maximum safe integer.',
+      })
+      .optional(),
+  ),
   STORAGE_ENDPOINT: z
     .string()
     .url({ message: 'STORAGE_ENDPOINT must be a valid URL.' })
@@ -644,6 +657,12 @@ export const env: ServerEnv = new Proxy({} as ServerEnv, {
       }
       if (prop === 'GALLERY_ENABLE_FFMPEG') {
         return process.env.GALLERY_ENABLE_FFMPEG === 'true' ? 'true' : 'false';
+      }
+      if (prop === 'GALLERY_STORAGE_QUOTA_BYTES') {
+        const rawQuota = process.env.GALLERY_STORAGE_QUOTA_BYTES?.trim();
+        if (!rawQuota) return undefined;
+        const parsedQuota = Number(rawQuota);
+        return Number.isSafeInteger(parsedQuota) && parsedQuota > 0 ? parsedQuota : undefined;
       }
       return process.env[prop] ?? '';
     }

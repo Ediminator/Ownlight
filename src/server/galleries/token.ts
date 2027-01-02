@@ -27,12 +27,15 @@ export type GalleryAssetVariant = (typeof GALLERY_ASSET_VARIANTS)[number];
 const GALLERY_ASSET_VARIANT_SET = new Set<string>(GALLERY_ASSET_VARIANTS);
 const BASE64URL_SHA256_SIG_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const POSITIVE_INT_PATTERN = /^[1-9]\d*$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_ACCESS_VERSION = 0xffffffff;
 
 export interface SignGalleryAssetUrlInput {
   galleryId: string;
   assetId: string;
   variant: GalleryAssetVariant;
-  passwordVersion: number;
+  /** Monotonic integer revision (`1..0xffffffff`) from `galleries.password_version`. */
+  accessVersion: number;
   ttlSeconds?: number;
   now?: Date;
   basePath?: string;
@@ -43,7 +46,8 @@ export interface VerifyGalleryAssetSignatureInput {
   galleryId: string;
   assetId: string;
   variant: GalleryAssetVariant;
-  passwordVersion: number;
+  /** Monotonic integer revision (`1..0xffffffff`) from `galleries.password_version`. */
+  accessVersion: number;
   exp: number | string;
   sig: string;
   now?: Date;
@@ -117,14 +121,23 @@ export async function decryptGalleryToken(
   return await decryptSecret(ciphertext, GALLERY_TOKEN_PURPOSE, masterKey);
 }
 
+function isValidAccessVersion(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= MAX_ACCESS_VERSION
+  );
+}
+
 function buildAssetSignaturePayload(
   galleryId: string,
   assetId: string,
   variant: GalleryAssetVariant,
-  passwordVersion: number,
+  accessVersion: number,
   exp: number,
 ): string {
-  return `v1:${galleryId}:${assetId}:${variant}:${String(passwordVersion)}:${String(exp)}`;
+  return `v1:${galleryId}:${assetId}:${variant}:${String(accessVersion)}:${String(exp)}`;
 }
 
 function computeAssetSignature(
@@ -132,11 +145,13 @@ function computeAssetSignature(
   galleryId: string,
   assetId: string,
   variant: GalleryAssetVariant,
-  passwordVersion: number,
+  accessVersion: number,
   exp: number,
 ): string {
-  const payload = buildAssetSignaturePayload(galleryId, assetId, variant, passwordVersion, exp);
-  return createHmac('sha256', subkey).update(payload).digest('base64url');
+  const payload = buildAssetSignaturePayload(galleryId, assetId, variant, accessVersion, exp);
+  const revBytes = new Uint8Array(4);
+  new DataView(revBytes.buffer).setUint32(0, accessVersion, false);
+  return createHmac('sha256', subkey).update(payload).update(revBytes).digest('base64url');
 }
 
 function deriveAssetHmacSubkey(masterKeyOverride?: string): Buffer {
@@ -147,20 +162,25 @@ function deriveAssetHmacSubkey(masterKeyOverride?: string): Buffer {
 
 /**
  * Issues a short-lived (default 15-minute) HMAC-SHA256 signed same-origin URL
- * bound to `(galleryId, assetId, variant, passwordVersion, exp)` so master
+ * bound to `(galleryId, assetId, variant, accessVersion, exp)` so master
  * gallery/portal tokens never appear in `<img>`/`<video>` requests.
  */
 export function signGalleryAssetUrl(input: SignGalleryAssetUrlInput): string {
   const subkey = deriveAssetHmacSubkey(input.masterKeyOverride);
 
-  if (!input.galleryId || !input.assetId) {
-    throw new VaultError('galleryId and assetId are required to sign asset URLs.');
+  if (
+    typeof input.galleryId !== 'string' ||
+    !UUID_PATTERN.test(input.galleryId) ||
+    typeof input.assetId !== 'string' ||
+    !UUID_PATTERN.test(input.assetId)
+  ) {
+    throw new VaultError('galleryId and assetId must be valid UUIDs to sign asset URLs.');
   }
   if (!GALLERY_ASSET_VARIANT_SET.has(input.variant)) {
     throw new VaultError('Unsupported gallery asset variant.');
   }
-  if (!Number.isInteger(input.passwordVersion) || input.passwordVersion < 1) {
-    throw new VaultError('passwordVersion must be a positive integer.');
+  if (!isValidAccessVersion(input.accessVersion)) {
+    throw new VaultError('accessVersion must be an integer between 1 and 4294967295.');
   }
 
   const ttlSeconds = input.ttlSeconds ?? GALLERY_ASSET_URL_TTL_SECONDS;
@@ -175,7 +195,7 @@ export function signGalleryAssetUrl(input: SignGalleryAssetUrlInput): string {
     input.galleryId,
     input.assetId,
     input.variant,
-    input.passwordVersion,
+    input.accessVersion,
     exp,
   );
 
@@ -194,7 +214,7 @@ export function signGalleryAssetUrl(input: SignGalleryAssetUrlInput): string {
 
 /**
  * Verifies an HMAC-SHA256 asset URL signature using constant-time comparison
- * and enforces expiration + `passwordVersion` + `(galleryId, assetId, variant)` binding.
+ * and enforces expiration + `accessVersion` + `(galleryId, assetId, variant)` binding.
  * Fails closed with `VaultConfigurationError` if `ENCRYPTION_KEY` is missing.
  */
 export function verifyGalleryAssetSignature(
@@ -204,13 +224,12 @@ export function verifyGalleryAssetSignature(
 
   if (
     typeof input.galleryId !== 'string' ||
-    input.galleryId.length === 0 ||
+    !UUID_PATTERN.test(input.galleryId) ||
     typeof input.assetId !== 'string' ||
-    input.assetId.length === 0 ||
+    !UUID_PATTERN.test(input.assetId) ||
     typeof input.variant !== 'string' ||
     !GALLERY_ASSET_VARIANT_SET.has(input.variant) ||
-    !Number.isInteger(input.passwordVersion) ||
-    input.passwordVersion < 1 ||
+    !isValidAccessVersion(input.accessVersion) ||
     typeof input.sig !== 'string'
   ) {
     return { valid: false, reason: 'invalid_params' };
@@ -243,7 +262,7 @@ export function verifyGalleryAssetSignature(
     input.galleryId,
     input.assetId,
     input.variant,
-    input.passwordVersion,
+    input.accessVersion,
     expNum,
   );
 

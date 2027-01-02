@@ -106,7 +106,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 1,
+        accessVersion: 1,
       }),
     ).toThrow(VaultConfigurationError);
 
@@ -115,7 +115,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 1,
+        accessVersion: 1,
         exp: Math.floor(Date.now() / 1000) + 60,
         sig: 'abc',
       }),
@@ -148,7 +148,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
       galleryId: sampleGalleryId,
       assetId: sampleAssetId,
       variant: 'web',
-      passwordVersion: 2,
+      accessVersion: 2,
       now,
     });
 
@@ -168,7 +168,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 2,
+        accessVersion: 2,
         exp: expStr,
         sig: sigStr,
         now: new Date(now.getTime() + 899_000),
@@ -180,7 +180,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
       galleryId: sampleGalleryId,
       assetId: sampleAssetId,
       variant: 'video',
-      passwordVersion: 1,
+      accessVersion: 1,
       now,
     });
     const parsedVideo = new URL(signedVideo, 'http://localhost');
@@ -192,7 +192,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'video',
-        passwordVersion: 1,
+        accessVersion: 1,
         exp: parsedVideo.searchParams.get('exp') ?? '',
         sig: parsedVideo.searchParams.get('sig') ?? '',
         now,
@@ -204,7 +204,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
       galleryId: sampleGalleryId,
       assetId: sampleAssetId,
       variant: 'original',
-      passwordVersion: 1,
+      accessVersion: 0xffffffff,
       basePath: `/api/public/galleries/${sampleGalleryId}/download?assetId=${sampleAssetId}`,
       now,
     });
@@ -212,15 +212,26 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
     expect(parsedDownload.pathname).toBe(`/api/public/galleries/${sampleGalleryId}/download`);
     expect(parsedDownload.searchParams.get('assetId')).toBe(sampleAssetId);
     expect(parsedDownload.searchParams.get('variant')).toBe('original');
+    expect(
+      verifyGalleryAssetSignature({
+        galleryId: sampleGalleryId,
+        assetId: sampleAssetId,
+        variant: 'original',
+        accessVersion: 0xffffffff,
+        exp: parsedDownload.searchParams.get('exp') ?? '',
+        sig: parsedDownload.searchParams.get('sig') ?? '',
+        now,
+      }),
+    ).toEqual({ valid: true });
   });
 
-  it('AC-2: rejects tampered signatures, tampered exp, expired exp, mismatched passwordVersion, cross-asset/gallery IDOR, and invalid params', () => {
+  it('AC-2: rejects tampered signatures, tampered exp, expired exp, mismatched accessVersion, cross-asset/gallery IDOR, and invalid params', () => {
     const now = new Date('2027-01-02T12:00:00Z');
     const signed = signGalleryAssetUrl({
       galleryId: sampleGalleryId,
       assetId: sampleAssetId,
       variant: 'web',
-      passwordVersion: 2,
+      accessVersion: 2,
       now,
     });
     const parsed = new URL(signed, 'http://localhost');
@@ -234,7 +245,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 2,
+        accessVersion: 2,
         exp,
         sig: `${flippedChar}${sig.slice(1)}`,
         now,
@@ -247,7 +258,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 2,
+        accessVersion: 2,
         exp: String(Number(exp) + 100),
         sig,
         now,
@@ -260,20 +271,20 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 2,
+        accessVersion: 2,
         exp,
         sig,
         now: new Date(now.getTime() + 900_000),
       }),
     ).toEqual({ valid: false, reason: 'expired' });
 
-    // Mismatched passwordVersion (e.g. password rotated from 2 -> 3)
+    // Mismatched accessVersion (e.g. password rotated from 2 -> 3)
     expect(
       verifyGalleryAssetSignature({
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 3,
+        accessVersion: 3,
         exp,
         sig,
         now,
@@ -286,7 +297,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: otherAssetId,
         variant: 'web',
-        passwordVersion: 2,
+        accessVersion: 2,
         exp,
         sig,
         now,
@@ -299,7 +310,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: otherGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 2,
+        accessVersion: 2,
         exp,
         sig,
         now,
@@ -312,7 +323,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'original',
-        passwordVersion: 2,
+        accessVersion: 2,
         exp,
         sig,
         now,
@@ -325,7 +336,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 0,
+        accessVersion: 0,
         exp,
         sig,
         now,
@@ -337,7 +348,31 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 2,
+        accessVersion: 'not-a-number',
+        exp,
+        sig,
+        now,
+      } as unknown as Parameters<typeof verifyGalleryAssetSignature>[0]),
+    ).toEqual({ valid: false, reason: 'invalid_params' });
+
+    expect(
+      verifyGalleryAssetSignature({
+        galleryId: sampleGalleryId,
+        assetId: sampleAssetId,
+        variant: 'web',
+        accessVersion: 0x1_0000_0000,
+        exp,
+        sig,
+        now,
+      }),
+    ).toEqual({ valid: false, reason: 'invalid_params' });
+
+    expect(
+      verifyGalleryAssetSignature({
+        galleryId: sampleGalleryId,
+        assetId: sampleAssetId,
+        variant: 'web',
+        accessVersion: 2,
         exp: 'not-a-number',
         sig,
         now,
@@ -349,7 +384,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'bad-variant' as 'web',
-        passwordVersion: 2,
+        accessVersion: 2,
         exp,
         sig,
         now,
@@ -362,7 +397,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 2,
+        accessVersion: 2,
         exp: Number(exp),
         sig,
         now,
@@ -374,7 +409,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 2,
+        accessVersion: 2,
         exp: -5,
         sig,
         now,
@@ -386,7 +421,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 2,
+        accessVersion: 2,
         exp: null as unknown as string,
         sig,
         now,
@@ -398,20 +433,61 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 2,
+        accessVersion: 2,
         exp,
         sig: 'short-sig',
         now,
       }),
     ).toEqual({ valid: false, reason: 'invalid_signature' });
 
-    // signGalleryAssetUrl input validation errors
+    // I1-S01 regression: invalid / colon-containing galleryId & assetId rejected
+    expect(
+      verifyGalleryAssetSignature({
+        galleryId: `${sampleGalleryId}:injected`,
+        assetId: sampleAssetId,
+        variant: 'web',
+        accessVersion: 2,
+        exp,
+        sig,
+        now,
+      }),
+    ).toEqual({ valid: false, reason: 'invalid_params' });
+
+    expect(
+      verifyGalleryAssetSignature({
+        galleryId: sampleGalleryId,
+        assetId: 'not-a-uuid:bad',
+        variant: 'web',
+        accessVersion: 2,
+        exp,
+        sig,
+        now,
+      }),
+    ).toEqual({ valid: false, reason: 'invalid_params' });
+
+    // signGalleryAssetUrl input validation errors (I1-CI01 & I1-S01)
     expect(() =>
       signGalleryAssetUrl({
         galleryId: '',
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 1,
+        accessVersion: 1,
+      }),
+    ).toThrow(VaultError);
+    expect(() =>
+      signGalleryAssetUrl({
+        galleryId: 'not-a-uuid:evil',
+        assetId: sampleAssetId,
+        variant: 'web',
+        accessVersion: 1,
+      }),
+    ).toThrow(VaultError);
+    expect(() =>
+      signGalleryAssetUrl({
+        galleryId: sampleGalleryId,
+        assetId: 'bad:asset',
+        variant: 'web',
+        accessVersion: 1,
       }),
     ).toThrow(VaultError);
     expect(() =>
@@ -419,7 +495,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'bad' as 'web',
-        passwordVersion: 1,
+        accessVersion: 1,
       }),
     ).toThrow(VaultError);
     expect(() =>
@@ -427,7 +503,7 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 0,
+        accessVersion: 0,
       }),
     ).toThrow(VaultError);
     expect(() =>
@@ -435,7 +511,15 @@ describe('TASK-0117: Gallery Token Vault & HMAC Asset URL Signer (AC-2)', () => 
         galleryId: sampleGalleryId,
         assetId: sampleAssetId,
         variant: 'web',
-        passwordVersion: 1,
+        accessVersion: 0x1_0000_0000,
+      }),
+    ).toThrow(VaultError);
+    expect(() =>
+      signGalleryAssetUrl({
+        galleryId: sampleGalleryId,
+        assetId: sampleAssetId,
+        variant: 'web',
+        accessVersion: 1,
         ttlSeconds: 3601,
       }),
     ).toThrow(VaultError);

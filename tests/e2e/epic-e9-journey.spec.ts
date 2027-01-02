@@ -15,7 +15,7 @@ import { promisify } from 'node:util';
 import { E2E_OWNER_PASSWORD } from '../helpers/e2e-global-setup';
 import { isVisibleWithin, waitForDialogReady } from '../helpers/e2e-visibility';
 import { createFakeSmtpServer, type FakeSmtpServerInstance } from '../helpers/fake-smtp-server';
-import { E2E_PROJECT_BOOKED_ID } from '../helpers/e2e-projects-helper';
+import { E2E_PROJECT_BOOKED_ID, E2E_PROJECT_EDITING_ID } from '../helpers/e2e-projects-helper';
 import { E2E_CATALOGUE_ITEM_1_ID, E2E_PACKAGE_WEDDING_ID } from '../helpers/e2e-proposals-helper';
 import { E2E_CONTRACT_TEMPLATE_WEDDING_ID } from '../helpers/e2e-contracts-helper';
 import { E2E_QT_PORTRAIT_PREFS_ID } from '../helpers/e2e-questionnaires-helper';
@@ -1028,14 +1028,15 @@ async function runLocaleE9Journey(
       expect(portalItems.some((item) => item.record_type === 'portal_message')).toBe(true);
     }
 
-    // Verify consent.withdrawn on E2E_PROJECT_BOOKED_ID's client in current locale
-    await page.goto(`/${locale}/projects/${E2E_PROJECT_BOOKED_ID}`);
-    const bookedClientHref = await page
+    // Verify consent.withdrawn on the client whose unsubscribe token was confirmed in this locale
+    const unsubProjectId = isDe ? E2E_PROJECT_EDITING_ID : E2E_PROJECT_BOOKED_ID;
+    await page.goto(`/${locale}/projects/${unsubProjectId}`);
+    const unsubClientHref = await page
       .locator('[data-testid="project-client-link"]')
       .getAttribute('href');
-    const bookedClientId = /\/clients\/([0-9a-f-]{36})/.exec(bookedClientHref ?? '')?.[1] ?? '';
-    expect(bookedClientId).not.toBe('');
-    await page.goto(`/${locale}/clients/${bookedClientId}`);
+    const unsubClientId = /\/clients\/([0-9a-f-]{36})/.exec(unsubClientHref ?? '')?.[1] ?? '';
+    expect(unsubClientId).not.toBe('');
+    await page.goto(`/${locale}/clients/${unsubClientId}`);
     const consentWithdrawnRow = page.locator('[data-event-type="consent.withdrawn"]').first();
     await expect(consentWithdrawnRow).toBeVisible();
     expect((await consentWithdrawnRow.innerText()).trim().length).toBeGreaterThan(0);
@@ -1126,14 +1127,14 @@ test.describe.serial('TASK-0115: Epic E9 Client Portal E2E Journey Regression Te
     }
   });
 
-  test('AC-1, AC-2, AC-3 (EN): Full Epic E9 Client Portal UI journey in English with Light/Dark Axe & 375px mobile checks', async ({
+  test('AC-1, AC-2, AC-3, AC-4 (EN): Full Epic E9 Client Portal UI journey in English with Light/Dark Axe & 375px mobile checks', async ({
     browser,
   }) => {
     test.setTimeout(180000);
     await runLocaleE9Journey(browser, 'en', created);
   });
 
-  test('AC-1, AC-2, AC-3 (DE): Full Epic E9 Client Portal UI journey in German with Light/Dark Axe & 375px mobile checks', async ({
+  test('AC-1, AC-2, AC-3, AC-4 (DE): Full Epic E9 Client Portal UI journey in German with Light/Dark Axe & 375px mobile checks', async ({
     browser,
   }) => {
     test.setTimeout(180000);

@@ -390,17 +390,13 @@ export async function seedAllE2ePortalData(pglite: PGlite): Promise<void> {
     }
   }
 
-  const extraClientRes = await pglite.query<{ id: string }>(
-    `SELECT id FROM clients ORDER BY created_at ASC OFFSET 20 LIMIT 1`,
-  );
-  const extraClientId = extraClientRes.rows[0]?.id;
-  if (extraClientId) {
-    const extraContactRes = await pglite.query<{ id: string }>(
+  if (editingClientId) {
+    const editingContactRes = await pglite.query<{ id: string }>(
       `SELECT id FROM client_contacts WHERE client_id = $1 ORDER BY is_primary DESC, created_at ASC LIMIT 1`,
-      [extraClientId],
+      [editingClientId],
     );
-    const extraContactId = extraContactRes.rows[0]?.id;
-    if (extraContactId) {
+    const editingContactId = editingContactRes.rows[0]?.id;
+    if (editingContactId) {
       await pglite.query(
         `INSERT INTO unsubscribe_tokens (
           id, contact_id, client_id, token_hash, token_encrypted, created_at
@@ -409,8 +405,8 @@ export async function seedAllE2ePortalData(pglite: PGlite): Promise<void> {
         ) ON CONFLICT (contact_id) DO NOTHING`,
         [
           E2E_JOURNEY_UNSUB_DE_TOKEN_ID,
-          extraContactId,
-          extraClientId,
+          editingContactId,
+          editingClientId,
           sha256Hex(E2E_JOURNEY_UNSUB_DE_TOKEN),
           now,
         ],
@@ -421,7 +417,7 @@ export async function seedAllE2ePortalData(pglite: PGlite): Promise<void> {
         ) VALUES (
           $1, $2, 'marketing', 'granted', '2026-01-01', 'email', 'owner', $3
         ) ON CONFLICT (id) DO NOTHING`,
-        [E2E_JOURNEY_UNSUB_DE_CONSENT_ID, extraContactId, now],
+        [E2E_JOURNEY_UNSUB_DE_CONSENT_ID, editingContactId, now],
       );
     }
   }

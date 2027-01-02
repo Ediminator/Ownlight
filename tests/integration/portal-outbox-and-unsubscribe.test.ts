@@ -68,12 +68,19 @@ import {
   sendClientPortalMessageAction,
 } from '@/server/portal/public-actions';
 import {
+  confirmUnsubscribeByToken,
   getOrCreateUnsubscribeToken,
   getUnsubscribeConfirmationInfo,
 } from '@/server/portal/unsubscribe';
 import { confirmUnsubscribeAction } from '@/server/portal/unsubscribe-actions';
 import { POST as unsubscribePostRoute } from '@/app/api/public/unsubscribe/[token]/route';
-import { executeClaimedAutomationRun } from '@/server/automations/engine';
+import {
+  executeClaimedAutomationRun,
+  resolveLatestMarketingConsent,
+} from '@/server/automations/engine';
+import { getLatestConsentRecord, listConsentsForClient } from '@/server/consents/repo';
+import { getTodayDateString } from '@/server/consents/schema';
+import { logger } from '@/server/log';
 
 interface CapturedMail {
   from?: string;
@@ -705,7 +712,7 @@ describe('TASK-0110 Integration: Portal Outbox Delegation, E8 Marketing RFC 8058
     expect(consentsAfterAction[0]?.purpose).toBe('marketing');
     expect(consentsAfterAction[0]?.method).toBe('unsubscribe_link');
     expect(consentsAfterAction[0]?.recordedByActorType).toBe('token');
-    expect(consentsAfterAction[0]?.effectiveOn).toBe(new Date().toISOString().slice(0, 10));
+    expect(consentsAfterAction[0]?.effectiveOn).toBe(getTodayDateString('Europe/Berlin'));
 
     const audits = await dbClient
       .select()
@@ -1264,5 +1271,452 @@ describe('TASK-0110 Integration: Portal Outbox Delegation, E8 Marketing RFC 8058
     });
     expect(mixedRes2.suppressedCount).toBe(1);
     expect(mixedRes2.sentCount).toBe(1);
+  });
+
+  it('AC-1: Europe/Berlin midnight crossing (2027-01-01T23:25:00Z) withdraws marketing consent with effectiveOn=2027-01-02 via both confirmUnsubscribeAction and RFC 8058 POST, and suppresses E8 marketing automation', async () => {
+    const templateId = generateUuidV7();
+    await dbClient.insert(emailTemplates).values({
+      id: templateId,
+      slug: 'berlin-midnight-marketing',
+      name: 'Berlin Midnight Marketing',
+      category: 'marketing',
+      subjectEn: 'Studio Update',
+      bodyEn: 'Body',
+      subjectDe: 'Studio-Update',
+      bodyDe: 'Inhalt',
+      includeHtmlPart: false,
+      isActive: true,
+    });
+    const automationId = generateUuidV7();
+    await dbClient.insert(workflowAutomations).values({
+      id: automationId,
+      name: 'Berlin Midnight Rule',
+      triggerType: 'stage_changed',
+      triggerConfig: { toStageId: bookedStageId },
+      actionsJson: [{ type: 'send_email', templateId, recipientMode: 'primary_contact' }],
+      isEnabled: true,
+    });
+
+    // Studio is already seeded in Europe/Berlin; test at 2027-01-01T23:25:00Z (2027-01-02 00:25 Berlin)
+    const berlinCrossingNow = new Date('2027-01-01T23:25:00Z');
+    const priorGrantTime = new Date('2027-01-01T23:20:00Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(berlinCrossingNow);
+
+    try {
+      // Path A: /u/[token] confirmUnsubscribeAction
+      await dbClient.insert(consentRecords).values({
+        id: generateUuidV7(),
+        contactId,
+        purpose: 'marketing',
+        status: 'granted',
+        effectiveOn: '2027-01-02',
+        method: 'in_person',
+        recordedByActorType: 'owner',
+        recordedByActorId: ownerUserId,
+        createdAt: priorGrantTime,
+      });
+
+      const unsubA = await getOrCreateUnsubscribeToken(dbClient, contactId, clientId);
+      mockHeadersMap.set('x-forwarded-for', '203.0.113.111');
+      const actionRes = await confirmUnsubscribeAction(unsubA.rawToken, dbClient);
+      expect(actionRes.success).toBe(true);
+      if (!actionRes.success) throw new Error('Expected action withdrawal success');
+      expect(actionRes.data.alreadyWithdrawn).toBe(false);
+
+      const withdrawnRowsA = await dbClient
+        .select()
+        .from(consentRecords)
+        .where(
+          and(eq(consentRecords.contactId, contactId), eq(consentRecords.status, 'withdrawn')),
+        );
+      expect(withdrawnRowsA).toHaveLength(1);
+      expect(withdrawnRowsA[0]?.effectiveOn).toBe('2027-01-02');
+      expect(withdrawnRowsA[0]?.method).toBe('unsubscribe_link');
+      expect(withdrawnRowsA[0]?.recordedByActorType).toBe('token');
+
+      expect((await getLatestConsentRecord(contactId, 'marketing', dbClient))?.status).toBe(
+        'withdrawn',
+      );
+      const clientListA = await listConsentsForClient(clientId, dbClient);
+      expect(clientListA.contacts[0]?.marketing?.status).toBe('withdrawn');
+      expect(
+        (await getUnsubscribeConfirmationInfo(unsubA.rawToken, dbClient)).alreadyWithdrawn,
+      ).toBe(true);
+      expect(await resolveLatestMarketingConsent(contactId, dbClient)).toBe('withdrawn');
+
+      const runAId = generateUuidV7();
+      const [runA] = await dbClient
+        .insert(automationRuns)
+        .values({
+          id: runAId,
+          automationId,
+          automationNameSnapshot: 'Berlin Midnight Rule',
+          projectId,
+          clientId,
+          triggerType: 'stage_changed',
+          dedupeKey: `dedupe-${runAId}`,
+          status: 'pending',
+          scheduledFor: berlinCrossingNow,
+          chainId: generateUuidV7(),
+        })
+        .returning();
+      if (!runA) throw new Error('Expected runA');
+      const execA = await executeClaimedAutomationRun(dbClient, runA, { now: berlinCrossingNow });
+      expect(execA.status).toBe('skipped');
+      expect(execA.skipReason).toBe('missing_marketing_consent');
+
+      // Path B: RFC 8058 POST /api/public/unsubscribe/[token] on a second client/contact
+      const clientBId = generateUuidV7();
+      await dbClient.insert(clients).values({
+        id: clientBId,
+        kind: 'person',
+        displayName: 'Liam Weber',
+        preferredLocale: 'de',
+      });
+      const contactBId = generateUuidV7();
+      await dbClient.insert(clientContacts).values({
+        id: contactBId,
+        clientId: clientBId,
+        givenName: 'Liam',
+        familyName: 'Weber',
+        email: 'liam@example.org',
+        emailNormalized: 'liam@example.org',
+        isPrimary: true,
+      });
+      const projectBId = generateUuidV7();
+      await dbClient.insert(projects).values({
+        id: projectBId,
+        clientId: clientBId,
+        title: 'Berlin Midnight Shoot B',
+        projectTypeKey: 'portrait',
+        stageId: inquiryStageId,
+        currency: 'EUR',
+      });
+      await dbClient.insert(consentRecords).values({
+        id: generateUuidV7(),
+        contactId: contactBId,
+        purpose: 'marketing',
+        status: 'granted',
+        effectiveOn: '2027-01-02',
+        method: 'in_person',
+        recordedByActorType: 'owner',
+        recordedByActorId: ownerUserId,
+        createdAt: priorGrantTime,
+      });
+
+      const unsubB = await getOrCreateUnsubscribeToken(dbClient, contactBId, clientBId);
+      const postRes = await unsubscribePostRoute(
+        new NextRequest(`https://studio.example.com/api/public/unsubscribe/${unsubB.rawToken}`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/x-www-form-urlencoded',
+            'x-forwarded-for': '203.0.113.112',
+          },
+          body: 'List-Unsubscribe=One-Click',
+        }),
+        {
+          params: Promise.resolve({ token: unsubB.rawToken }),
+          client: dbClient,
+        },
+      );
+      expect(postRes.status).toBe(200);
+      expect(await postRes.json()).toEqual({ unsubscribed: true, alreadyWithdrawn: false });
+
+      const withdrawnRowsB = await dbClient
+        .select()
+        .from(consentRecords)
+        .where(
+          and(eq(consentRecords.contactId, contactBId), eq(consentRecords.status, 'withdrawn')),
+        );
+      expect(withdrawnRowsB).toHaveLength(1);
+      expect(withdrawnRowsB[0]?.effectiveOn).toBe('2027-01-02');
+      expect(withdrawnRowsB[0]?.method).toBe('unsubscribe_link');
+      expect(withdrawnRowsB[0]?.recordedByActorType).toBe('token');
+
+      expect((await getLatestConsentRecord(contactBId, 'marketing', dbClient))?.status).toBe(
+        'withdrawn',
+      );
+      const clientListB = await listConsentsForClient(clientBId, dbClient);
+      expect(clientListB.contacts[0]?.marketing?.status).toBe('withdrawn');
+      expect(
+        (await getUnsubscribeConfirmationInfo(unsubB.rawToken, dbClient)).alreadyWithdrawn,
+      ).toBe(true);
+      expect(await resolveLatestMarketingConsent(contactBId, dbClient)).toBe('withdrawn');
+
+      const runBId = generateUuidV7();
+      const [runB] = await dbClient
+        .insert(automationRuns)
+        .values({
+          id: runBId,
+          automationId,
+          automationNameSnapshot: 'Berlin Midnight Rule',
+          projectId: projectBId,
+          clientId: clientBId,
+          triggerType: 'stage_changed',
+          dedupeKey: `dedupe-${runBId}`,
+          status: 'pending',
+          scheduledFor: berlinCrossingNow,
+          chainId: generateUuidV7(),
+        })
+        .returning();
+      if (!runB) throw new Error('Expected runB');
+      const execB = await executeClaimedAutomationRun(dbClient, runB, { now: berlinCrossingNow });
+      expect(execB.status).toBe('skipped');
+      expect(execB.skipReason).toBe('missing_marketing_consent');
+
+      const suppressed = await dbClient
+        .select()
+        .from(emailMessages)
+        .where(
+          and(
+            eq(emailMessages.clientId, clientBId),
+            eq(emailMessages.suppressionReason, 'missing_marketing_consent'),
+          ),
+        );
+      expect(suppressed).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('AC-2: westward timezone shift clamping (effectiveOn > todayInStudio) and monotonic clock-skew createdAt protection ensure withdrawn wins across all consent readers', async () => {
+    // Shift studio to America/Los_Angeles (UTC-8)
+    await dbClient.update(studioSettings).set({ timezone: 'America/Los_Angeles' });
+
+    const now = new Date('2027-01-02T10:00:00Z'); // todayInStudio = '2027-01-02' in America/Los_Angeles
+
+    // Case 1: Westward shift where latest granted effectiveOn ('2027-01-03') > todayInStudio ('2027-01-02')
+    await dbClient.insert(consentRecords).values({
+      id: generateUuidV7(),
+      contactId,
+      purpose: 'marketing',
+      status: 'granted',
+      effectiveOn: '2027-01-03',
+      method: 'in_person',
+      recordedByActorType: 'owner',
+      recordedByActorId: ownerUserId,
+      createdAt: new Date('2027-01-02T09:55:00Z'),
+    });
+
+    const unsub1 = await getOrCreateUnsubscribeToken(dbClient, contactId, clientId);
+    const res1 = await confirmUnsubscribeByToken(unsub1.rawToken, { db: dbClient, now });
+    expect(res1.status).toBe('withdrawn');
+    if (res1.status !== 'withdrawn') throw new Error('Expected withdrawn');
+    expect(res1.alreadyWithdrawn).toBe(false);
+
+    const [withdrawn1] = await dbClient
+      .select()
+      .from(consentRecords)
+      .where(and(eq(consentRecords.contactId, contactId), eq(consentRecords.status, 'withdrawn')));
+    expect(withdrawn1?.effectiveOn).toBe('2027-01-03');
+    expect(withdrawn1?.createdAt.getTime()).toBe(now.getTime());
+
+    expect((await getLatestConsentRecord(contactId, 'marketing', dbClient))?.status).toBe(
+      'withdrawn',
+    );
+    expect((await listConsentsForClient(clientId, dbClient)).contacts[0]?.marketing?.status).toBe(
+      'withdrawn',
+    );
+    expect((await getUnsubscribeConfirmationInfo(unsub1.rawToken, dbClient)).alreadyWithdrawn).toBe(
+      true,
+    );
+    expect(await resolveLatestMarketingConsent(contactId, dbClient)).toBe('withdrawn');
+
+    // Case 2: Clock skew where latestConsent.createdAt >= now AND effectiveOn > todayInStudio
+    const client2Id = generateUuidV7();
+    await dbClient.insert(clients).values({
+      id: client2Id,
+      kind: 'person',
+      displayName: 'Hannah Clock Skew',
+      preferredLocale: 'en',
+    });
+    const contact2Id = generateUuidV7();
+    await dbClient.insert(clientContacts).values({
+      id: contact2Id,
+      clientId: client2Id,
+      givenName: 'Hannah',
+      familyName: 'Skew',
+      email: 'hannah@example.com',
+      emailNormalized: 'hannah@example.com',
+      isPrimary: true,
+    });
+
+    const skewedCreatedAt = new Date('2027-01-02T10:05:00Z');
+    await dbClient.insert(consentRecords).values({
+      id: generateUuidV7(),
+      contactId: contact2Id,
+      purpose: 'marketing',
+      status: 'granted',
+      effectiveOn: '2027-01-03',
+      method: 'in_person',
+      recordedByActorType: 'owner',
+      recordedByActorId: ownerUserId,
+      createdAt: skewedCreatedAt,
+    });
+
+    const unsub2 = await getOrCreateUnsubscribeToken(dbClient, contact2Id, client2Id);
+    const res2 = await confirmUnsubscribeByToken(unsub2.rawToken, { db: dbClient, now });
+    expect(res2.status).toBe('withdrawn');
+    if (res2.status !== 'withdrawn') throw new Error('Expected withdrawn');
+    expect(res2.alreadyWithdrawn).toBe(false);
+
+    const [withdrawn2] = await dbClient
+      .select()
+      .from(consentRecords)
+      .where(and(eq(consentRecords.contactId, contact2Id), eq(consentRecords.status, 'withdrawn')));
+    expect(withdrawn2?.effectiveOn).toBe('2027-01-03');
+    expect(withdrawn2?.createdAt.getTime()).toBeGreaterThan(skewedCreatedAt.getTime());
+
+    expect((await getLatestConsentRecord(contact2Id, 'marketing', dbClient))?.status).toBe(
+      'withdrawn',
+    );
+    expect((await listConsentsForClient(client2Id, dbClient)).contacts[0]?.marketing?.status).toBe(
+      'withdrawn',
+    );
+    expect((await getUnsubscribeConfirmationInfo(unsub2.rawToken, dbClient)).alreadyWithdrawn).toBe(
+      true,
+    );
+    expect(await resolveLatestMarketingConsent(contact2Id, dbClient)).toBe('withdrawn');
+
+    // Case 3: Missing studio_settings row or empty studio_name/timezone falls back safely inside confirmUnsubscribeByToken
+    await dbClient.delete(studioSettings);
+    const client3Id = generateUuidV7();
+    await dbClient.insert(clients).values({
+      id: client3Id,
+      kind: 'person',
+      displayName: 'Fallback Studio Client',
+      preferredLocale: 'en',
+    });
+    const contact3Id = generateUuidV7();
+    await dbClient.insert(clientContacts).values({
+      id: contact3Id,
+      clientId: client3Id,
+      givenName: 'Fallback',
+      familyName: 'Client',
+      email: 'fallback@example.org',
+      emailNormalized: 'fallback@example.org',
+      isPrimary: true,
+    });
+    const unsub3 = await getOrCreateUnsubscribeToken(dbClient, contact3Id, client3Id);
+    const res3 = await confirmUnsubscribeByToken(unsub3.rawToken, { db: dbClient, now });
+    expect(res3.status).toBe('withdrawn');
+    if (res3.status === 'withdrawn') {
+      expect(res3.studioName).toBe('Photo Studio');
+    }
+
+    // Empty studio_name / timezone values fall back to 'Photo Studio' and 'UTC'
+    await dbClient.update(studioSettings).set({ studio_name: '', timezone: '' });
+    const infoFallback = await getUnsubscribeConfirmationInfo(unsub3.rawToken, dbClient);
+    expect(infoFallback.studioName).toBe('Photo Studio');
+
+    // Throwing DB in loadStudioSettingsSafe falls back cleanly to 'Photo Studio' / 'UTC'
+    const brokenInfoDb = {
+      select: () => {
+        throw new Error('studio_settings read error');
+      },
+    } as unknown as DbClient;
+    const brokenInfo = await getUnsubscribeConfirmationInfo(
+      null as unknown as string,
+      brokenInfoDb,
+    );
+    expect(brokenInfo).toEqual({
+      valid: false,
+      studioName: 'Photo Studio',
+      alreadyWithdrawn: false,
+    });
+  });
+
+  it('AC-3: invalid, unknown, and redacted-contact tokens fail closed with zero consent rows and zero PII/raw-token logs', async () => {
+    const infoSpy = vi.spyOn(logger, 'info');
+    const warnSpy = vi.spyOn(logger, 'warn');
+    const errorSpy = vi.spyOn(logger, 'error');
+
+    const rawSecretToken = 'unknown-secret-token-ac3-xyz';
+    const unsub = await getOrCreateUnsubscribeToken(dbClient, contactId, clientId);
+
+    try {
+      // Unknown or blank token across direct helper, server action, and RFC 8058 route
+      expect(await confirmUnsubscribeByToken('   ', { db: dbClient })).toEqual({
+        status: 'invalid',
+      });
+      expect(await confirmUnsubscribeByToken(rawSecretToken, { db: dbClient })).toEqual({
+        status: 'invalid',
+      });
+      mockHeadersMap.set('x-forwarded-for', '203.0.113.120');
+      const actionUnknown = await confirmUnsubscribeAction(rawSecretToken, dbClient);
+      expect(actionUnknown).toEqual({
+        success: false,
+        code: 'NOT_FOUND',
+        error: 'Unsubscribe link is invalid or unavailable',
+      });
+
+      const routeUnknown = await unsubscribePostRoute(
+        new NextRequest(`https://studio.example.com/api/public/unsubscribe/${rawSecretToken}`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/x-www-form-urlencoded',
+            'x-forwarded-for': '203.0.113.121',
+          },
+          body: 'List-Unsubscribe=One-Click',
+        }),
+        {
+          params: Promise.resolve({ token: rawSecretToken }),
+          client: dbClient,
+        },
+      );
+      expect(routeUnknown.status).toBe(404);
+
+      // Redacted contact fails closed
+      await dbClient
+        .update(clientContacts)
+        .set({ email: 'erased@redacted.local' })
+        .where(eq(clientContacts.id, contactId));
+
+      expect(await confirmUnsubscribeByToken(unsub.rawToken, { db: dbClient })).toEqual({
+        status: 'invalid',
+      });
+      mockHeadersMap.set('x-forwarded-for', '203.0.113.122');
+      const actionRedacted = await confirmUnsubscribeAction(unsub.rawToken, dbClient);
+      expect(actionRedacted.success).toBe(false);
+      if (!actionRedacted.success) expect(actionRedacted.code).toBe('NOT_FOUND');
+
+      const routeRedacted = await unsubscribePostRoute(
+        new NextRequest(`https://studio.example.com/api/public/unsubscribe/${unsub.rawToken}`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/x-www-form-urlencoded',
+            'x-forwarded-for': '203.0.113.123',
+          },
+          body: 'List-Unsubscribe=One-Click',
+        }),
+        {
+          params: Promise.resolve({ token: unsub.rawToken }),
+          client: dbClient,
+        },
+      );
+      expect(routeRedacted.status).toBe(404);
+
+      // Zero consent records inserted
+      const allConsents = await dbClient.select().from(consentRecords);
+      expect(allConsents).toHaveLength(0);
+
+      // Zero raw tokens, emails, or client names in logs
+      const allLogCalls = [
+        ...infoSpy.mock.calls,
+        ...warnSpy.mock.calls,
+        ...errorSpy.mock.calls,
+      ].map((call) => JSON.stringify(call));
+      for (const serialized of allLogCalls) {
+        expect(serialized).not.toContain(rawSecretToken);
+        expect(serialized).not.toContain(unsub.rawToken);
+        expect(serialized).not.toContain('emma@example.com');
+        expect(serialized).not.toContain('Emma & Liam');
+      }
+    } finally {
+      infoSpy.mockRestore();
+      warnSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
   });
 });

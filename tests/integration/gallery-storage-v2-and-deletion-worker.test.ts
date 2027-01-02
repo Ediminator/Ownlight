@@ -300,7 +300,7 @@ describe('TASK-0118 AC-1, AC-4, AC-5: Gallery Storage v2 Local FS, Deletion Work
     // Re-enqueuing same key is idempotent
     expect(await enqueueStorageDeletions(dbClient, [failingKey])).toBe(0);
 
-    const t0 = new Date('2027-01-02T12:00:00.000Z');
+    const t0 = new Date(Date.now() + 60_000);
     const customDeleter = async (key: string): Promise<void> => {
       if (key === failingKey) {
         throw new Error('S3 timeout https://secret-endpoint.internal?token=abc123');

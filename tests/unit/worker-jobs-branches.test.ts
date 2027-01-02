@@ -8,6 +8,7 @@ const mockProcessEmailOutboxBatch = vi.fn();
 const mockRunCalendarSyncWorker = vi.fn();
 const mockRunAutomationWorkerTick = vi.fn();
 const mockRunStorageDeletionWorkerTick = vi.fn();
+const mockRunGalleryDerivativesWorkerTick = vi.fn();
 
 vi.mock('@/server/retention/runner', () => ({
   executeRetentionSweep: (...args: unknown[]): unknown =>
@@ -36,6 +37,11 @@ vi.mock('@/server/worker/automation-worker', () => ({
 vi.mock('@/server/galleries/deletion-worker', () => ({
   runStorageDeletionWorkerTick: (...args: unknown[]): unknown =>
     mockRunStorageDeletionWorkerTick(...args) as unknown,
+}));
+
+vi.mock('@/server/galleries/derivatives-worker', () => ({
+  runGalleryDerivativesWorkerTick: (...args: unknown[]): unknown =>
+    mockRunGalleryDerivativesWorkerTick(...args) as unknown,
 }));
 
 import { JobRegistry, registerDefaultJobs, type JobContext } from '@/server/worker/jobs';
@@ -147,17 +153,18 @@ describe('Worker Jobs & Registry Branch Coverage Tests', () => {
       const registry = new JobRegistry();
       registerDefaultJobs(registry);
 
-      expect(registry.size).toBe(6);
+      expect(registry.size).toBe(7);
       expect(registry.has('retention-sweep')).toBe(true);
       expect(registry.has('google-contacts-outbox')).toBe(true);
       expect(registry.has('email-outbox-processor')).toBe(true);
       expect(registry.has('calendar-sync-worker')).toBe(true);
       expect(registry.has('workflow-automations-worker')).toBe(true);
       expect(registry.has('storage-deletion-worker')).toBe(true);
+      expect(registry.has('gallery-derivatives-worker')).toBe(true);
 
       // Calling registerDefaultJobs again triggers the negative (!has) branches
       registerDefaultJobs(registry);
-      expect(registry.size).toBe(6);
+      expect(registry.size).toBe(7);
     });
 
     it('executes run() handlers for all default registered jobs', async () => {
@@ -287,6 +294,29 @@ describe('Worker Jobs & Registry Branch Coverage Tests', () => {
         retriedCount: 0,
       });
       expect(mockRunStorageDeletionWorkerTick).toHaveBeenCalledWith({
+        dbClient: mockDb,
+        signal: mockSignal,
+        logger: mockLogger,
+      });
+
+      // 7. gallery-derivatives-worker (TASK-0119 / AC-3)
+      mockRunGalleryDerivativesWorkerTick.mockResolvedValueOnce({
+        claimedCount: 2,
+        readyCount: 2,
+        failedCount: 0,
+        retriedCount: 0,
+      });
+      const derivativesJob = registry.get('gallery-derivatives-worker');
+      expect(derivativesJob).toBeDefined();
+      if (!derivativesJob) throw new Error('Missing gallery-derivatives-worker job');
+      const derivativesResult = await derivativesJob.run(ctx);
+      expect(derivativesResult).toEqual({
+        claimedCount: 2,
+        readyCount: 2,
+        failedCount: 0,
+        retriedCount: 0,
+      });
+      expect(mockRunGalleryDerivativesWorkerTick).toHaveBeenCalledWith({
         dbClient: mockDb,
         signal: mockSignal,
         logger: mockLogger,

@@ -83,6 +83,9 @@ RUN mkdir -p /app/.storage && chown nodejs:nodejs /app/.storage && chmod 0700 /a
 # Switch to unprivileged execution
 USER nodejs:nodejs
 
+# Verify sharp native Alpine musl bindings load and encode WebP cleanly under --ignore-scripts
+RUN node -e "import('sharp').then(async ({ default: sharp }) => { const buf = await sharp({ create: { width: 2, height: 2, channels: 3, background: { r: 10, g: 20, b: 30 } } }).webp().toBuffer(); if (buf.subarray(0, 4).toString('ascii') !== 'RIFF' || buf.subarray(8, 12).toString('ascii') !== 'WEBP') throw new Error('sharp WebP probe failed'); })"
+
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \

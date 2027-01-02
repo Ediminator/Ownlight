@@ -21,3 +21,4 @@ export * from './questionnaires';
 export * from './smtp-settings';
 export * from './automations';
 export * from './portal';
+export * from './galleries';

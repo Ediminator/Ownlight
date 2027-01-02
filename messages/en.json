@@ -4350,6 +4350,7 @@
       "days_after_shoot": "Days after shoot",
       "document_signed": "Contract signed",
       "questionnaire_completed": "Questionnaire completed",
+      "gallery_delivery_ready": "Gallery delivery ready",
       "summary": {
         "stageChangedAny": "Any stage -> {toStage}",
         "stageChangedFromTo": "{fromStage} -> {toStage}",
@@ -4358,7 +4359,8 @@
         "documentSignedAny": "Any fully signed contract",
         "documentSignedTemplate": "Contract signed: {template}",
         "questionnaireCompletedAny": "Any completed questionnaire",
-        "questionnaireCompletedTemplate": "Questionnaire completed: {template}"
+        "questionnaireCompletedTemplate": "Questionnaire completed: {template}",
+        "galleryDeliveryReady": "When a gallery is published"
       }
     },
     "actionsSummary": {

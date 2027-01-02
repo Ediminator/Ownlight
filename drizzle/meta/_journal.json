@@ -218,6 +218,13 @@
       "when": 1798764360506,
       "tag": "0030_small_phalanx",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798852103555,
+      "tag": "0031_lame_zarek",
+      "breakpoints": true
     }
   ]
 }

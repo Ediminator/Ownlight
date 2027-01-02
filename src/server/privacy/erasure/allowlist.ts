@@ -10,4 +10,30 @@ export interface ErasureCoverageExemption {
   reason: string;
 }
 
-export const ERASURE_COVERAGE_ALLOWLIST: readonly ErasureCoverageExemption[] = [];
+export const ERASURE_COVERAGE_ALLOWLIST: readonly ErasureCoverageExemption[] = [
+  {
+    tableName: 'galleries',
+    reason:
+      'Temporary Epic E10 schema-continuity exemption during TASK-0117–TASK-0120; zero-exemption galleryErasureProvider removes this entry in TASK-0121.',
+  },
+  {
+    tableName: 'gallery_assets',
+    reason:
+      'Temporary Epic E10 schema-continuity exemption during TASK-0117–TASK-0120; zero-exemption galleryErasureProvider removes this entry in TASK-0121.',
+  },
+  {
+    tableName: 'gallery_selections',
+    reason:
+      'Temporary Epic E10 schema-continuity exemption during TASK-0117–TASK-0120; zero-exemption galleryErasureProvider removes this entry in TASK-0121.',
+  },
+  {
+    tableName: 'gallery_comments',
+    reason:
+      'Temporary Epic E10 schema-continuity exemption during TASK-0117–TASK-0120; zero-exemption galleryErasureProvider removes this entry in TASK-0121.',
+  },
+  {
+    tableName: 'gallery_access_sessions',
+    reason:
+      'Temporary Epic E10 schema-continuity exemption during TASK-0117–TASK-0120; zero-exemption galleryErasureProvider removes this entry in TASK-0121.',
+  },
+];

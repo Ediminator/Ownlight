@@ -498,19 +498,20 @@ export async function readBoundedPosterBody(
   request: Request,
   maxBytes: number = GALLERY_POSTER_MAX_BYTES,
 ): Promise<Buffer> {
-  const contentType = request.headers.get('content-type')?.toLowerCase() ?? '';
+  const rawContentType = request.headers.get('content-type')?.trim() ?? '';
+  const contentType = rawContentType.toLowerCase();
   if (contentType.startsWith('multipart/form-data')) {
-    const contentLengthHeader = request.headers.get('content-length');
-    if (contentLengthHeader) {
-      const parsedLength = Number.parseInt(contentLengthHeader, 10);
-      if (Number.isFinite(parsedLength) && parsedLength > maxBytes + 65_536) {
-        throw new GalleryUploadTooLargeError('Poster upload exceeds maximum allowed size');
-      }
-    }
+    const maxMultipartBytes = maxBytes + 65_536;
+    const boundedBuffer = await readBoundedRequestBody(request, maxMultipartBytes);
 
     let formData: FormData;
     try {
-      formData = await request.formData();
+      const boundedReq = new Request(request.url, {
+        method: 'POST',
+        headers: { 'content-type': rawContentType },
+        body: new Uint8Array(boundedBuffer),
+      });
+      formData = await boundedReq.formData();
     } catch {
       throw new GalleryUploadValidationError('Invalid multipart/form-data poster payload');
     }
@@ -1429,8 +1430,10 @@ export async function uploadGalleryPoster(
       galleryId: galleryAssets.galleryId,
       mediaType: galleryAssets.mediaType,
       storageKeyPoster: galleryAssets.storageKeyPoster,
+      galleryStatus: galleries.status,
     })
     .from(galleryAssets)
+    .innerJoin(galleries, eq(galleryAssets.galleryId, galleries.id))
     .where(
       and(eq(galleryAssets.id, options.assetId), eq(galleryAssets.galleryId, options.galleryId)),
     )
@@ -1438,6 +1441,10 @@ export async function uploadGalleryPoster(
 
   if (!asset) {
     throw new GalleryUploadNotFoundError('Gallery asset not found');
+  }
+
+  if (asset.galleryStatus === 'archived') {
+    throw new GalleryUploadConflictError('Cannot upload poster for an archived gallery');
   }
 
   if (asset.mediaType !== 'video') {

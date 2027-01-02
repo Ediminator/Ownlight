@@ -7,6 +7,7 @@ import {
   GALLERY_UPLOAD_SECURITY_HEADERS,
   authenticateGalleryUploadOwner,
   galleryUploadErrorJson,
+  isJsonContentType,
   mapGalleryUploadErrorResponse,
 } from '@/server/galleries/upload-route-helpers';
 
@@ -43,6 +44,14 @@ export async function POST(
   const galleryIdParsed = galleryUuidSchema.safeParse(id);
   if (!galleryIdParsed.success) {
     return galleryUploadErrorJson(400, 'VALIDATION_FAILED', 'Invalid gallery ID');
+  }
+
+  if (!isJsonContentType(request)) {
+    return galleryUploadErrorJson(
+      415,
+      'UNSUPPORTED_MEDIA_TYPE',
+      'Content-Type must be application/json',
+    );
   }
 
   try {

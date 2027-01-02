@@ -52,7 +52,10 @@ import {
   StorageObjectNotFoundError,
   StorageValidationError,
 } from '@/server/storage/driver';
-import { mapGalleryUploadErrorResponse } from '@/server/galleries/upload-route-helpers';
+import {
+  mapGalleryUploadErrorResponse,
+  verifyGalleryUploadSameOrigin,
+} from '@/server/galleries/upload-route-helpers';
 import { GALLERY_POSTER_MAX_BYTES } from '@/server/galleries/upload-schema';
 import {
   GalleryUploadConflictError,
@@ -389,11 +392,13 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const jpegChunk0 = jpegBuffer.subarray(0, jpegChunkSize);
     const jpegChunk1 = jpegBuffer.subarray(jpegChunkSize);
 
+    const sessionOrigin = { origin: 'http://localhost' };
+
     // 1. Init JPEG upload with traversal-like filename (must be sanitized and never used in storage key)
     const initJpegRes = await initUploadRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { ...sessionOrigin, 'content-type': 'application/json' },
         body: JSON.stringify({
           originalFilename: '../../client/ceremony-01.jpg',
           declaredMimeType: 'image/jpeg',
@@ -424,7 +429,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
         `http://localhost/api/galleries/${galleryId}/uploads/${jpegInitBody.uploadId}/chunks/0`,
         {
           method: 'PUT',
-          headers: { 'x-chunk-sha256': sha256Hex(jpegChunk0) },
+          headers: { ...sessionOrigin, 'x-chunk-sha256': sha256Hex(jpegChunk0) },
           body: new Uint8Array(jpegChunk0),
         },
       ),
@@ -469,7 +474,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
         `http://localhost/api/galleries/${galleryId}/uploads/${jpegInitBody.uploadId}/chunks/1`,
         {
           method: 'PUT',
-          headers: { 'x-chunk-sha256': sha256Hex(jpegChunk1) },
+          headers: { ...sessionOrigin, 'x-chunk-sha256': sha256Hex(jpegChunk1) },
           body: new Uint8Array(jpegChunk1),
         },
       ),
@@ -491,7 +496,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
         `http://localhost/api/galleries/${galleryId}/uploads/${jpegInitBody.uploadId}/complete`,
         {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { ...sessionOrigin, 'content-type': 'application/json' },
           body: JSON.stringify({ width: 160, height: 120 }),
         },
       ),
@@ -555,7 +560,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const initMp4Res = await initUploadRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { ...sessionOrigin, 'content-type': 'application/json' },
         body: JSON.stringify({
           originalFilename: 'highlight-reel.mp4',
           declaredMimeType: 'video/mp4',
@@ -576,7 +581,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
             `http://localhost/api/galleries/${galleryId}/uploads/${mp4InitBody.uploadId}/chunks/0`,
             {
               method: 'PUT',
-              headers: { 'x-chunk-sha256': sha256Hex(mp4Chunk0) },
+              headers: { ...sessionOrigin, 'x-chunk-sha256': sha256Hex(mp4Chunk0) },
               body: new Uint8Array(mp4Chunk0),
             },
           ),
@@ -596,7 +601,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
             `http://localhost/api/galleries/${galleryId}/uploads/${mp4InitBody.uploadId}/chunks/1`,
             {
               method: 'PUT',
-              headers: { 'x-chunk-sha256': sha256Hex(mp4Chunk1) },
+              headers: { ...sessionOrigin, 'x-chunk-sha256': sha256Hex(mp4Chunk1) },
               body: new Uint8Array(mp4Chunk1),
             },
           ),
@@ -614,7 +619,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
         `http://localhost/api/galleries/${galleryId}/uploads/${mp4InitBody.uploadId}/complete`,
         {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { ...sessionOrigin, 'content-type': 'application/json' },
           body: JSON.stringify({ durationSeconds: 45 }),
         },
       ),
@@ -640,12 +645,13 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
 
   it('AC-3: rejects corrupt SHA-256, oversized chunks, SVG/HTML polyglots, missing chunks, quota/limit overflows, expired sessions, and cross-gallery IDOR', async () => {
     mockCookiesStore.set(SESSION_COOKIE_NAME, ownerSessionToken);
+    const sessionOrigin = { origin: 'http://localhost' };
 
     // 1. Cross-gallery collectionId IDOR rejected
     const badCollectionRes = await initUploadRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { ...sessionOrigin, 'content-type': 'application/json' },
         body: JSON.stringify({
           originalFilename: 'photo.jpg',
           declaredMimeType: 'image/jpeg',
@@ -661,7 +667,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const tooLargeImageRes = await initUploadRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { ...sessionOrigin, 'content-type': 'application/json' },
         body: JSON.stringify({
           originalFilename: 'huge.jpg',
           declaredMimeType: 'image/jpeg',
@@ -681,7 +687,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const quotaExceededRes = await initUploadRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { ...sessionOrigin, 'content-type': 'application/json' },
         body: JSON.stringify({
           originalFilename: 'over-quota.jpg',
           declaredMimeType: 'image/jpeg',
@@ -704,7 +710,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const initSvgRes = await initUploadRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { ...sessionOrigin, 'content-type': 'application/json' },
         body: JSON.stringify({
           originalFilename: 'masquerade.jpg',
           declaredMimeType: 'image/jpeg',
@@ -722,7 +728,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
         `http://localhost/api/galleries/${galleryId}/uploads/${svgUploadId}/chunks/0`,
         {
           method: 'PUT',
-          headers: { 'x-chunk-sha256': sha256Hex(svgPayload) },
+          headers: { ...sessionOrigin, 'x-chunk-sha256': sha256Hex(svgPayload) },
           body: new Uint8Array(svgPayload),
         },
       ),
@@ -748,7 +754,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const initMultiRes = await initUploadRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { ...sessionOrigin, 'content-type': 'application/json' },
         body: JSON.stringify({
           originalFilename: 'multi.jpg',
           declaredMimeType: 'image/jpeg',
@@ -765,7 +771,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const badHashRes = await putChunkRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads/${multiId}/chunks/0`, {
         method: 'PUT',
-        headers: { 'x-chunk-sha256': 'f'.repeat(64) },
+        headers: { ...sessionOrigin, 'x-chunk-sha256': 'f'.repeat(64) },
         body: new Uint8Array(c0),
       }),
       {
@@ -781,7 +787,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const overChunkRes = await putChunkRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads/${multiId}/chunks/0`, {
         method: 'PUT',
-        headers: { 'x-chunk-sha256': sha256Hex(oversizedChunk) },
+        headers: { ...sessionOrigin, 'x-chunk-sha256': sha256Hex(oversizedChunk) },
         body: new Uint8Array(oversizedChunk),
       }),
       {
@@ -800,7 +806,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
             `http://localhost/api/galleries/${galleryId}/uploads/${multiId}/chunks/0`,
             {
               method: 'PUT',
-              headers: { 'x-chunk-sha256': sha256Hex(c0) },
+              headers: { ...sessionOrigin, 'x-chunk-sha256': sha256Hex(c0) },
               body: new Uint8Array(c0),
             },
           ),
@@ -820,7 +826,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
             `http://localhost/api/galleries/${galleryId}/uploads/${multiId}/chunks/2`,
             {
               method: 'PUT',
-              headers: { 'x-chunk-sha256': sha256Hex(c2) },
+              headers: { ...sessionOrigin, 'x-chunk-sha256': sha256Hex(c2) },
               body: new Uint8Array(c2),
             },
           ),
@@ -846,6 +852,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const missingChunkComplete = await completeUploadRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads/${multiId}/complete`, {
         method: 'POST',
+        headers: sessionOrigin,
       }),
       {
         params: Promise.resolve({ id: galleryId, uploadId: multiId }),
@@ -863,7 +870,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
             `http://localhost/api/galleries/${galleryId}/uploads/${multiId}/chunks/1`,
             {
               method: 'PUT',
-              headers: { 'x-chunk-sha256': sha256Hex(c1) },
+              headers: { ...sessionOrigin, 'x-chunk-sha256': sha256Hex(c1) },
               body: new Uint8Array(c1),
             },
           ),
@@ -891,6 +898,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const missingEtagComplete = await completeUploadRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads/${multiId}/complete`, {
         method: 'POST',
+        headers: sessionOrigin,
       }),
       {
         params: Promise.resolve({ id: galleryId, uploadId: multiId }),
@@ -909,7 +917,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const expiredPut = await putChunkRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads/${multiId}/chunks/1`, {
         method: 'PUT',
-        headers: { 'x-chunk-sha256': sha256Hex(c1) },
+        headers: { ...sessionOrigin, 'x-chunk-sha256': sha256Hex(c1) },
         body: new Uint8Array(c1),
       }),
       {
@@ -926,6 +934,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
 
   it('AC-4: DELETE /api/galleries/[id]/uploads/[uploadId] transitions session to aborted and deletes temp part objects under temp_prefix', async () => {
     mockCookiesStore.set(SESSION_COOKIE_NAME, ownerSessionToken);
+    const sessionOrigin = { origin: 'http://localhost' };
 
     const jpegBuf = await sharp({
       create: { width: 80, height: 80, channels: 3, background: { r: 200, g: 50, b: 50 } },
@@ -938,7 +947,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const initRes = await initUploadRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { ...sessionOrigin, 'content-type': 'application/json' },
         body: JSON.stringify({
           originalFilename: 'aborted-photo.jpg',
           declaredMimeType: 'image/jpeg',
@@ -958,7 +967,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
             `http://localhost/api/galleries/${galleryId}/uploads/${uploadId}/chunks/0`,
             {
               method: 'PUT',
-              headers: { 'x-chunk-sha256': sha256Hex(chunk0) },
+              headers: { ...sessionOrigin, 'x-chunk-sha256': sha256Hex(chunk0) },
               body: new Uint8Array(chunk0),
             },
           ),
@@ -982,6 +991,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const deleteRes = await deleteUploadRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads/${uploadId}`, {
         method: 'DELETE',
+        headers: sessionOrigin,
       }),
       {
         params: Promise.resolve({ id: galleryId, uploadId }),
@@ -1006,6 +1016,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
 
   it('AC-5: POST /api/galleries/[id]/assets/[assetId]/poster validates magic bytes, strips EXIF/GPS metadata, and updates storage_key_poster', async () => {
     mockCookiesStore.set(SESSION_COOKIE_NAME, ownerSessionToken);
+    const sessionOrigin = { origin: 'http://localhost' };
 
     const [client] = await dbClient.select().from(clients).limit(1);
     if (!client) throw new Error('Client missing');
@@ -1060,7 +1071,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const badPosterRes = await uploadPosterRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/assets/${videoAssetId}/poster`, {
         method: 'POST',
-        headers: { 'content-type': 'image/jpeg' },
+        headers: { ...sessionOrigin, 'content-type': 'image/jpeg' },
         body: Buffer.from('<svg><script>alert(1)</script></svg>'),
       }),
       {
@@ -1075,7 +1086,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const imageAssetRes = await uploadPosterRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/assets/${imageAssetId}/poster`, {
         method: 'POST',
-        headers: { 'content-type': 'image/jpeg' },
+        headers: { ...sessionOrigin, 'content-type': 'image/jpeg' },
         body: new Uint8Array(posterWithExif),
       }),
       {
@@ -1090,7 +1101,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const posterRes = await uploadPosterRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/assets/${videoAssetId}/poster`, {
         method: 'POST',
-        headers: { 'content-type': 'image/jpeg' },
+        headers: { ...sessionOrigin, 'content-type': 'image/jpeg' },
         body: new Uint8Array(posterWithExif),
       }),
       {
@@ -1140,6 +1151,7 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
     const multipartPosterRes = await uploadPosterRoute(
       new NextRequest(`http://localhost/api/galleries/${galleryId}/assets/${videoAssetId}/poster`, {
         method: 'POST',
+        headers: sessionOrigin,
         body: formData,
       }),
       {
@@ -2317,5 +2329,339 @@ describe('TASK-0120: Resumable Chunked Upload Backend & Owner Routes Integration
         quotaBytes: 10,
       }),
     ).rejects.toThrow(GalleryUploadQuotaExceededError);
+  });
+
+  it('I1-S01, I1-S02, I1-S03: enforces same-origin CSRF on cookie-authenticated mutations, 415 Content-Type on JSON routes, bounded multipart stream in readBoundedPosterBody, and 409 on archived gallery poster', async () => {
+    mockCookiesStore.set(SESSION_COOKIE_NAME, ownerSessionToken);
+
+    const [clientRow] = await dbClient.select().from(clients).limit(1);
+    if (!clientRow) throw new Error('Client missing');
+
+    // Prepare an active video asset + an active upload session + an archived gallery video asset
+    const activeUploadId = generateUuidV7();
+    const videoAssetId = generateUuidV7();
+    const archivedVideoAssetId = generateUuidV7();
+
+    await dbClient.insert(galleryAssets).values([
+      {
+        id: videoAssetId,
+        galleryId,
+        clientId: clientRow.id,
+        mediaType: 'video',
+        originalFilename: 'active.mp4',
+        mimeType: 'video/mp4',
+        byteSize: 256,
+        sha256: 'a'.repeat(64),
+        storageKeyOriginal: `galleries/${galleryId}/orig/${videoAssetId}.mp4`,
+        derivativesStatus: 'pending',
+      },
+      {
+        id: archivedVideoAssetId,
+        galleryId: otherGalleryId,
+        clientId: clientRow.id,
+        mediaType: 'video',
+        originalFilename: 'archived.mp4',
+        mimeType: 'video/mp4',
+        byteSize: 256,
+        sha256: 'b'.repeat(64),
+        storageKeyOriginal: `galleries/${otherGalleryId}/orig/${archivedVideoAssetId}.mp4`,
+        derivativesStatus: 'pending',
+      },
+    ]);
+    await dbClient
+      .update(galleries)
+      .set({ status: 'archived' })
+      .where(eq(galleries.id, otherGalleryId));
+
+    const validChunk = Buffer.from([
+      0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32, 0x00, 0x00, 0x00,
+      0x00,
+    ]);
+    const posterJpeg = await sharp({
+      create: { width: 32, height: 32, channels: 3, background: { r: 10, g: 50, b: 90 } },
+    })
+      .jpeg()
+      .toBuffer();
+
+    // I1-S01(a): Cookie-authenticated state-changing requests with missing Origin/Referer, cross-origin Origin, null Origin, cross-origin Referer, or Sec-Fetch-Site: cross-site -> 403
+    const csrfBadHeaderSets: Record<string, string>[] = [
+      {},
+      { origin: 'https://evil.example' },
+      { origin: 'null' },
+      { referer: 'https://evil.example/csrf.html' },
+      { origin: 'http://localhost', 'sec-fetch-site': 'cross-site' },
+    ];
+
+    for (const badHeaders of csrfBadHeaderSets) {
+      const rInit = await initUploadRoute(
+        new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads`, {
+          method: 'POST',
+          headers: { ...badHeaders, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            originalFilename: 'csrf.jpg',
+            declaredMimeType: 'image/jpeg',
+            totalBytes: 128,
+          }),
+        }),
+        { params: Promise.resolve({ id: galleryId }), client: dbClient, storageDir: tmpStorageDir },
+      );
+      expect(rInit.status).toBe(403);
+      assertSecurityHeaders(rInit);
+
+      const rChunk = await putChunkRoute(
+        new NextRequest(
+          `http://localhost/api/galleries/${galleryId}/uploads/${activeUploadId}/chunks/0`,
+          {
+            method: 'PUT',
+            headers: { ...badHeaders, 'x-chunk-sha256': sha256Hex(validChunk) },
+            body: new Uint8Array(validChunk),
+          },
+        ),
+        {
+          params: Promise.resolve({ id: galleryId, uploadId: activeUploadId, index: '0' }),
+          client: dbClient,
+          storageDir: tmpStorageDir,
+        },
+      );
+      expect(rChunk.status).toBe(403);
+      assertSecurityHeaders(rChunk);
+
+      const rDel = await deleteUploadRoute(
+        new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads/${activeUploadId}`, {
+          method: 'DELETE',
+          headers: badHeaders,
+        }),
+        {
+          params: Promise.resolve({ id: galleryId, uploadId: activeUploadId }),
+          client: dbClient,
+          storageDir: tmpStorageDir,
+        },
+      );
+      expect(rDel.status).toBe(403);
+      assertSecurityHeaders(rDel);
+
+      const rComplete = await completeUploadRoute(
+        new NextRequest(
+          `http://localhost/api/galleries/${galleryId}/uploads/${activeUploadId}/complete`,
+          {
+            method: 'POST',
+            headers: { ...badHeaders, 'content-type': 'application/json' },
+            body: '{}',
+          },
+        ),
+        {
+          params: Promise.resolve({ id: galleryId, uploadId: activeUploadId }),
+          client: dbClient,
+          storageDir: tmpStorageDir,
+        },
+      );
+      expect(rComplete.status).toBe(403);
+      assertSecurityHeaders(rComplete);
+
+      const rPoster = await uploadPosterRoute(
+        new NextRequest(
+          `http://localhost/api/galleries/${galleryId}/assets/${videoAssetId}/poster`,
+          {
+            method: 'POST',
+            headers: { ...badHeaders, 'content-type': 'image/jpeg' },
+            body: new Uint8Array(posterJpeg),
+          },
+        ),
+        {
+          params: Promise.resolve({ id: galleryId, assetId: videoAssetId }),
+          client: dbClient,
+          storageDir: tmpStorageDir,
+        },
+      );
+      expect(rPoster.status).toBe(403);
+      assertSecurityHeaders(rPoster);
+    }
+
+    // Same-origin Referer (without Origin) on cookie-authenticated mutation succeeds, and GET does not require Origin/Referer
+    const initWithReferer = await initUploadRoute(
+      new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads`, {
+        method: 'POST',
+        headers: {
+          referer: 'http://localhost/en/galleries',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          originalFilename: 'same-origin-referer.jpg',
+          declaredMimeType: 'image/jpeg',
+          totalBytes: 256,
+        }),
+      }),
+      { params: Promise.resolve({ id: galleryId }), client: dbClient, storageDir: tmpStorageDir },
+    );
+    expect(initWithReferer.status).toBe(201);
+    const { uploadId: refererUploadId } = (await initWithReferer.json()) as { uploadId: string };
+
+    const getNoOrigin = await getUploadStatusRoute(
+      new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads/${refererUploadId}`, {
+        method: 'GET',
+      }),
+      { params: Promise.resolve({ id: galleryId, uploadId: refererUploadId }), client: dbClient },
+    );
+    expect(getNoOrigin.status).toBe(200);
+
+    // I1-S01(b): Content-Type: application/json enforced (415) on JSON endpoints
+    const badContentTypeInit = await initUploadRoute(
+      new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads`, {
+        method: 'POST',
+        headers: { origin: 'http://localhost', 'content-type': 'text/plain' },
+        body: JSON.stringify({
+          originalFilename: 'text-plain.jpg',
+          declaredMimeType: 'image/jpeg',
+          totalBytes: 256,
+        }),
+      }),
+      { params: Promise.resolve({ id: galleryId }), client: dbClient, storageDir: tmpStorageDir },
+    );
+    expect(badContentTypeInit.status).toBe(415);
+    assertSecurityHeaders(badContentTypeInit);
+
+    const badContentTypeComplete = await completeUploadRoute(
+      new NextRequest(
+        `http://localhost/api/galleries/${galleryId}/uploads/${refererUploadId}/complete`,
+        {
+          method: 'POST',
+          headers: { origin: 'http://localhost', 'content-type': 'text/plain' },
+          body: '{}',
+        },
+      ),
+      {
+        params: Promise.resolve({ id: galleryId, uploadId: refererUploadId }),
+        client: dbClient,
+        storageDir: tmpStorageDir,
+      },
+    );
+    expect(badContentTypeComplete.status).toBe(415);
+    assertSecurityHeaders(badContentTypeComplete);
+
+    const bodyWithoutContentTypeComplete = await completeUploadRoute(
+      new NextRequest(
+        `http://localhost/api/galleries/${galleryId}/uploads/${refererUploadId}/complete`,
+        {
+          method: 'POST',
+          headers: { origin: 'http://localhost' },
+          body: new Uint8Array(Buffer.from('{"width":100}', 'utf8')),
+        },
+      ),
+      {
+        params: Promise.resolve({ id: galleryId, uploadId: refererUploadId }),
+        client: dbClient,
+        storageDir: tmpStorageDir,
+      },
+    );
+    expect(bodyWithoutContentTypeComplete.status).toBe(415);
+    assertSecurityHeaders(bodyWithoutContentTypeComplete);
+
+    // verifyGalleryUploadSameOrigin proxy header and malformed origin/referer branches
+    expect(
+      verifyGalleryUploadSameOrigin(
+        new NextRequest('http://127.0.0.1/api/galleries/x/uploads', {
+          method: 'POST',
+          headers: {
+            'x-forwarded-host': 'studio.example.com',
+            'x-forwarded-proto': 'https',
+            origin: 'https://studio.example.com',
+          },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      verifyGalleryUploadSameOrigin(
+        new NextRequest('http://127.0.0.1/api/galleries/x/uploads', {
+          method: 'POST',
+          headers: {
+            host: 'studio.example.com',
+            origin: 'https://studio.example.com',
+          },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      verifyGalleryUploadSameOrigin(
+        new NextRequest('http://127.0.0.1/api/galleries/x/uploads', {
+          method: 'POST',
+          headers: {
+            'x-forwarded-host': 'bad/host/path',
+            origin: 'not-a-valid-url',
+          },
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      verifyGalleryUploadSameOrigin(
+        new NextRequest('http://127.0.0.1/api/galleries/x/uploads', {
+          method: 'POST',
+          headers: {
+            referer: 'not-a-valid-referer',
+          },
+        }),
+      ),
+    ).toBe(false);
+
+    // Clean up refererUploadId via DELETE with same-origin Referer
+    const delWithReferer = await deleteUploadRoute(
+      new NextRequest(`http://localhost/api/galleries/${galleryId}/uploads/${refererUploadId}`, {
+        method: 'DELETE',
+        headers: { referer: 'http://localhost/en/galleries' },
+      }),
+      {
+        params: Promise.resolve({ id: galleryId, uploadId: refererUploadId }),
+        client: dbClient,
+        storageDir: tmpStorageDir,
+      },
+    );
+    expect(delWithReferer.status).toBe(200);
+
+    // I1-S02: readBoundedPosterBody cancels chunked multipart stream without Content-Length once > maxBytes + 65_536
+    let chunkedReadCalls = 0;
+    let streamCancelled = false;
+    const chunkedMultipartReq = new Request('http://localhost/poster', {
+      method: 'POST',
+      headers: {
+        'content-type': 'multipart/form-data; boundary=----ownlightBoundary',
+      },
+      body: new ReadableStream({
+        pull(controller) {
+          chunkedReadCalls += 1;
+          if (chunkedReadCalls <= 4) {
+            controller.enqueue(new Uint8Array(32_768));
+          } else {
+            controller.close();
+          }
+        },
+        cancel() {
+          streamCancelled = true;
+        },
+      }),
+      duplex: 'half',
+    } as RequestInit & { duplex: 'half' });
+
+    await expect(readBoundedPosterBody(chunkedMultipartReq, 1024)).rejects.toThrow(
+      GalleryUploadTooLargeError,
+    );
+    expect(streamCancelled).toBe(true);
+
+    // I1-S03: uploadGalleryPoster rejects archived galleries with 409 Conflict without writing to storage
+    const archivedPosterRes = await uploadPosterRoute(
+      new NextRequest(
+        `http://localhost/api/galleries/${otherGalleryId}/assets/${archivedVideoAssetId}/poster`,
+        {
+          method: 'POST',
+          headers: { origin: 'http://localhost', 'content-type': 'image/jpeg' },
+          body: new Uint8Array(posterJpeg),
+        },
+      ),
+      {
+        params: Promise.resolve({ id: otherGalleryId, assetId: archivedVideoAssetId }),
+        client: dbClient,
+        storageDir: tmpStorageDir,
+      },
+    );
+    expect(archivedPosterRes.status).toBe(409);
+    assertSecurityHeaders(archivedPosterRes);
   });
 });

@@ -7,6 +7,7 @@ const mockProcessOutboxBatch = vi.fn();
 const mockProcessEmailOutboxBatch = vi.fn();
 const mockRunCalendarSyncWorker = vi.fn();
 const mockRunAutomationWorkerTick = vi.fn();
+const mockRunStorageDeletionWorkerTick = vi.fn();
 
 vi.mock('@/server/retention/runner', () => ({
   executeRetentionSweep: (...args: unknown[]): unknown =>
@@ -30,6 +31,11 @@ vi.mock('@/server/worker/calendar-sync-worker', () => ({
 vi.mock('@/server/worker/automation-worker', () => ({
   runAutomationWorkerTick: (...args: unknown[]): unknown =>
     mockRunAutomationWorkerTick(...args) as unknown,
+}));
+
+vi.mock('@/server/galleries/deletion-worker', () => ({
+  runStorageDeletionWorkerTick: (...args: unknown[]): unknown =>
+    mockRunStorageDeletionWorkerTick(...args) as unknown,
 }));
 
 import { JobRegistry, registerDefaultJobs, type JobContext } from '@/server/worker/jobs';
@@ -141,16 +147,17 @@ describe('Worker Jobs & Registry Branch Coverage Tests', () => {
       const registry = new JobRegistry();
       registerDefaultJobs(registry);
 
-      expect(registry.size).toBe(5);
+      expect(registry.size).toBe(6);
       expect(registry.has('retention-sweep')).toBe(true);
       expect(registry.has('google-contacts-outbox')).toBe(true);
       expect(registry.has('email-outbox-processor')).toBe(true);
       expect(registry.has('calendar-sync-worker')).toBe(true);
       expect(registry.has('workflow-automations-worker')).toBe(true);
+      expect(registry.has('storage-deletion-worker')).toBe(true);
 
       // Calling registerDefaultJobs again triggers the negative (!has) branches
       registerDefaultJobs(registry);
-      expect(registry.size).toBe(5);
+      expect(registry.size).toBe(6);
     });
 
     it('executes run() handlers for all default registered jobs', async () => {
@@ -255,6 +262,31 @@ describe('Worker Jobs & Registry Branch Coverage Tests', () => {
         retriedCount: 0,
       });
       expect(mockRunAutomationWorkerTick).toHaveBeenCalledWith({
+        dbClient: mockDb,
+        signal: mockSignal,
+        logger: mockLogger,
+      });
+
+      // 6. storage-deletion-worker (TASK-0118 / AC-4)
+      mockRunStorageDeletionWorkerTick.mockResolvedValueOnce({
+        claimedCount: 3,
+        deletedCount: 2,
+        notFoundCount: 1,
+        failedCount: 0,
+        retriedCount: 0,
+      });
+      const deletionJob = registry.get('storage-deletion-worker');
+      expect(deletionJob).toBeDefined();
+      if (!deletionJob) throw new Error('Missing storage-deletion-worker job');
+      const deletionResult = await deletionJob.run(ctx);
+      expect(deletionResult).toEqual({
+        claimedCount: 3,
+        deletedCount: 2,
+        notFoundCount: 1,
+        failedCount: 0,
+        retriedCount: 0,
+      });
+      expect(mockRunStorageDeletionWorkerTick).toHaveBeenCalledWith({
         dbClient: mockDb,
         signal: mockSignal,
         logger: mockLogger,
